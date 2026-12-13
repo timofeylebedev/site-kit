@@ -122,7 +122,7 @@ function roleTok(t, s) {
     if (v.some((x) => !Number.isFinite(x) || x < 0)) { ins.forEach((i) => i.classList.toggle("bad", !Number.isFinite(parseFloat(i.value)))); return; }
     const was = (app.state.scale.type?.roles?.[role.name] || app.state.scale.space?.roles?.[role.name] || role).px;   // the file's, not the draft's
     if (v[0] === was[0] && v[1] === was[1]) { editors.endPreviewSoon(); return; }
-    editors.setRole(role.name, v, `${role.name}: ${was.join(" → ")} → ${v.join(" → ")} (panel)`);
+    editors.setRole(role.name, v, `${role.name}: ${was.join("–")} → ${v.join("–")} (panel)`);
   };
   ins.forEach((i) => {
     i.addEventListener("keydown", (e) => {

@@ -154,7 +154,7 @@ export function createDock(body, board) {
       requestAnimationFrame(() => requestAnimationFrame(() => { (app.metrics.previewPaints ||= []).push(Math.round(performance.now() - t0)); }));
       return;
     }
-    if (phase === "end") commitDraft(`${h.key}: ${app.state.scale[roleGroup(h.key)].roles[h.key].px.join(" → ")} → ${role.px.join(" → ")}`);
+    if (phase === "end") commitDraft(`${h.key}: ${app.state.scale[roleGroup(h.key)].roles[h.key].px.join("–")} → ${role.px.join("–")}`);
     if (phase === "cancel") { fresh(); board.endPreview(); redraw(); }
   }
   const roleGroup = (name) => (app.state.scale.type?.roles?.[name] ? "type" : "space");
@@ -166,7 +166,7 @@ export function createDock(body, board) {
     role.px[h.end] = Math.round(v);
     previewDraft(); redraw();
     clearTimeout(keyTimer);
-    keyTimer = setTimeout(() => commitDraft(`${h.key}: ${role.px.join(" → ")} (keys)`), 450);
+    keyTimer = setTimeout(() => commitDraft(`${h.key}: ${role.px.join("–")} (keys)`), 450);
   }
   function onBound(b, x, phase) {
     if (phase === "start") return;
@@ -271,7 +271,10 @@ export function createDock(body, board) {
     const frames = [...before.keys()].filter((f) => f.state === "live");
     const left = new Set(frames), arrived = [];
     if (decls.length && !res.hmr) {
-      for (const f of frames) { if (patchFrame(f, decls)) { board.clearPreview(f); left.delete(f); arrived.push(performance.now() - t0); } }
+      for (const f of frames) {
+        if (patchFrame(f, decls)) { board.clearPreview(f); left.delete(f); arrived.push(performance.now() - t0); }
+        else reloadSheets(f);                                         // the server kept Vite's update from it: fetch the sheet anew
+      }
     }
     await new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok)));
     const shown = Math.round(performance.now() - t0);                // every live frame shows the new values
@@ -303,6 +306,15 @@ export function createDock(body, board) {
     return out;
   }
   const sheetVarBefore = (f, name) => sheetVar(f, name);
+  /** a frame the patch missed: its same-origin stylesheets fetched again, as Vite's own update would */
+  function reloadSheets(f) {
+    const doc = f.doc(); if (!doc) return;
+    for (const l of doc.querySelectorAll('link[rel="stylesheet"]')) {
+      const u = new URL(l.href, doc.baseURI); if (u.origin !== location.origin) continue;
+      u.searchParams.set("t", Date.now());
+      const n = l.cloneNode(); n.href = u.href; n.addEventListener("load", () => l.remove()); n.addEventListener("error", () => l.remove()); l.after(n);
+    }
+  }
   /** set the declarations in the frame's stylesheets; false when a rule was not found (Vite's sheet is then awaited) */
   function patchFrame(f, decls) {
     const doc = f.doc(); if (!doc) return false;

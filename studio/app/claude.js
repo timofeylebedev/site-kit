@@ -40,7 +40,9 @@ export function openSend() {
     });
     if (!res.ok) { send.disabled = false; send.textContent = "Send"; toast("The request was not written", { kind: "err", detail: res.error || "" }); return; }
     close();
-    toast(`Request written: ${res.dir}/ · ${res.shots} pictures${res.missing ? `, ${res.missing} frames without the element` : ""} · ${((performance.now() - t0) / 1000).toFixed(1)} s`, { ms: 9000 });
+    const s = ((performance.now() - t0) / 1000).toFixed(1);
+    if (res.failed && !res.shots) toast(`Request written without pictures: ${res.dir}/`, { kind: "err", detail: `No frame could be pictured: ${res.why || "the browser did not start"}. The note and the selection are in the request.` });
+    else toast(`Request written: ${res.dir}/ · ${res.shots} pictures${res.missing ? `, ${res.missing} frames without the element` : ""}${res.failed ? `, ${res.failed} failed (${res.why || "?"})` : ""} · ${s} s`, { ms: 9000 });
   }
   send.onclick = go;
 }

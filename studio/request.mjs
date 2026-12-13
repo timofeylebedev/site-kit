@@ -83,5 +83,6 @@ ${shots.map((s) => `- ${s.page || "/"} at ${s.w}×${s.h}: ${s.file ? `[${s.file}
 Sizes come from \`${S.scale}\`${S.colours ? `, colours from \`${S.colours}\`` : ""}; both are built by \`${req.files.tokens || "the site's tokens build"}\`.
 `;
   writeFileSync(join(dir, "request.md"), md);
-  return { ok: true, id, dir: `${S.requests}/${id}`, shots: shots.filter((s) => s.file).length, missing: shots.filter((s) => !s.file).length, ms: Date.now() - t0 };
+  const notFound = shots.filter((s) => !s.file && /^not /.test(s.missing)).length;
+  return { ok: true, id, dir: `${S.requests}/${id}`, shots: shots.filter((s) => s.file).length, missing: notFound, failed: shots.filter((s) => !s.file).length - notFound, why: shooter.why() || shooter.lastError() || null, ms: Date.now() - t0 };
 }

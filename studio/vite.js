@@ -17,6 +17,7 @@ const DIRS = { app: resolve(KIT, "studio/app"), scale: resolve(KIT, "scale") };
 
 export function studio(options = {}) {
   let api = null, base = null, logger = console;
+  const frames = new WeakSet();                                              // the HMR sockets of the studio's frames
   const ready = (async () => {
     const { loadConfig } = await import("../lib/config.mjs");
     return loadConfig(options.root || process.env.SITE_KIT_ROOT || process.cwd());
@@ -25,7 +26,8 @@ export function studio(options = {}) {
   return {
     name: "site-kit-studio",
     apply: "serve",
-    // a stylesheet whose new values the studio set in the frames itself: invalidated (a reload has it), not sent
+    // a stylesheet whose new values the studio set in its frames itself: invalidated (a reload has it), not sent to
+    // those frames; every other page of the site (another tab, a phone) gets the update Vite would have sent
     async handleHotUpdate(ctx) {
       if (!api) return;
       const r = await api.hotUpdate(ctx.file, ctx.read);
@@ -33,6 +35,8 @@ export function studio(options = {}) {
       const seen = new Set();
       const drop = (m) => { if (!m || seen.has(m)) return; seen.add(m); ctx.server.moduleGraph.invalidateModule(m, new Set(), ctx.timestamp, true); for (const i of m.importers || []) drop(i); };
       ctx.modules.forEach(drop);
+      const updates = cssUpdates(ctx.modules, ctx.timestamp);
+      if (updates.length) for (const c of ctx.server.ws.clients) if (!frames.has(c.socket)) c.send({ type: "update", updates });
       return r;
     },
     async configureServer(server) {
@@ -45,6 +49,7 @@ export function studio(options = {}) {
         setBase();
         if (base) logger.info(`  ➜  ${NAME}: ${base.replace(/\/$/, "")}${ROUTE}`, { timestamp: false });
       }, 0));
+      server.ws.on("site-kit:studio-frame", (_data, client) => { if (client?.socket) frames.add(client.socket); });
       server.watcher.add(api.watched());
       server.watcher.on("change", (f) => api.onFile(f));
       server.watcher.on("add", (f) => api.onFile(f));
@@ -70,4 +75,23 @@ export function studio(options = {}) {
       });
     },
   };
+}
+
+/** the updates Vite sends for a changed stylesheet: each linked sheet that takes it in (a css-update, its link swapped),
+ *  each sheet a script imports (a js-update: CSS modules accept themselves). The changed file itself, when another
+ *  sheet @imports it, is not linked and gets no update of its own. */
+export function cssUpdates(mods, timestamp) {
+  const out = new Map(), seen = new Set();
+  const base = { timestamp, explicitImportRequired: false, isWithinCircularImport: false };
+  const up = (m) => {
+    if (!m || seen.has(m)) return; seen.add(m);
+    const url = m.url || "", importers = [...(m.importers || [])];
+    const cssIn = importers.filter((i) => /\.css($|\?)/.test(i.url || ""));
+    const jsIn = importers.filter((i) => !cssIn.includes(i));
+    if (/[?&]direct\b/.test(url) || !importers.length) out.set(url, { type: "css-update", path: url, acceptedPath: url, ...base });
+    if (jsIn.length) out.set(url + " js", { type: "js-update", path: url, acceptedPath: url, ...base });
+    cssIn.forEach(up);
+  };
+  [...mods].forEach(up);
+  return [...out.values()];
 }

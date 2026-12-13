@@ -213,3 +213,13 @@ test("the plugin: development only, so a site's production build never sees it",
   assert.equal(typeof p.handleHotUpdate, "function");
   assert.equal(p.transform, undefined); assert.equal(p.transformIndexHtml, undefined); assert.equal(p.generateBundle, undefined);
 });
+
+test("the plugin: the CSS update that tabs outside the studio still get after a patched edit", async () => {
+  const { cssUpdates } = await import("../studio/vite.js");
+  const page = { url: "/main.js", type: "js", importers: new Set() };
+  const sheet = { url: "/styles/main.css", type: "css", importers: new Set([page]) };
+  const linked = { url: "/styles/main.css?direct", type: "css", importers: new Set() };
+  const part = { url: "/styles/tokens.gen.css", type: "css", importers: new Set([sheet]) };
+  const ups = cssUpdates([linked, part], 7).map((u) => [u.type, u.path, u.timestamp]);
+  assert.deepEqual(ups, [["css-update", "/styles/main.css?direct", 7], ["js-update", "/styles/main.css", 7]]);
+});

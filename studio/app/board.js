@@ -155,7 +155,12 @@ export function createBoard(canvas, world, labels) {
     const img = new Image();
     img.className = "snap"; img.alt = ""; img.decoding = "async";
     img.onload = () => { snapsLoading--; f.snapGen = gen; if (f.img && f.img !== img) f.img.remove(); f.img = img; f.el.querySelector(".ph")?.remove(); if (!f.iframe) f.el.insertBefore(img, f.hit); };
-    img.onerror = () => { snapsLoading--; f.snapGen = gen; placeholder(f); if (app.state.snaps !== false) { app.state.snaps = false; emit("snaps-off"); } };
+    img.onerror = () => {
+      snapsLoading--; f.snapGen = gen; placeholder(f);
+      if (app.state.snaps === false) return;
+      app.state.snaps = false;
+      fetch(img.src).then((r) => r.json()).catch(() => ({})).then((r) => emit("snaps-off", r.error || ""));
+    };
     img.src = `${app.route}api/snap?page=${encodeURIComponent(f.page)}&w=${f.w}&h=${f.h}&g=${gen}`;
   }
   function placeholder(f) {
@@ -174,6 +179,8 @@ export function createBoard(canvas, world, labels) {
     win.addEventListener("wheel", (e) => { if (e.ctrlKey || e.metaKey) { e.preventDefault(); const r = f.el.getBoundingClientRect(); wheelZoom(e.deltaY, e.deltaMode, r.left + e.clientX * view.k, r.top + e.clientY * view.k); } }, { passive: false });
     win.addEventListener("scroll", () => drawHighlights(f), { passive: true });
     win.addEventListener("blur", () => app.keys.blur());
+    // tell the dev server this page is a studio frame (studio/app/frame.js): the studio patches its stylesheet itself
+    if (!doc.querySelector("script[data-studio-frame]")) { const sc = doc.createElement("script"); sc.type = "module"; sc.src = `${app.route}app/frame.js`; sc.dataset.studioFrame = ""; doc.head.appendChild(sc); }
     if (preview) applyPreview(f);
     drawHighlights(f);
   }
