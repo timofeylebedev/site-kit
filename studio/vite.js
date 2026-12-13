@@ -21,6 +21,7 @@ export function studio(options = {}) {
     const { loadConfig } = await import("../lib/config.mjs");
     return loadConfig(options.root || process.env.SITE_KIT_ROOT || process.cwd());
   })();
+  ready.catch(() => {});                                                     // reported when the dev server starts
   return {
     name: "site-kit-studio",
     apply: "serve",
