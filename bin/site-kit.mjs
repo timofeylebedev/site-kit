@@ -11,6 +11,7 @@ const COMMANDS = {
   typeset: ["../typeset/cli.mjs", "where lines may break; --lint lists what a proofreader would fix"],
   images: ["../images/cli.mjs", "source pictures -> AVIF/WebP at the lowest quality that still looks the same"],
   audit: ["../audit/cli.mjs", "the built pages in a real browser at the sizes that matter (--engine, SITE_KIT_ENGINE)"],
+  studio: ["../studio/cli.mjs", "the live design tool runs in the dev server (/__studio/); `studio shoot [board]` pictures a board"],
   changed: ["../lib/changed.mjs", "exit 0 when the design files changed between two commits (CI: lighter checks)"],
 };
 

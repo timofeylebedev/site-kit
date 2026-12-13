@@ -1,0 +1,60 @@
+<!doctype html>
+<!-- The studio (site-kit studio/): served by the site's own Vite dev server at {{ROUTE}}, development only. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{NAME}}</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230d99ff'/%3E%3Cpath d='M9 10h14M9 16h9M9 22h12' stroke='white' stroke-width='3' stroke-linecap='round'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="{{ROUTE}}app/app.css">
+<script>window.STUDIO_ROUTE = "{{ROUTE}}"; window.STUDIO_NAME = "{{NAME}}";</script>
+</head>
+<body>
+<header class="top" role="toolbar" aria-label="{{NAME}}">
+  <div class="top__left">
+    <div class="brand"><span class="brand__mark" aria-hidden="true"></span><span class="brand__name">{{NAME}}</span><span class="brand__site" id="site"></span></div>
+    <div class="sep" aria-hidden="true"></div>
+    <button type="button" class="tb tb--menu" id="board-btn" aria-haspopup="true" aria-expanded="false" title="Board (B)"><span id="board-name">Board</span><svg viewBox="0 0 10 10" width="10" height="10" aria-hidden="true"><path d="M2 3.5 5 6.5 8 3.5" fill="none" stroke="currentColor" stroke-width="1.3"/></svg></button>
+    <span class="meta" id="board-meta"></span>
+  </div>
+  <div class="top__mid">
+    <div class="seg" role="radiogroup" aria-label="Mode (E: tap to switch, hold to peek)">
+      <button type="button" role="radio" data-mode="edit" aria-checked="true" title="Edit: a click selects (E)"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M3.5 2.5 12 8l-3.6.9L10.6 13l-1.5.8L7 9.7 4.3 12z" fill="currentColor"/></svg>Edit</button>
+      <button type="button" role="radio" data-mode="live" aria-checked="false" title="Live: the frames behave as the site (E)"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M5 3.5v9l7.5-4.5z" fill="currentColor"/></svg>Live</button>
+    </div>
+    <span class="peek" id="peek" hidden>peek</span>
+  </div>
+  <div class="top__right">
+    <button type="button" class="tb icon" id="undo" title="Undo (⌘Z)" aria-label="Undo" disabled><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M5.5 4 2.5 7l3 3M3 7h6.5a3.5 3.5 0 0 1 0 7H8" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+    <button type="button" class="tb icon" id="redo" title="Redo (⇧⌘Z)" aria-label="Redo" disabled><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M10.5 4l3 3-3 3M13 7H6.5a3.5 3.5 0 0 0 0 7H8" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+    <div class="sep" aria-hidden="true"></div>
+    <button type="button" class="tb" id="dock-btn" title="Scale (S)" aria-pressed="true"><svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path d="M2 13 6 8l3 2 5-6" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>Scale</button>
+    <button type="button" class="tb tb--menu" id="zoom-btn" title="Zoom (⇧1 fit · ⇧2 selection · ⇧0 100%)" aria-haspopup="true" aria-expanded="false"><span id="zoom-out">100%</span><svg viewBox="0 0 10 10" width="10" height="10" aria-hidden="true"><path d="M2 3.5 5 6.5 8 3.5" fill="none" stroke="currentColor" stroke-width="1.3"/></svg></button>
+    <button type="button" class="tb tb--primary" id="claude-btn" title="Send to Claude (C)">Send to Claude</button>
+    <button type="button" class="tb icon" id="help-btn" title="Shortcuts (?)" aria-label="Shortcuts">?</button>
+  </div>
+</header>
+
+<div class="work">
+  <main class="canvas" id="canvas" tabindex="-1" aria-label="Board">
+    <div class="world" id="world"></div>
+    <div class="labels" id="labels" aria-hidden="true"></div>
+    <div class="empty" id="empty" hidden></div>
+  </main>
+  <section class="dock" id="dock" aria-label="Scale">
+    <div class="dock__grip" id="dock-grip" title="Drag to resize" aria-hidden="true"></div>
+    <div class="dock__body" id="dock-body"></div>
+  </section>
+  <aside class="side" id="side" aria-label="Inspector"></aside>
+</div>
+
+
+<div class="menu" id="board-menu" hidden role="menu"></div>
+<div class="menu" id="zoom-menu" hidden role="menu"></div>
+<div class="toasts" id="toasts" role="status" aria-live="polite"></div>
+<div class="tip" id="tip" hidden></div>
+<div class="modal" id="modal" hidden></div>
+<noscript>The studio is drawn by its script.</noscript>
+<script type="module" src="{{ROUTE}}app/main.js"></script>
+</body>
+</html>

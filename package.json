@@ -13,7 +13,10 @@
     "./runtime/*": "./runtime/*",
     "./package.json": "./package.json",
     "./typeset/core.js": "./typeset/core.js",
-    "./typeset/lint.js": "./typeset/lint.js"
+    "./typeset/lint.js": "./typeset/lint.js",
+    "./scale": "./scale/scale.js",
+    "./scale/*": "./scale/*",
+    "./studio/vite": "./studio/vite.js"
   },
   "files": [
     "bin",
@@ -26,6 +29,8 @@
     "audit",
     "rules",
     "runtime",
+    "scale",
+    "studio",
     "README.md",
     "AGENTS.md",
     "SPEC.md"

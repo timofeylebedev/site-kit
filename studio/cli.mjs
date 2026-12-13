@@ -1,0 +1,143 @@
+// site-kit studio shoot [board] [--selector <css>] [--url <dev server>] [--out <dir>] [--dpr <n>] [--full]
+//
+// Every frame of a board as a PNG, the way the studio shows it: each page at each of the board's screens, in a
+// headless Chromium, from the site's dev server. With --selector, the picture is of that element in every frame
+// (a margin around it), as «Send to Claude» takes them; a frame where it is not found is listed, not failed. Writes
+// <out>/<page>--<w>x<h>.png, a contact sheet (sheet.png, when sharp is installed) and index.json, under
+// .site-kit/studio/shots/<board>/ by default. This is how an agent checks a change it made for a request.
+//
+// The dev server: --url, else a running one found at the usual addresses (it answers the studio's api/state), else
+// one started here for the run (the site's own Vite, with its own vite.config; run the site's predev step first if
+// its pages are generated, as qq's are: `npm run predev`).
+import { mkdirSync, writeFileSync, rmSync, existsSync } from "node:fs";
+import { join, resolve } from "node:path";
+import { createRequire } from "node:module";
+import { options, NeedError } from "../lib/config.mjs";
+import { settingsOf, boardsOf, boardOf, ROUTE, SLUG } from "./settings.mjs";
+import { createShooter } from "./shooter.mjs";
+
+const USAGE = `site-kit ${SLUG} shoot [board] [--selector <css>] [--url <dev server>] [--out <dir>] [--dpr <n>] [--full]
+  every frame of a board (design/boards/<board>.json; default: the adapter's studio.board) as PNGs`;
+
+const slugOf = (page) => (page.replace(/\/$/, "").replace(/[^a-z0-9]+/gi, "-") || "home").toLowerCase();
+
+async function findServer(urls) {
+  for (const u of urls) {
+    try {
+      const r = await fetch(new URL(ROUTE + "api/state", u), { signal: AbortSignal.timeout(1500) });
+      if (r.ok) return u;
+    } catch {}
+  }
+  return null;
+}
+
+async function startVite(root) {
+  const req = createRequire(join(root, "package.json"));
+  let vite;
+  try { vite = await import(req.resolve("vite")); } catch { throw new NeedError(`${SLUG} shoot: no running dev server and no vite in the site; pass --url`); }
+  // the site's own config decides the root (qq serves src/); a root given here would override it
+  const configFile = ["vite.config.js", "vite.config.mjs", "vite.config.ts", "vite.config.mts"].map((f) => join(root, f)).find((f) => existsSync(f));
+  const server = await vite.createServer({ ...(configFile ? { configFile } : { root }), logLevel: "error", server: { port: 0, strictPort: false, open: false } });
+  await server.listen();
+  const url = server.resolvedUrls?.local?.[0];
+  if (!url) { await server.close(); throw new NeedError(`${SLUG} shoot: the dev server did not say its address`); }
+  return { url: url.replace(/\/?$/, "/"), close: () => server.close() };
+}
+
+async function sheetOf(root, shots, file, { elements = false, dpr = 1 } = {}) {
+  let sharp;
+  try { sharp = (await import(createRequire(join(root, "package.json")).resolve("sharp"))).default; } catch { return false; }
+  const ok = shots.filter((s) => s.png);
+  if (!ok.length) return false;
+  // one fixed scale for every picture (½ for elements, ⅛ for screens, per CSS pixel), so sizes compare across frames
+  // and between two runs: a sheet before a change and one after it are the same scale
+  const GAP = 16, LABEL = 22, LW = elements ? 150 : 64;
+  const metas = await Promise.all(ok.map((s) => sharp(s.png).metadata()));
+  const f = (elements ? 0.5 : 0.125) / dpr;
+  const thumbs = await Promise.all(ok.map(async (s, i) => {
+    const tw = Math.max(1, Math.round(metas[i].width * f)), th = Math.max(1, Math.round(metas[i].height * f));
+    return { ...s, buf: await sharp(s.png).resize({ width: tw, height: th }).png().toBuffer(), tw, th };
+  }));
+  const pages = [...new Set(thumbs.map((t) => t.page))];
+  const rows = pages.map((p) => thumbs.filter((t) => t.page === p));
+  const rowW = rows.map((r) => r.reduce((a, t) => a + Math.max(t.tw, LW) + GAP, GAP));
+  const svgText = (text, w, size, fill) => Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${LABEL}"><text x="0" y="15" font-family="sans-serif" font-size="${size}" fill="${fill}">${String(text).replace(/[&<>]/g, "")}</text></svg>`);
+  const rowH = rows.map((r) => LABEL + Math.max(...r.map((t) => t.th)) + LABEL);   // the page's title, the sizes, the pictures
+  const width = Math.max(...rowW), height = GAP + rowH.reduce((a, b) => a + b + GAP, 0);
+  const comp = [];
+  let y = GAP;
+  rows.forEach((r, i) => {
+    comp.push({ input: svgText(`${r[0].title} · /${r[0].page}`, Math.max(200, rowW[i] - 2 * GAP), 13, "#fff"), left: GAP, top: y });
+    let x = GAP;
+    for (const t of r) {
+      comp.push({ input: svgText(`${t.w}×${t.h}${t.box ? ` · ${Math.round(t.box.width)}×${Math.round(t.box.height)}` : ""}${t.font ? ` · ${t.font}` : ""}`, Math.max(t.tw, LW), 12, "#aaa"), left: x, top: y + LABEL });
+      comp.push({ input: t.buf, left: x, top: y + 2 * LABEL });
+      x += Math.max(t.tw, LW) + GAP;
+    }
+    y += rowH[i] + GAP;
+  });
+  await sharp({ create: { width, height, channels: 3, background: "#1e1e1e" } }).composite(comp).png().toFile(file);
+  return true;
+}
+
+export async function run(args, cfg) {
+  const [sub, ...rest] = args;
+  if (sub !== "shoot") { console.log(USAGE); return sub && sub !== "help" ? 2 : 0; }
+  const opt = options(rest, ["selector", "url", "out", "dpr"]);
+  const S = settingsOf(cfg);
+  const id = rest[0] && !rest[0].startsWith("--") ? rest[0] : S.board;
+  const all = boardsOf(S);
+  if (!all[id]) { console.error(`${SLUG} shoot: no board «${id}» (${Object.keys(all).join(", ")}; ${S.boards}/)`); return 2; }
+  if (all[id].error) { console.error(`${SLUG} shoot: ${S.boards}/${id}.json: ${all[id].error}`); return 2; }
+  const board = boardOf(S, all[id]);
+  if (!board.pages.length || !board.sizes.length) { console.error(`${SLUG} shoot: the board «${id}» has no pages or no screens the adapter knows`); return 2; }
+  const selector = typeof opt("selector") === "string" ? opt("selector") : null;
+  const dpr = Math.max(0.25, Math.min(3, parseFloat(opt("dpr", "1")) || 1));
+  const full = !!opt("full");
+  const out = resolve(cfg.root, typeof opt("out") === "string" ? opt("out") : join(S.cache, "shots", id));
+
+  let url = typeof opt("url") === "string" ? opt("url").replace(/\/?$/, "/") : null, own = null;
+  if (!url) url = await findServer(["http://localhost:5173/", "http://localhost:5174/", "http://127.0.0.1:5173/", "http://localhost:4173/"]);
+  if (!url) { own = await startVite(cfg.root); url = own.url; console.log(`${SLUG} shoot: started the dev server at ${url}`); }
+  else console.log(`${SLUG} shoot: the dev server at ${url}`);
+
+  rmSync(out, { recursive: true, force: true });
+  mkdirSync(out, { recursive: true });
+  const shooter = createShooter(cfg, { baseUrl: () => url, log: (m) => console.warn(m) });
+  const t0 = Date.now();
+  const shots = [];
+  try {
+    const jobs = [];
+    for (const page of board.pages) for (const z of board.sizes) {
+      const title = (S.pages.find((p) => p.path === page) || {}).title || page || "Home";
+      const name = `${slugOf(page)}--${z.w}x${z.h}.png`;
+      jobs.push((async () => {
+        const r = selector ? await shooter.element(page, z.w, z.h, selector, { dpr, pad: 24 }) : { png: await shooter.screen(page, z.w, z.h, { dpr, full }), found: null };
+        const shot = { page, title, w: z.w, h: z.h, file: r && r.png ? name : null, png: r && r.png, missing: !r ? shooter.why() || shooter.lastError() || "the page did not load" : r.found === false ? "not found" : r.found === "hidden" ? "hidden (no size)" : null, box: r?.box || null, font: r?.font || null };
+        if (shot.png) writeFileSync(join(out, name), shot.png);
+        shots.push(shot);
+        process.stdout.write(shot.file ? "." : "x");
+      })());
+    }
+    await Promise.all(jobs);
+    process.stdout.write("\n");
+  } finally {
+    await shooter.close();
+    if (own) await own.close();
+  }
+  const order = (s) => board.pages.indexOf(s.page) * 1000 + board.sizes.findIndex((z) => z.w === s.w && z.h === s.h);
+  shots.sort((a, b) => order(a) - order(b));
+  const sheet = await sheetOf(cfg.root, shots, join(out, "sheet.png"), { elements: !!selector, dpr }).catch((e) => { console.warn(`${SLUG} shoot: no contact sheet (${e.message})`); return false; });
+  const index = { board: id, name: board.name, selector, dpr, url, at: new Date().toISOString(), ms: Date.now() - t0, sheet: sheet ? "sheet.png" : null, shots: shots.map(({ png, ...s }) => s) };
+  writeFileSync(join(out, "index.json"), JSON.stringify(index, null, 2) + "\n");
+  const missed = shots.filter((s) => !s.file);
+  const rel = out.startsWith(cfg.root) ? out.slice(cfg.root.length + 1) : out;
+  console.log(`${SLUG} shoot: ${shots.length - missed.length} of ${shots.length} frames of «${id}»${selector ? ` (${selector})` : ""} in ${((Date.now() - t0) / 1000).toFixed(1)} s → ${rel}/${sheet ? " (sheet.png: all of them on one picture)" : ""}`);
+  if (selector) for (const page of board.pages) {
+    const row = shots.filter((x) => x.page === page && x.file);
+    if (row.length) console.log(`  ${row[0].title}: ${row.map((x) => `${x.w}×${x.h} ${x.font || "?"} (${Math.round(x.box.width)}×${Math.round(x.box.height)})`).join(" · ")}`);
+  }
+  for (const m of missed) console.log(`  ${m.title} ${m.w}×${m.h}: ${m.missing}`);
+  return missed.length === shots.length ? 1 : 0;
+}
+

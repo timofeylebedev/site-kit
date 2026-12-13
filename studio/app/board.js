@@ -1,0 +1,417 @@
+// The board: the site's pages × its screens as live frames of the dev server, each at its real size (width and
+// height: the height changes the sizes too), on a canvas that zooms and pans like a design tool. Only frames in view
+// and big enough to read are live; the others sleep as snapshots (pictures taken by the server), so a board of 189
+// frames stays light. A frame of «any screen» per page follows the scale dock's scrubbed width and height.
+import { on, emit, app, toast } from "./state.js";
+
+const GAP = 72, ROW_GAP = 420, SCRUB_GAP = 160;
+const MIN_LIVE_PX = 56;          // a frame narrower than this on screen stays a snapshot
+const BUDGET = 36;               // live frames at most
+const LOADING_AT_ONCE = 4;       // frames loading at the same time (the dev server stays quick)
+const SLEEP_AFTER = 4000;        // a frame out of view this long goes to sleep
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+
+export function createBoard(canvas, world, labels) {
+  const view = { k: 0.1, tx: 40, ty: 60 };
+  let frames = [], byId = new Map(), loading = 0, queued = new Set(), snapsLoading = 0;
+  let selection = null, hoverBox = null;
+  let rowLabs = new Map();                                         // page → its title above the row
+  let preview = null;                                              // (frame) => { "--var": "12px" } while a drag lasts
+  const board = { pages: [], sizes: [] };
+  const scrub = { on: true, w: 1200, h: 800 };
+
+  // ── geometry ──
+  const urlOf = (page) => new URL(page + (app.state.query || ""), location.origin + "/").href;
+  const layout = () => {
+    let y = 0;
+    frames.forEach((f) => { f.row = board.pages.indexOf(f.page); });
+    board.pages.forEach((page, r) => {
+      const row = frames.filter((f) => f.page === page && f.kind === "board");
+      let x = 0;
+      for (const f of row) { f.x = x; f.y = y; x += f.w + GAP; }
+      const s = frames.find((f) => f.page === page && f.kind === "scrub");
+      if (s) { s.w = scrub.w; s.h = scrub.h; s.x = -SCRUB_GAP - s.w; s.y = y; }
+      const tall = Math.max(...row.map((f) => f.h), s ? s.h : 0, 0);
+      y += tall + ROW_GAP;
+    });
+    for (const f of frames) placeFrame(f);
+  };
+  const placeFrame = (f) => {
+    f.el.style.transform = `translate(${f.x}px, ${f.y}px)`;
+    f.el.style.width = f.w + "px"; f.el.style.height = f.h + "px";
+    if (f.iframe) { f.iframe.width = f.w; f.iframe.height = f.h; }
+  };
+  const bounds = (list = frames) => {
+    if (!list.length) return { x: 0, y: 0, w: 1, h: 1 };
+    const x0 = Math.min(...list.map((f) => f.x)), y0 = Math.min(...list.map((f) => f.y));
+    const x1 = Math.max(...list.map((f) => f.x + f.w)), y1 = Math.max(...list.map((f) => f.y + f.h));
+    return { x: x0, y: y0 - 44 / Math.max(view.k, 0.05), w: x1 - x0, h: y1 - y0 + 44 / Math.max(view.k, 0.05) };
+  };
+  const toScreen = (f) => ({ x: f.x * view.k + view.tx, y: f.y * view.k + view.ty, w: f.w * view.k, h: f.h * view.k });
+
+  // ── the frames ──
+  function makeFrame(page, w, h, kind) {
+    const id = `${kind}:${page}:${kind === "scrub" ? "any" : w + "x" + h}`;
+    const el = document.createElement("div");
+    el.className = "frame" + (kind === "scrub" ? " scrub" : "");
+    el.dataset.id = id;
+    const hit = document.createElement("div"); hit.className = "hit";
+    const hl = document.createElement("div"); hl.className = "hls";
+    el.append(hit, hl);
+    world.appendChild(el);
+    const lab = document.createElement("div"); lab.className = "lab"; labels.appendChild(lab);
+    const f = { id, page, title: (app.state.pages.find((p) => p.path === page) || {}).title || page || "Home", w, h, kind, el, hit, hl, lab, iframe: null, img: null, state: "idle", lastSeen: 0, visible: false, snapGen: 0, path: page };
+    f.doc = () => { try { return f.iframe && f.state === "live" ? f.iframe.contentDocument : null; } catch { return null; } };
+    f.win = () => { try { return f.iframe && f.state === "live" ? f.iframe.contentWindow : null; } catch { return null; } };
+    wireHit(f);
+    lab.addEventListener("dblclick", () => zoomToFrames([f]));
+    return f;
+  }
+  function setBoard(b) {
+    for (const f of frames) { f.el.remove(); f.lab.remove(); }
+    for (const l of rowLabs.values()) l.remove();
+    rowLabs = new Map();
+    board.pages = b.pages.filter((p) => app.state.pages.some((x) => x.path === p));
+    board.sizes = b.sizes;
+    frames = [];
+    for (const page of board.pages) {
+      const rl = document.createElement("div"); rl.className = "lab row"; labels.appendChild(rl); rowLabs.set(page, rl);
+      rl.addEventListener("dblclick", () => zoomToFrames(frames.filter((f) => f.page === page)));
+      frames.push(makeFrame(page, scrub.w, scrub.h, "scrub"));
+      for (const z of board.sizes) frames.push(makeFrame(page, z.w, z.h, "board"));
+    }
+    byId = new Map(frames.map((f) => [f.id, f]));
+    setScrubShown(scrub.on);
+    layout();
+    loadT0 = performance.now(); loadDone = false;
+    emit("board", { frames: frames.length });
+  }
+  let loadT0 = 0, loadDone = false;
+
+  function goLive(f) {
+    if (f.iframe || queued.has(f)) return;
+    queued.add(f);
+    pump();
+  }
+  function pump() {
+    while (loading < LOADING_AT_ONCE && queued.size) {
+      // nearest to the middle of the screen first
+      const c = canvas.getBoundingClientRect(), mx = c.width / 2, my = c.height / 2;
+      const next = [...queued].sort((a, b) => dist(a, mx, my) - dist(b, mx, my))[0];
+      queued.delete(next);
+      if (!next.visible || next.iframe) continue;
+      loading++;
+      const ifr = document.createElement("iframe");
+      ifr.width = next.w; ifr.height = next.h;
+      ifr.title = `${next.title} at ${next.w} × ${next.h}`;
+      ifr.setAttribute("tabindex", "-1");
+      next.iframe = ifr; next.state = "loading"; next.t0 = performance.now();
+      next.el.classList.add("loading");
+      let first = true;
+      ifr.addEventListener("load", () => {
+        if (next.iframe !== ifr) return;
+        if (first) { first = false; loading--; pump(); }
+        next.state = "live"; next.el.classList.remove("loading");
+        next.loadMs = Math.round(performance.now() - next.t0);
+        try { next.path = new URL(ifr.contentWindow.location.href).pathname.replace(/^\//, ""); } catch { next.path = next.page; }
+        attach(next);
+        if (next.img) { next.img.remove(); next.img = null; }
+        emit("frame-live", next);
+        drawLabel(next);
+        checkLoaded();
+      });
+      ifr.src = urlOf(next.page);
+      next.el.insertBefore(ifr, next.hit);
+      drawLabel(next);
+    }
+  }
+  const dist = (f, mx, my) => { const s = toScreen(f); return Math.hypot(s.x + s.w / 2 - mx, s.y + s.h / 2 - my); };
+  function checkLoaded() {
+    if (loadDone) return;
+    const want = frames.filter((f) => f.wantLive);
+    if (want.length && want.every((f) => f.state === "live")) {
+      loadDone = true;
+      app.metrics.boardLoad = { ms: Math.round(performance.now() - loadT0), frames: want.length, slowest: Math.max(...want.map((f) => f.loadMs || 0)) };
+      emit("board-loaded", app.metrics.boardLoad);
+    }
+  }
+  function sleep(f) {
+    if (!f.iframe) return;
+    if (f.state === "loading") { loading--; }
+    f.iframe.remove(); f.iframe = null; f.state = "idle";
+    f.el.classList.remove("loading");
+    f.hl.textContent = "";
+    if (selection && selection.frameId === f.id) emit("frame-slept", f);
+    drawLabel(f);
+    pump();
+  }
+  function snap(f) {
+    if (f.iframe && f.state === "live") return;
+    const gen = app.state.gen;
+    if (f.img && f.snapGen === gen) return;
+    if (snapsLoading >= 2) return;                                 // a few at a time; the timer comes back for the rest
+    if (!app.state.snaps) { placeholder(f); return; }
+    snapsLoading++;
+    const img = new Image();
+    img.className = "snap"; img.alt = ""; img.decoding = "async";
+    img.onload = () => { snapsLoading--; f.snapGen = gen; if (f.img && f.img !== img) f.img.remove(); f.img = img; f.el.querySelector(".ph")?.remove(); if (!f.iframe) f.el.insertBefore(img, f.hit); };
+    img.onerror = () => { snapsLoading--; f.snapGen = gen; placeholder(f); if (app.state.snaps !== false) { app.state.snaps = false; emit("snaps-off"); } };
+    img.src = `${app.route}api/snap?page=${encodeURIComponent(f.page)}&w=${f.w}&h=${f.h}&g=${gen}`;
+  }
+  function placeholder(f) {
+    if (f.el.querySelector(".ph") || f.img) return;
+    const ph = document.createElement("div"); ph.className = "ph"; ph.textContent = `${f.w} × ${f.h}`;
+    f.el.insertBefore(ph, f.hit);
+  }
+
+  // the frame's own document: keys reach the studio from inside it, its scroll moves the highlights
+  function attach(f) {
+    const win = f.win(), doc = f.doc();
+    if (!win || !doc) return;
+    const typing = (e) => { const t = e.target; return t && (t.isContentEditable || /^(input|textarea|select)$/i.test(t.tagName)); };
+    win.addEventListener("keydown", (e) => { if (!typing(e) || e.key === "Escape") app.keys.down(e, true); }, true);
+    win.addEventListener("keyup", (e) => app.keys.up(e, true), true);
+    win.addEventListener("wheel", (e) => { if (e.ctrlKey || e.metaKey) { e.preventDefault(); const r = f.el.getBoundingClientRect(); wheelZoom(e.deltaY, e.deltaMode, r.left + e.clientX * view.k, r.top + e.clientY * view.k); } }, { passive: false });
+    win.addEventListener("scroll", () => drawHighlights(f), { passive: true });
+    win.addEventListener("blur", () => app.keys.blur());
+    if (preview) applyPreview(f);
+    drawHighlights(f);
+  }
+
+  // ── edit mode: the overlay over each frame picks elements in its document ──
+  function pointIn(f, e) { const r = f.el.getBoundingClientRect(); return [(e.clientX - r.left) / view.k, (e.clientY - r.top) / view.k]; }
+  function elementAt(f, e) {
+    const doc = f.doc(); if (!doc) return null;
+    const [x, y] = pointIn(f, e);
+    let el = doc.elementFromPoint(x, y);
+    if (el && el.tagName === "HTML") el = doc.body;
+    return el;
+  }
+  function wireHit(f) {
+    f.hit.addEventListener("pointermove", (e) => {
+      if (panState || app.mode !== "edit") return;
+      const el = elementAt(f, e);
+      setHover(f, el);
+    });
+    f.hit.addEventListener("pointerleave", () => setHover(null, null));
+    f.hit.addEventListener("pointerdown", (e) => {
+      if (e.button !== 0 || spaceDown || app.mode !== "edit") return;
+      if (!f.iframe || f.state !== "live") { goLive(f); return; }
+      const el = elementAt(f, e);
+      if (el) { e.preventDefault(); canvas.focus({ preventScroll: true }); emit("pick", { frame: f, el }); }
+    });
+    f.hit.addEventListener("wheel", (e) => {
+      if (e.ctrlKey || e.metaKey) return;                         // the canvas zooms
+      const win = f.win();
+      if (!win) return;                                            // a sleeping frame: the canvas pans
+      e.preventDefault(); e.stopPropagation();
+      win.scrollBy({ left: e.deltaX * (e.deltaMode === 1 ? 16 : 1), top: e.deltaY * (e.deltaMode === 1 ? 16 : 1), behavior: "instant" });
+    }, { passive: false });
+  }
+  function setHover(f, el) {
+    if (hoverBox) { hoverBox.remove(); hoverBox = null; }
+    if (!f || !el || app.mode !== "edit") return;
+    hoverBox = boxFor(f, el, "hl hover");
+    if (hoverBox) f.hl.appendChild(hoverBox);
+  }
+  function boxFor(f, el, cls, tag) {
+    const r = el.getBoundingClientRect();
+    if (!r.width && !r.height) return null;
+    const b = document.createElement("div");
+    b.className = cls + (r.top < 22 / view.k ? " below" : "");
+    b.style.cssText = `left:${r.left}px;top:${r.top}px;width:${r.width}px;height:${r.height}px`;
+    if (tag) { const t = document.createElement("span"); t.className = "tag"; t.textContent = tag; b.appendChild(t); }
+    return b;
+  }
+  function drawHighlights(f) {
+    for (const n of [...f.hl.querySelectorAll(".sel")]) n.remove();
+    if (!selection) return;
+    const doc = f.doc(); if (!doc) return;
+    const el = selectedIn(f);
+    if (!el) return;
+    const r = el.getBoundingClientRect();
+    const tag = f.id === selection.frameId || (selection.showSizes && view.k > 0.12) ? `${Math.round(r.width)} × ${Math.round(r.height)}` : null;
+    const b = boxFor(f, el, "hl sel" + (f.id === selection.frameId ? " src" : ""), tag);
+    if (b) f.hl.appendChild(b);
+  }
+  const drawAllHighlights = () => frames.forEach(drawHighlights);
+  setInterval(() => { if (selection) drawAllHighlights(); }, 400);   // layouts move: HMR, fonts, scripts
+
+  // ── the view: zoom and pan ──
+  function apply() {
+    world.style.transform = `translate(${view.tx}px, ${view.ty}px) scale(${view.k})`;
+    world.style.setProperty("--k", view.k);
+    const dots = 24;
+    canvas.style.setProperty("--dots", `${dots}px`);
+    canvas.style.setProperty("--dots-x", `${view.tx % dots}px`); canvas.style.setProperty("--dots-y", `${view.ty % dots}px`);
+    for (const f of frames) drawLabel(f);
+    drawRows();
+    emit("view", view);
+    schedule();
+  }
+  function drawLabel(f) {
+    if (f.hidden) { f.lab.style.display = "none"; return; }
+    const s = toScreen(f);
+    const roomy = ROW_GAP * view.k >= 44;                           // room for a size label under the row's title
+    const show = s.w > 46 && roomy;
+    f.lab.style.display = show ? "" : "none";
+    if (!show) return;
+    const dot = f.state === "live" ? "live" : f.state === "loading" ? "loading" : "";
+    const nav = f.state === "live" && f.path !== f.page ? ` <i>→ /${esc(f.path)}</i>` : "";
+    f.lab.className = "lab" + (selection && selection.frameId === f.id ? " on" : "");
+    f.lab.innerHTML = `<span class="dot ${dot}"></span>${f.kind === "scrub" ? "<i>any</i> " : ""}<span>${f.w} × ${f.h}</span>${nav}`;
+    f.lab.style.transform = `translate(${Math.round(s.x)}px, ${Math.round(s.y - 18)}px)`;
+    f.lab.style.width = Math.round(s.w) + "px";
+  }
+  function drawRows() {
+    for (const [page, rl] of rowLabs) {
+      const row = frames.filter((f) => f.page === page && !f.hidden);
+      if (!row.length) { rl.style.display = "none"; continue; }
+      const x = Math.min(...row.map((f) => f.x)), y = row[0].y;
+      const sx = x * view.k + view.tx, sy = y * view.k + view.ty;
+      const roomy = ROW_GAP * view.k >= 44;
+      rl.style.display = "";
+      const t = row[0].title, path = "/" + page;
+      rl.innerHTML = `<b>${esc(t)}</b> <i>${esc(path)}</i>`;
+      rl.style.transform = `translate(${Math.round(sx)}px, ${Math.round(sy - (roomy ? 40 : 20))}px)`;
+    }
+  }
+  const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+  function zoomAt(k, cx, cy) {
+    k = clamp(k, 0.02, 4);
+    const r = canvas.getBoundingClientRect();
+    const px = cx - r.left, py = cy - r.top;
+    view.tx = px - (px - view.tx) * (k / view.k); view.ty = py - (py - view.ty) * (k / view.k); view.k = k;
+    apply();
+  }
+  function wheelZoom(dy, mode, cx, cy) {
+    const d = clamp(dy * (mode === 1 ? 16 : 1), -60, 60);
+    zoomAt(view.k * Math.exp(-d * 0.0105), cx, cy);
+  }
+  function zoomToFrames(list, pad = 56) {
+    const b = bounds(list.filter((f) => !f.hidden)), r = canvas.getBoundingClientRect();
+    const k = clamp(Math.min((r.width - 2 * pad) / b.w, (r.height - 2 * pad) / b.h), 0.02, 4);
+    view.k = k; view.tx = (r.width - b.w * k) / 2 - b.x * k; view.ty = (r.height - b.h * k) / 2 - b.y * k;
+    apply();
+  }
+  const fit = () => zoomToFrames(frames);
+  const zoomSelection = () => {
+    if (!selection) return fit();
+    const f = byId.get(selection.frameId); const doc = f && f.doc(); let el = null;
+    try { el = doc && doc.querySelector(selection.selector); } catch {}
+    if (!f) return;
+    if (!el) return zoomToFrames([f]);
+    const r = el.getBoundingClientRect(), c = canvas.getBoundingClientRect();
+    const k = clamp(Math.min((c.width * 0.6) / Math.max(r.width, 40), (c.height * 0.6) / Math.max(r.height, 40)), 0.05, 4);
+    view.k = k; view.tx = c.width / 2 - (f.x + r.left + r.width / 2) * k; view.ty = c.height / 2 - (f.y + r.top + r.height / 2) * k;
+    apply();
+  };
+  const zoomBy = (m) => { const r = canvas.getBoundingClientRect(); zoomAt(view.k * m, r.left + r.width / 2, r.top + r.height / 2); };
+  const zoomTo = (k) => { const r = canvas.getBoundingClientRect(); zoomAt(k, r.left + r.width / 2, r.top + r.height / 2); };
+
+  canvas.addEventListener("wheel", (e) => {
+    e.preventDefault();
+    if (e.ctrlKey || e.metaKey) wheelZoom(e.deltaY, e.deltaMode, e.clientX, e.clientY);
+    else { const m = e.deltaMode === 1 ? 16 : 1; view.tx -= e.deltaX * m; view.ty -= e.deltaY * m; apply(); }
+  }, { passive: false });
+  // Safari: a trackpad pinch arrives as gesture events
+  let g0 = 1;
+  canvas.addEventListener("gesturestart", (e) => { e.preventDefault(); g0 = view.k; });
+  canvas.addEventListener("gesturechange", (e) => { e.preventDefault(); zoomAt(g0 * e.scale, e.clientX, e.clientY); });
+  // pan: Space-drag, the middle button, or a drag on the empty canvas
+  let spaceDown = false, panState = null;
+  const setSpace = (v) => { spaceDown = v; canvas.classList.toggle("space", v && !panState); };
+  canvas.addEventListener("pointerdown", (e) => {
+    const onEmpty = e.target === canvas || e.target === world || e.target.classList.contains("labels");
+    if (e.button === 1 || (e.button === 0 && (spaceDown || onEmpty))) {
+      e.preventDefault();
+      panState = { x: e.clientX, y: e.clientY, tx: view.tx, ty: view.ty, id: e.pointerId, moved: false };
+      canvas.setPointerCapture(e.pointerId); canvas.classList.add("panning"); canvas.classList.remove("space");
+      setHover(null, null);
+    }
+  });
+  canvas.addEventListener("pointermove", (e) => {
+    if (!panState) return;
+    view.tx = panState.tx + e.clientX - panState.x; view.ty = panState.ty + e.clientY - panState.y; panState.moved = true; apply();
+  });
+  const endPan = (e) => {
+    if (!panState) return;
+    const empty = !panState.moved && (e.target === canvas || e.target === world);
+    panState = null; canvas.classList.remove("panning"); setSpace(spaceDown);
+    if (empty && app.mode === "edit") emit("pick", null);           // a click on the empty canvas: nothing selected
+  };
+  canvas.addEventListener("pointerup", endPan); canvas.addEventListener("pointercancel", endPan);
+  new ResizeObserver(() => apply()).observe(canvas);
+
+  // ── which frames are live ──
+  let tick = 0;
+  function schedule() { if (tick) return; tick = requestAnimationFrame(() => { tick = 0; decide(); }); }
+  function decide() {
+    const c = canvas.getBoundingClientRect(), now = performance.now(), m = 240;
+    const cands = [];
+    for (const f of frames) {
+      if (f.hidden) { f.visible = false; f.wantLive = false; continue; }
+      const s = toScreen(f);
+      f.visible = s.x < c.width + m && s.x + s.w > -m && s.y < c.height + m && s.y + s.h > -m;
+      if (f.visible) { f.lastSeen = now; if (s.w >= MIN_LIVE_PX) cands.push(f); }
+    }
+    const mx = c.width / 2, my = c.height / 2;
+    cands.sort((a, b) => dist(a, mx, my) - dist(b, mx, my));
+    const want = new Set(cands.slice(0, BUDGET));
+    for (const f of frames) {
+      f.wantLive = want.has(f);
+      if (f.wantLive) { goLive(f); f.smallSince = 0; }
+      else {
+        queued.delete(f);
+        if (f.iframe) {
+          const off = !f.visible && now - f.lastSeen > SLEEP_AFTER;
+          const small = f.visible;                                   // in view but too small, or over the budget
+          if (small) f.smallSince = f.smallSince || now; else f.smallSince = 0;
+          if (off || (small && now - f.smallSince > SLEEP_AFTER)) sleep(f);
+        }
+      }
+      if (f.visible && !f.iframe) snap(f);
+    }
+    checkLoaded();
+  }
+  setInterval(decide, 1000);
+
+  // ── the selection and previews, across frames ──
+  // the same element on the selection's page; on another page the first element of its kind (its classes)
+  const selectedIn = (f) => { const doc = f.doc(); if (!doc || !selection) return null; try { return doc.querySelector(f.page === selection.page ? selection.selector : selection.kind || selection.selector); } catch { return null; } };
+  function select(sel) { selection = sel; drawAllHighlights(); frames.forEach(drawLabel); }
+  function reveal() {
+    if (!selection) return;
+    for (const f of frames) {
+      if (f.id === selection.frameId) continue;
+      const el = selectedIn(f);
+      if (!el) continue;
+      const r = el.getBoundingClientRect(), H = f.win().innerHeight;
+      if (r.bottom < 0 || r.top > H) el.scrollIntoView({ block: "center", behavior: "instant" });
+    }
+    drawAllHighlights();
+  }
+  // a drag moves faster than 24 frames restyle: the frames take the latest value once per animation frame
+  let previewRaf = 0;
+  function setPreview(fn) { preview = fn; if (!previewRaf) previewRaf = requestAnimationFrame(() => { previewRaf = 0; for (const f of frames) applyPreview(f); }); }
+  let previewNames = new Set();
+  function applyPreview(f) {
+    const doc = f.doc(); if (!doc) return;
+    const st = doc.documentElement.style;
+    if (!preview) { for (const n of previewNames) st.removeProperty(n); return; }
+    const vars = preview(f);
+    for (const [n, v] of Object.entries(vars)) { st.setProperty(n, v); previewNames.add(n); }
+  }
+  function clearPreview(f) { const doc = f.doc(); if (doc) for (const n of previewNames) doc.documentElement.style.removeProperty(n); }
+  function endPreview() { preview = null; if (previewRaf) { cancelAnimationFrame(previewRaf); previewRaf = 0; } for (const f of frames) clearPreview(f); previewNames = new Set(); }
+  function setScrub(w, h) { scrub.w = Math.round(w); scrub.h = Math.round(h); for (const f of frames) if (f.kind === "scrub") { f.w = scrub.w; f.h = scrub.h; } layout(); if (preview) frames.filter((f) => f.kind === "scrub").forEach(applyPreview); apply(); }
+  function setScrubShown(v) { scrub.on = v; for (const f of frames) if (f.kind === "scrub") { f.hidden = !v; f.el.style.display = v ? "" : "none"; if (!v) sleep(f); } schedule(); }
+
+  on("gen", () => schedule());
+  return {
+    view, frames: () => frames, live: () => frames.filter((f) => f.state === "live"), byId: (id) => byId.get(id),
+    setBoard, fit, zoomSelection, zoomBy, zoomTo, zoomToFrames, select, reveal, drawAllHighlights,
+    setPreview, applyPreview, clearPreview, endPreview, setScrub, setScrubShown, scrub, setHover,
+    setSpace, isSpace: () => spaceDown, bounds, apply,
+  };
+}
