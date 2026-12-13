@@ -250,7 +250,7 @@ export function createDock(body, board) {
     if (!res.ok) {
       fresh(); board.endPreview(); redraw({ refit: true });
       status.text = "The tokens build refused it: " + (res.message || res.error || "").split("\n").slice(-1)[0]; status.kind = "bad"; drawStatus();
-      toast(`The tokens build refused «${label}»; ${app.state.scaleFile} is as it was`, { kind: "err", detail: res.message || res.error });
+      toast(`The tokens build refused «${label}»; ${path === "colour" ? app.state.coloursFile : path === "scale" ? app.state.scaleFile : "every file"} is as it was`, { kind: "err", detail: res.message || res.error });
       emit("history"); emit("scale");
       return res;
     }

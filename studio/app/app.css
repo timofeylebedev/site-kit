@@ -102,6 +102,8 @@ body.live .canvas.space .frame .hit, body.live .canvas.panning .frame .hit { poi
 .lab .dot.loading { background: var(--accent); }
 .lab.row { font-size: 12px; line-height: 16px; color: var(--fg); gap: 8px; overflow: visible; }
 .lab.row b { font-weight: 600; }
+.lab.row.side { font-size: 11px; line-height: 16px; }
+.lab.row.side b { font-weight: 500; color: var(--muted); }
 .lab.row i { font-weight: 400; }
 .lab.on b { color: var(--accent-2); }
 

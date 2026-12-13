@@ -45,7 +45,7 @@ export function createBoard(canvas, world, labels) {
     if (!list.length) return { x: 0, y: 0, w: 1, h: 1 };
     const x0 = Math.min(...list.map((f) => f.x)), y0 = Math.min(...list.map((f) => f.y));
     const x1 = Math.max(...list.map((f) => f.x + f.w)), y1 = Math.max(...list.map((f) => f.y + f.h));
-    return { x: x0, y: y0 - 44 / Math.max(view.k, 0.05), w: x1 - x0, h: y1 - y0 + 44 / Math.max(view.k, 0.05) };
+    return { x: x0, y: y0 - ROW_GAP * 0.6, w: x1 - x0, h: y1 - y0 + ROW_GAP * 0.6 };
   };
   const toScreen = (f) => ({ x: f.x * view.k + view.tx, y: f.y * view.k + view.ty, w: f.w * view.k, h: f.h * view.k });
 
@@ -269,16 +269,19 @@ export function createBoard(canvas, world, labels) {
       if (!row.length) { rl.style.display = "none"; continue; }
       const x = Math.min(...row.map((f) => f.x)), y = row[0].y;
       const sx = x * view.k + view.tx, sy = y * view.k + view.ty;
-      const roomy = ROW_GAP * view.k >= 44;
+      const roomy = ROW_GAP * view.k >= 44, above = ROW_GAP * view.k >= 22;
       rl.style.display = "";
       const t = row[0].title, path = "/" + page;
-      rl.innerHTML = `<b>${esc(t)}</b> <i>${esc(path)}</i>`;
-      rl.style.transform = `translate(${Math.round(sx)}px, ${Math.round(sy - (roomy ? 40 : 20))}px)`;
+      rl.innerHTML = above ? `<b>${esc(t)}</b> <i>${esc(path)}</i>` : `<b>${esc(t)}</b>`;
+      rl.classList.toggle("side", !above);
+      // far out the rows stand closer than a line of text: the title moves to the left of its row
+      const rowH = Math.max(...row.map((f) => f.h)) * view.k;
+      rl.style.transform = above ? `translate(${Math.round(sx)}px, ${Math.round(sy - (roomy ? 40 : 20))}px)` : `translate(calc(${Math.round(sx - 12)}px - 100%), ${Math.round(sy + rowH / 2 - 8)}px)`;
     }
   }
   const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
   function zoomAt(k, cx, cy) {
-    k = clamp(k, 0.02, 4);
+    k = clamp(k, 0.004, 4);
     const r = canvas.getBoundingClientRect();
     const px = cx - r.left, py = cy - r.top;
     view.tx = px - (px - view.tx) * (k / view.k); view.ty = py - (py - view.ty) * (k / view.k); view.k = k;
@@ -290,7 +293,7 @@ export function createBoard(canvas, world, labels) {
   }
   function zoomToFrames(list, pad = 56) {
     const b = bounds(list.filter((f) => !f.hidden)), r = canvas.getBoundingClientRect();
-    const k = clamp(Math.min((r.width - 2 * pad) / b.w, (r.height - 2 * pad) / b.h), 0.02, 4);
+    const k = clamp(Math.min((r.width - 2 * pad) / b.w, (r.height - 2 * pad) / b.h), 0.004, 4);
     view.k = k; view.tx = (r.width - b.w * k) / 2 - b.x * k; view.ty = (r.height - b.h * k) / 2 - b.y * k;
     apply();
   }

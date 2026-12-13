@@ -35,7 +35,7 @@ async function start() {
     board.setBoard(current);
     if (fit) requestAnimationFrame(() => { const v = store.get("view:" + app.boardId); if (v) { Object.assign(board.view, v); board.apply(); } else board.fit(); });
   }
-  on("view", (v) => { $("#zoom-out").textContent = Math.round(v.k * 100) + "%"; clearTimeout(saveView); saveView = setTimeout(() => store.set("view:" + app.boardId, { k: v.k, tx: v.tx, ty: v.ty }), 300); });
+  on("view", (v) => { $("#zoom-out").textContent = (v.k < 0.1 ? Math.round(v.k * 1000) / 10 : Math.round(v.k * 100)) + "%"; clearTimeout(saveView); saveView = setTimeout(() => store.set("view:" + app.boardId, { k: v.k, tx: v.tx, ty: v.ty }), 300); });
   let saveView = 0;
 
   // ── the dock and the panel ──
@@ -232,7 +232,7 @@ async function start() {
   es.onopen = () => { if (start.lost) { start.lost = false; toast("Back on the dev server"); } };
 
   emit("ready");
-  window.__studio = { app, board, dock };                            // for tests and the curious
+  window.__studio = { app, board, dock, openBoard };                            // for tests and the curious
 }
 
 start().catch((e) => { console.error(e); toast("The studio did not start", { kind: "err", detail: String(e.stack || e) }); });
