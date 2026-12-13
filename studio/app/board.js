@@ -319,6 +319,10 @@ export function createBoard(canvas, world, labels) {
   const zoomBy = (m) => { const r = canvas.getBoundingClientRect(); zoomAt(view.k * m, r.left + r.width / 2, r.top + r.height / 2); };
   const zoomTo = (k) => { const r = canvas.getBoundingClientRect(); zoomAt(k, r.left + r.width / 2, r.top + r.height / 2); };
 
+  // the canvas moves only by the view: a focus or a press inside it must never scroll it (it is overflow: hidden, but
+  // a browser still scrolls such a box to show what took the focus, and every frame would shift under the pointer)
+  canvas.addEventListener("scroll", () => { if (canvas.scrollTop || canvas.scrollLeft) { canvas.scrollTop = 0; canvas.scrollLeft = 0; } });
+  canvas.addEventListener("mousedown", (e) => { if (e.target.closest?.(".hit")) e.preventDefault(); });
   canvas.addEventListener("wheel", (e) => {
     e.preventDefault();
     if (e.ctrlKey || e.metaKey) wheelZoom(e.deltaY, e.deltaMode, e.clientX, e.clientY);

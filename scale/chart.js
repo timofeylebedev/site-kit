@@ -231,7 +231,13 @@ function zchart(o) {
   svg.addEventListener("pointerdown", (e) => {
     if (e.button !== 0) return;
     ptrs.set(e.pointerId, local(e));
-    const hd = e.target.closest(".hd"), bd = e.target.closest(".bd"), mk = e.target.closest(".mk");
+    let hd = e.target.closest(".hd");
+    const bd = e.target.closest(".bd"), mk = e.target.closest(".mk");
+    if (hd) {                                                           // ends drawn close together: the one nearest the pointer, not the one drawn last
+      const [px, py] = local(e);
+      let best = Infinity;
+      for (const g of svg.querySelectorAll("g.hd")) { const c = g.querySelector("circle:not(.halo)"); const d = Math.hypot(+c.getAttribute("cx") - px, +c.getAttribute("cy") - py); if (d < best) { best = d; hd = g; } }
+    }
     if (ptrs.size === 1 && hd && o.onHandle) {
       const h = findHandle(hd.dataset.h); if (!h) return;
       drag = { handle: h.id, id: e.pointerId }; svg.setPointerCapture(e.pointerId); plot.classList.add("editing");
