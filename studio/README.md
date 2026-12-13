@@ -35,8 +35,10 @@ studio: {
 
 The pages and screens are the checks' (`checks.pages`; a page with a `status` such as 404 is left out). The sizes come
 from `paths.scale` and the colours from `colours.file`. Where an element's styles are written is found in
-`paths.styles`. Playwright, a peer dependency the checks need anyway, takes the snapshots and pictures. Without it the
-studio still works, with placeholders for sleeping frames.
+`paths.styles`. Playwright, a peer dependency the checks need anyway, takes the snapshots and pictures, in its
+own Chromium (`npx playwright install chromium`, once per computer) or the one `PLAYWRIGHT_CHROMIUM` names. Without a
+browser the live frames and every edit still work: sleeping frames show their size, and the board and «Send to
+Claude» say what is missing (a request is still written, without pictures).
 
 A board is `{ "name": "…", "pages": ["", "catalog/"], "sizes": "all" }`. `sizes` is either `"all"` or a list of
 `{ "w": 390, "h": 844 }`. Boards are saved from the studio's board menu (B).
