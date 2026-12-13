@@ -13,7 +13,7 @@
    No module scripts and no fetch, so the page also opens straight from the folder (file://). */
 (() => {
 "use strict";
-const D = window.REPORT, S = D.system, TS = window.Typeset, SITE = D.site || {}, NOTES = SITE.notes || {};
+const D = window.REPORT, S = D.system, TS = window.Typeset, SK = window.SiteKitScale, SITE = D.site || {}, NOTES = SITE.notes || {};
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = (s) => String(s == null ? "" : s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
@@ -271,239 +271,26 @@ const section = (sec, { h = "h2" } = {}) => {
   return s;
 };
 
-/* ════════════════════════════════════════════════════════════════════════════════════════════════════════════════
-   The zoomable chart: many lines over the screen's width (or height). A scale slider and zoom (Ctrl/⌘ + scroll, a
-   trackpad pinch, two fingers on a touch screen) magnify both axes around the pointer; drag to move; double-click to
-   fit. Every line is named at its right end with its least and greatest value.
-   o: { id, series: [{ key, label, color, pts: [[x, y]] }], log, logToggle, xNote, xTip, ticks, solid, marker, unit, height }
-   ════════════════════════════════════════════════════════════════════════════════════════════════════════════════ */
-function zchart(o) {
-  const root = el("div", "zchart");
-  const saved = store.get("chart:" + o.id, {});
-  const st = { k: 1, cu: 0.5, cv: 0.5, log: saved.log != null ? saved.log : !!o.log, off: new Set(saved.off || []), hi: null };
-  root.innerHTML = `<div class="ctl">
-    <label class="zoom">Scale <input type="range" min="1" max="16" step="0.05" value="1" aria-label="Scale of the chart"><output>1×</output></label>
-    ${o.logToggle === false ? "" : `<label class="switch"><input type="checkbox" class="log"${st.log ? " checked" : ""}><span></span>Log scale</label>`}
-    <button type="button" class="btn fit">Fit</button>
-    <span class="hint">${esc(o.xNote ? o.xNote + " · " : "")}Ctrl/⌘ + scroll or pinch to zoom · drag to move · double-click to fit</span></div>
-    <div class="plot"><svg role="img" aria-label="${esc(o.series.map((s) => s.label).join(", "))}"></svg></div>
-    <div class="legend"></div>`;
-  const plot = $(".plot", root), svg = $("svg", plot), slider = $(".zoom input", root), outK = $(".zoom output", root), legend = $(".legend", root);
-  const series = o.series.map((s) => { const ys = s.pts.map((p) => p[1]); return { ...s, mn: Math.min(...ys), mx: Math.max(...ys) }; });
-  const allX = series.flatMap((s) => s.pts.map((p) => p[0]));
-  const fx0 = Math.min(...allX), fx1 = Math.max(...allX);
-  let logFloor = 1;                                                      // a value ≤ 0 lies on the floor of a log scale
-  const ty = (y) => st.log ? Math.log2(Math.max(y, logFloor)) : y;
-  const yExt = () => {
-    const vis = series.filter((s) => !st.off.has(s.key)), ys = (vis.length ? vis : series).flatMap((s) => s.pts.map((p) => p[1]));
-    if (st.log) { const pos = ys.filter((v) => v > 0); logFloor = 2 ** Math.floor(Math.log2(Math.max(1, Math.min(...pos)))); return [Math.log2(logFloor), Math.log2(Math.max(...ys) * 1.12)]; }
-    return [0, Math.max(...ys) * 1.06 || 1];
-  };
-  let fy = yExt();
-  const save = () => store.set("chart:" + o.id, { log: st.log, off: [...st.off] });
-  const view = () => {
-    const half = 0.5 / st.k;
-    st.cu = clamp(st.cu, half, 1 - half); st.cv = clamp(st.cv, half, 1 - half);
-    return { u0: st.cu - half, u1: st.cu + half, v0: st.cv - half, v1: st.cv + half };
-  };
-  let G = null;                                                           // the geometry of the last drawing
-  const nice = (span, n) => { const raw = span / n, p = 10 ** Math.floor(Math.log10(raw || 1)), m = raw / p; return (m < 1.5 ? 1 : m < 3.5 ? 2 : m < 7.5 ? 5 : 10) * p; };
-  const valueAt = (s, x) => {
-    const p = s.pts; if (!p.length) return null;
-    if (x <= p[0][0]) return p[0][0] === x ? p[0][1] : null;
-    for (let i = 1; i < p.length; i++) if (x <= p[i][0]) { const [a, va] = p[i - 1], [b2, vb] = p[i]; return va + (vb - va) * (x - a) / (b2 - a || 1); }
-    return null;
-  };
-  function draw() {
-    const W = Math.max(320, plot.clientWidth || 800);
-    const labW = W < 640 ? Math.round(Math.min(190, W * 0.46)) : 230, L = 46, Rt = W - labW, T = 12;
-    const vis = series.filter((s) => !st.off.has(s.key));
-    const H = Math.max(o.height || 460, Math.min(1400, vis.length * 14 + 60));
-    const Bt = H - 30;
-    const { u0, u1, v0, v1 } = view();
-    const xa = fx0 + u0 * (fx1 - fx0), xb = fx0 + u1 * (fx1 - fx0);
-    const ya = fy[0] + v0 * (fy[1] - fy[0]), yb = fy[0] + v1 * (fy[1] - fy[0]);     // in the transformed space
-    const X = (x) => L + ((x - xa) / (xb - xa || 1)) * (Rt - L);
-    const Y = (y) => Bt - ((ty(y) - ya) / (yb - ya || 1)) * (Bt - T);
-    const ix = (px) => xa + ((px - L) / (Rt - L)) * (xb - xa);
-    G = { W, H, L, Rt, T, Bt, X, Y, ix, xa, xb };
-    svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
-    svg.style.height = H + "px";
-    const line = css("--line"), faint = css("--faint"), muted = css("--muted");
-    let s = `<defs><clipPath id="cl-${o.id}"><rect x="${L}" y="${T - 2}" width="${Rt - L}" height="${Bt - T + 4}"/></clipPath></defs>`;
-    // y grid
-    const yt = [];
-    if (st.log) { for (let e = Math.floor(ya); e <= Math.ceil(yb); e++) { yt.push(2 ** e); if (yb - ya < 3) yt.push(2 ** e * 1.5); } }
-    else { const sy = nice(yb - ya, 6); for (let v = Math.ceil(ya / sy) * sy; v <= yb + 1e-9; v += sy) yt.push(v); }
-    yt.filter((v) => ty(v) >= ya - 1e-9 && ty(v) <= yb + 1e-9).forEach((v) => { s += `<line x1="${L}" x2="${Rt}" y1="${Y(v)}" y2="${Y(v)}" stroke="${line}"/><text x="${L - 6}" y="${Y(v) + 4}" fill="${faint}" font-size="11" text-anchor="end">${r1(v)}</text>`; });
-    // x grid: nice steps, and the named widths solid
-    const sx = nice(xb - xa, W < 640 ? 4 : 8), xt = new Set();
-    for (let v = Math.ceil(xa / sx) * sx; v <= xb + 1e-9; v += sx) xt.add(Math.round(v));
-    (o.ticks || []).forEach((v) => { if (v >= xa && v <= xb) xt.add(v); });
-    const solid = new Set(o.solid || []), named = new Set(o.ticks || []);
-    // the named widths are always labelled; a plain step only where it does not crowd one
-    const namedPx = [...named].filter((v) => v >= xa && v <= xb).map(X);
-    let lastX = -99;
-    [...xt].sort((a, b) => a - b).forEach((v) => {
-      const px = X(v), isNamed = named.has(v);
-      s += `<line x1="${px}" x2="${px}" y1="${T}" y2="${Bt}" stroke="${line}" stroke-dasharray="${solid.has(v) ? "0" : "2 4"}"/>`;
-      if ((isNamed && px - lastX > 26) || (px - lastX > 36 && namedPx.every((q) => Math.abs(q - px) > 36))) { s += `<text x="${px}" y="${Bt + 18}" fill="${isNamed ? muted : faint}" font-size="11" text-anchor="middle">${v}</text>`; lastX = px; }
-    });
-    if (o.marker != null && o.marker >= xa && o.marker <= xb) s += `<line x1="${X(o.marker)}" x2="${X(o.marker)}" y1="${T}" y2="${Bt}" stroke="${css("--fg")}" stroke-width="1.5"/><text x="${X(o.marker) + 4}" y="${T + 10}" fill="${css("--fg")}" font-size="11" font-weight="600">${o.marker}</text>`;
-    // the lines
-    s += `<g clip-path="url(#cl-${o.id})">`;
-    vis.forEach((se) => { s += `<path class="ln" data-k="${esc(se.key)}" d="${se.pts.map((p, i) => (i ? "L" : "M") + X(p[0]).toFixed(1) + "," + Y(p[1]).toFixed(1)).join("")}" fill="none" stroke="${se.color}" stroke-width="2.2" stroke-linejoin="round"/>`; });
-    // least and greatest of each line (shown when it is picked out)
-    vis.forEach((se) => {
-      const iMin = se.pts.findIndex((p) => p[1] === se.mn), iMax = se.pts.findIndex((p) => p[1] === se.mx);
-      [[iMin, "least"], [iMax, "greatest"]].forEach(([i, w], n) => { if (i < 0 || (n && se.mn === se.mx)) return; const p = se.pts[i];
-        s += `<g class="mm" data-k="${esc(se.key)}"><circle cx="${X(p[0])}" cy="${Y(p[1])}" r="4" fill="${se.color}" stroke="${css("--bg")}" stroke-width="1.5"/><text x="${X(p[0]) + 6}" y="${Y(p[1]) + (n ? -8 : 15)}" fill="${se.color}" font-size="11" font-weight="600">${w} ${r1(p[1])} at ${p[0]}</text></g>`; });
-    });
-    s += "</g>";
-    // names at the right end of what is in view, with the least and greatest value of the whole line
-    const labs = [];
-    vis.forEach((se) => {
-      for (let i = se.pts.length - 1; i >= 0; i--) {
-        const px = X(se.pts[i][0]), py = Y(se.pts[i][1]);
-        if (px >= L - 0.5 && px <= Rt + 0.5 && py >= T - 0.5 && py <= Bt + 0.5) { labs.push({ se, ax: px, ay: py, y: py }); break; }
-      }
-    });
-    labs.sort((a, b) => a.y - b.y);
-    const gap = 14;
-    for (let i = 1; i < labs.length; i++) labs[i].y = Math.max(labs[i].y, labs[i - 1].y + gap);
-    if (labs.length && labs.at(-1).y > Bt) { labs.at(-1).y = Bt; for (let i = labs.length - 2; i >= 0; i--) labs[i].y = Math.min(labs[i].y, labs[i + 1].y - gap); }
-    if (labs.length && labs[0].y < T) { labs[0].y = T; for (let i = 1; i < labs.length; i++) labs[i].y = Math.max(labs[i].y, labs[i - 1].y + gap); }
-    const maxCh = Math.floor((labW - 20) / 6.3);
-    labs.forEach((l) => {
-      const range = l.se.mn === l.se.mx ? r1(l.se.mn) : `${r1(l.se.mn)}–${r1(l.se.mx)}`;
-      let name = l.se.label; const room = maxCh - range.length - 1;
-      if (name.length > room) name = name.slice(0, Math.max(3, room - 1)) + "…";
-      s += `<g class="lab" data-k="${esc(l.se.key)}"><title>${esc(l.se.label)}: least ${r1(l.se.mn)}, greatest ${r1(l.se.mx)}${o.unit ? " " + o.unit : ""}</title>`;
-      s += `<path d="M${l.ax},${l.ay} L${Rt + 4},${l.ay} L${Rt + 10},${l.y}" fill="none" stroke="${l.se.color}" stroke-width="1" opacity="0.6"/>`;
-      s += `<text x="${Rt + 14}" y="${l.y + 4}" font-size="11.5"><tspan fill="${l.se.color}" font-weight="600">${esc(name)}</tspan><tspan fill="${faint}"> ${range}</tspan></text></g>`;
-    });
-    s += `<line class="hair" x1="0" x2="0" y1="${T}" y2="${Bt}" stroke="${muted}" visibility="hidden"/><rect class="hit" x="${L}" y="${T}" width="${Rt - L}" height="${Bt - T}" fill="transparent"/>`;
-    svg.innerHTML = s;
-    plot.classList.toggle("zoomed", st.k > 1.001);
-    slider.value = st.k; outK.textContent = (st.k < 10 ? st.k.toFixed(1) : Math.round(st.k)) + "×";
-    if (st.hi) focus(st.hi);
-  }
-  function drawLegend() {
-    legend.innerHTML = series.map((s) => `<button type="button" data-k="${esc(s.key)}" aria-pressed="${!st.off.has(s.key)}"><i style="background:${s.color}"></i>${esc(s.label)}</button>`).join("");
-  }
-  const focus = (k) => {
-    st.hi = k;
-    svg.classList.toggle("dim", !!k); legend.classList.toggle("dim", !!k);
-    $$(".ln, .lab, .mm", svg).forEach((p) => p.classList.toggle("hi", p.dataset.k === k));
-    $$("button", legend).forEach((x) => x.classList.toggle("hi", x.dataset.k === k));
-  };
-  legend.addEventListener("click", (e) => { const b = e.target.closest("button"); if (!b) return; const k = b.dataset.k; st.off.has(k) ? st.off.delete(k) : st.off.add(k); fy = yExt(); save(); drawLegend(); draw(); });
-  legend.addEventListener("pointerover", (e) => { const b = e.target.closest("button"); focus(b ? b.dataset.k : null); });
-  legend.addEventListener("pointerleave", () => focus(null));
-  legend.addEventListener("focusin", (e) => { const b = e.target.closest("button"); if (b) focus(b.dataset.k); });
-  legend.addEventListener("focusout", () => focus(null));
-  svg.addEventListener("pointerover", (e) => { const g = e.target.closest(".lab"); if (g) focus(g.dataset.k); });
-  svg.addEventListener("pointerout", (e) => { if (e.target.closest(".lab")) focus(null); });
-
-  // zoom about a point of the plot (px), to the scale k
-  const zoomAt = (k, px, py) => {
-    k = clamp(k, 1, 16);
-    if (!G) return;
-    const { u0, u1, v0, v1 } = view();
-    const pu = u0 + clamp((px - G.L) / (G.Rt - G.L), 0, 1) * (u1 - u0), pv = v0 + clamp((G.Bt - py) / (G.Bt - G.T), 0, 1) * (v1 - v0);
-    st.cu = pu + (st.cu - pu) * st.k / k; st.cv = pv + (st.cv - pv) * st.k / k; st.k = k;
-    draw();
-  };
-  const local = (e) => { const r = svg.getBoundingClientRect(); return [(e.clientX - r.left) * (G.W / r.width), (e.clientY - r.top) * (G.H / r.height)]; };
-  slider.addEventListener("input", () => { if (G) zoomAt(+slider.value, (G.L + G.Rt) / 2, (G.T + G.Bt) / 2); });
-  $(".fit", root).addEventListener("click", () => { st.k = 1; st.cu = st.cv = 0.5; draw(); });
-  svg.addEventListener("dblclick", () => { st.k = 1; st.cu = st.cv = 0.5; draw(); });
-  const logIn = $(".log", root);
-  if (logIn) logIn.addEventListener("change", () => { st.log = logIn.checked; fy = yExt(); st.k = 1; st.cu = st.cv = 0.5; save(); draw(); });
-  // Safari on a Mac sends a trackpad pinch as gesture events, not as a wheel with Ctrl
-  let g0 = 1;
-  svg.addEventListener("gesturestart", (e) => { e.preventDefault(); g0 = st.k; });
-  svg.addEventListener("gesturechange", (e) => { e.preventDefault(); const [px, py] = local(e); zoomAt(g0 * e.scale, px, py); });
-  svg.addEventListener("gestureend", (e) => e.preventDefault());
-  svg.addEventListener("wheel", (e) => {
-    if (!(e.ctrlKey || e.metaKey)) return;                             // a plain scroll scrolls the page
-    e.preventDefault();
-    const [px, py] = local(e);
-    const d = clamp(e.deltaY * (e.deltaMode === 1 ? 16 : 1), -50, 50);    // a pinch sends small steps, a wheel big ones
-    zoomAt(st.k * Math.exp(-d * 0.012), px, py);
-  }, { passive: false });
-  // drag to move, two fingers to pinch
-  const ptrs = new Map();
-  let drag = null, pinch = null;
-  svg.addEventListener("pointerdown", (e) => {
-    if (e.button !== 0) return;
-    ptrs.set(e.pointerId, local(e));
-    if (ptrs.size === 2) {
-      const [a, b] = [...ptrs.values()];
-      pinch = { d: Math.hypot(a[0] - b[0], a[1] - b[1]) || 1, k: st.k }; drag = null;
-      svg.setPointerCapture(e.pointerId);
-    } else if (st.k > 1.001) {
-      drag = { x: local(e)[0], y: local(e)[1], cu: st.cu, cv: st.cv }; plot.classList.add("dragging");
-      svg.setPointerCapture(e.pointerId);
-    }
-  });
-  svg.addEventListener("pointermove", (e) => {
-    if (ptrs.has(e.pointerId)) ptrs.set(e.pointerId, local(e));
-    if (pinch && ptrs.size === 2) {
-      const [a, b] = [...ptrs.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]);
-      zoomAt(pinch.k * d / pinch.d, (a[0] + b[0]) / 2, (a[1] + b[1]) / 2); hideTip(); return;
-    }
-    if (drag) {
-      const [x, y] = local(e), span = 1 / st.k;
-      st.cu = drag.cu - ((x - drag.x) / (G.Rt - G.L)) * span; st.cv = drag.cv + ((y - drag.y) / (G.Bt - G.T)) * span;
-      draw(); hideTip(); return;
-    }
-    hover(e);
-  });
-  const up = (e) => { ptrs.delete(e.pointerId); if (ptrs.size < 2) pinch = null; if (!ptrs.size) { drag = null; plot.classList.remove("dragging"); } };
-  svg.addEventListener("pointerup", up); svg.addEventListener("pointercancel", up);
-  svg.addEventListener("pointerleave", () => { const h = $(".hair", svg); if (h) h.setAttribute("visibility", "hidden"); hideTip(); });
-  function hover(e) {
-    if (!G || e.pointerType === "touch") return;
-    const [px, py] = local(e), hair = $(".hair", svg);
-    if (px < G.L || px > G.Rt || py < G.T || py > G.Bt) { hair.setAttribute("visibility", "hidden"); hideTip(); return; }
-    const xs = [...new Set(series.flatMap((s) => s.pts.map((p) => p[0])))].sort((a, b) => a - b);
-    const x0 = G.ix(px); let best = xs[0]; xs.forEach((x) => { if (Math.abs(x - x0) < Math.abs(best - x0)) best = x; });
-    hair.setAttribute("x1", G.X(best)); hair.setAttribute("x2", G.X(best)); hair.setAttribute("visibility", "visible");
-    const vals = series.filter((s) => !st.off.has(s.key)).map((s) => [s, valueAt(s, best)]).filter(([, v]) => v != null).sort((a, b) => b[1] - a[1]);
-    const shown = st.hi ? vals.filter(([s]) => s.key === st.hi) : vals.slice(0, 16);
-    showTip(e, `<b>${esc((o.xTip || "{x}").replace("{x}", best))}</b>` + shown.map(([s, v]) => `<div><span><i style="background:${s.color}"></i>${esc(s.label)}</span><span>${r1(v)}</span></div>`).join("") + (vals.length > shown.length && !st.hi ? `<div><span>+${vals.length - shown.length} more</span></div>` : ""));
-  }
-  drawLegend();
-  root._draw = draw;
-  root._set = (patch) => { Object.assign(o, patch); if (patch.series) { /* not used */ } draw(); };
-  const ro = new ResizeObserver(() => draw()); ro.observe(plot);
-  root._dispose = () => ro.disconnect(); onLeave(root._dispose);
-  requestAnimationFrame(draw);
-  return root;
-}
+/* The zoomable chart (zchart) is the kit's scale/chart.js, shared with the studio: the page lends it its store, its
+   tooltip, its leave hook and its colours. */
+const CHART_ENV = { store, tip: { show: (e, html) => showTip(e, html), hide: () => hideTip() }, onLeave: (fn) => onLeave(fn), css };
+const zchart = (o) => SK.zchart({ ...o, env: CHART_ENV });
 
 /* ════════════════════════════════════════════════════════════════════════════════════════════════════════════════
    The scale: a size at a screen (the site's scale.json, the same sums as its tokens build)
    ════════════════════════════════════════════════════════════════════════════════════════════════════════════════ */
-// a scale may leave out any of these (a site whose sizes do not follow the screen's height has no range.height)
+// a scale may leave out any of these (a site whose sizes do not follow the screen's height has no range.height). The
+// sums are the kit's scale/scale.js (shared with the studio): the same as the site's tokens build.
 const RG = S.scale.range || { from: 320, to: 1440 }, RH = RG.height || null;
 const LH = S.scale.lineHeight || {}, REL = S.scale.relations || null;
-const vpOf = (w, h) => (RH ? Math.min(w, RG.from + (h - RH.from) * (RG.to - RG.from) / (RH.to - RH.from)) : w);
-const lerp = (px, x) => px[0] + (px[1] - px[0]) * clamp((x - RG.from) / (RG.to - RG.from), 0, 1);
+const vpOf = (w, h) => SK.vpOf(RG, w, h);
 // a role sized by its card («per») follows the column: at most column.max, inside the gutter role (the adapter's
 // report.column); without one, the screen's width
-const COL = S.column || {}, gutterRole = COL.gutter ? S.space.find((r) => r.name === COL.gutter) : null;
-const roleAt = (r, w, h) => {
-  if (r.per) {                                                            // by the card's own width: the column
-    const card = Math.min(COL.max || Infinity, w - 2 * (gutterRole ? lerp(gutterRole.px, vpOf(w, h)) : 0));
-    return r.px[0] + (r.px[1] - r.px[0]) * clamp((card - r.per.from) / (r.per.to - r.per.from), 0, 1);
-  }
-  return lerp(r.px, r.by === "width" ? w : vpOf(w, h));
-};
+const COL = S.column || {};
+const roleAt = (r, w, h) => SK.roleAt(r, w, h, { range: RG, column: COL, roles: S.space });
 // the ladder in words: "Steps of 2 up to 24, of 4 up to 64, of 8 up to 128. "
 const LADDER_WORDS = (() => { const st = (S.scale.ladder || {}).steps || []; return st.length ? "Steps " + st.map(([x, to]) => `of ${x} up to ${to}`).join(", ") + ". " : ""; })();
-const LADDER = (() => { const out = [0]; let v = 0; ((S.scale.ladder || {}).steps || []).forEach(([st, to]) => { while (v < to) { v += st; out.push(v); } }); return out; })();
+const LADDER = SK.ladderOf(S.scale);
 const screen = { w: store.get("w", 1440), h: store.get("h", 920) };
 const screenBar = (onChange) => {
   const bar = el("div", "screen");
