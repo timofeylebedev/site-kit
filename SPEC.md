@@ -15,6 +15,8 @@ site (Flow Medium's pages, QQ's grounds) lives in that site's adapter.
 | `report/` | the review page: `page/` (index.html, report.css, report.js: the page itself, generic) and `build.mjs` (writes data.js, typeset.js, fonts/, state.json, history.json, shots into the output folder) | `site-kit report [--out dir]` |
 | `shots/` | pictures of the blocks (layer 3), with fingerprints and dates | `site-kit shots [--changed\|--all]` |
 | `typeset/` | the typesetter (core, html, lint, words, RU/EN rules), its tests, a Vite plugin (`site-kit/typeset/vite`) | `site-kit typeset [--lint] files…` |
+| `scale/` | the sizing sums (`scale.js`: `roleAt`, `vpOf`, `ladderOf`, `snap`, `relationsOf`, …) and the zoomable chart (`chart.js`), shared by the report (as a classic `scale.js` written by `classic.mjs`) and the studio; the one copy of both | |
+| `studio/` | the live design tool: a Vite plugin (`site-kit/studio/vite`, dev only), its server (`server.mjs`), the page (`app/`), pictures (`shooter.mjs`), requests (`request.mjs`) | `site-kit studio shoot [board]` |
 | `images/` | source pictures → AVIF/WebP at the lowest quality that scores SSIMULACRA2 ≥ 90 | `site-kit images` |
 | `audit/` | the built pages in a real browser: sideways scroll, cut text, small text and targets, axe, contrast from pixels over canvases | `site-kit audit` |
 | `runtime/` | small browser modules a site imports from its own scripts (see below) | |
@@ -112,6 +114,7 @@ export default {
 
   images: { from: "assets-src/img", to: "src/assets/img", ... },
   typeset: { ... },
+  studio: { tokens: ["node", "build/tokens.mjs"], templates: ["src/templates"], boards: "design/boards", requests: "design/requests", query, board },   // studio/README.md
 };
 ```
 

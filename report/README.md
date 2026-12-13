@@ -58,6 +58,7 @@ so the published page is always the commit's own.
 | `site.css` | the site's `@font-face` rules and accent (`--font`, `--display`, `--site-text`, `--site-accent`) |
 | `data.js` | `window.REPORT`: `meta`, `rounds`, `system`, `typeset`, `checks`, `history`, `questions`, `live`, `site`, `shots` |
 | `typeset.js` | the kit's `typeset/core.js` + `lint.js` bundled for the browser (`window.Typeset`), with rolldown from the site's own node_modules |
+| `scale.js` | the kit's `scale/scale.js` (the sizing sums) and `scale/chart.js` (the zoomable chart) as one classic script (`window.SiteKitScale`), so the page opens from the folder; the studio imports the same files as modules |
 | `fonts/` | every `.woff2` of `paths.fonts` |
 | `shots/` | the rounds' pictures (`paths.shots`; the rounds point to them as `shots/…`) |
 | `blocks/` | the blocks' latest pictures (`<block>/<w>x<h>.jpg`) |
