@@ -65,7 +65,8 @@ npx site-kit studio shoot [board] [--selector <css>] [--url <dev server>] [--out
 ```
 
 This takes every frame of a board as a PNG, from the dev server, in a headless Chromium. With `--selector` each
-picture is of that element (24px around it), and its font size and box are recorded. It writes the following under
+picture is of the first such element on the page (24px around it), its font size and box are recorded, and every
+element of the kind on the page is counted, with how many take more than one line. It writes the following under
 `.site-kit/studio/shots/<board>/` by default:
 
 - `<page>--<w>x<h>.png`
@@ -86,22 +87,37 @@ A request is a folder in `design/requests/` (the adapter's `studio.requests`):
 - `shots/`: what the person saw, one picture per frame.
 
 1. **Read `request.md`.** The note says what the person wants. The selection says which element (the exact selector
-   on its page, and its kind on other pages). It also lists the tokens it uses, with their values at the screen it was
-   seen at, the rules that style it (file:line) and the template lines that write it. Look at the pictures in `shots/`.
-2. **Decide where the change belongs.**
+   on its page, and its kind on other pages). For each token it uses, it gives the value at every screen of the board
+   (a screen whose size is held by its height says so) and every rule in the site's CSS that reads it. It also lists
+   the rules that style the element (file:line) and the template lines that write it. Look at the pictures in
+   `shots/` (each at its screen's own pixel ratio).
+2. **Shoot before you change anything.** Run the request's check command (in `request.md` and as `check` in
+   `request.json`) with `--out <folder>/before`. It prints the element's font size and box per frame, and how many
+   elements of its kind each page has and how many take more than one line.
+3. **Decide where the change belongs.**
    - A size that should change everywhere the role is used belongs in the scale (`design/scale.json`: a role's two
-     ends, on the ladder).
+     ends, on the ladder). Count the token's readers first: raising a token changes every rule that reads it.
+   - A change to this element (or this kind of element) only: on a site where sizes come only from the scale, as on
+     qq, that is a new role in the scale, read by the element's rule, with its pairs in `relations`. Elsewhere, its
+     rule or its template.
    - A colour belongs in the colours file.
-   - A change to this element only belongs in its rule or its template.
+   - The note may ask for something the system cannot draw, such as a size that bends at one screen while every role
+     is one straight line between the range's ends. Make the nearest change the system allows and say plainly in the
+     PR what differs from the note.
    - Follow the site's CLAUDE.md. qq, for example, allows sizes only from the scale, colours only from the colours
      file, and type pairs at least ×1.125 apart.
-3. **Make the change and build.** Run the site's tokens build (qq: `node build/tokens.mjs`). If it refuses, its
+4. **Make the change and build.** Run the site's tokens build (qq: `node build/tokens.mjs`). If it refuses, its
    message says which rule broke: change the plan, never the rule.
-4. **Check it.** Run the request's `check` command, `npx site-kit studio shoot <board> --selector '<kind>'`.
-   - Compare its `sheet.png` with the request's pictures, and the printed font sizes and boxes frame by frame.
-   - Look for what the person did not ask for: a title that now wraps, a row that now scrolls sideways.
+5. **Shoot again and compare.** The same command with `--out <folder>/after`.
+   - Compare the two runs' printed numbers frame by frame, and the two `sheet.png` (the request's pictures are at
+     other scales; compare them by eye only).
+   - Look for what the person did not ask for: more elements on two lines (the counts), a title that now runs into a
+     picture, a row that now scrolls sideways. The shoot pictures only the first element of its kind on each page;
+     look at the others in the full screens (`shoot` without `--selector`) or measure them with a script.
    - The studio's board shows the same thing live, if the person has it open.
-5. **Report.** In the PR, give what changed, the numbers before and after at each screen (from the two shoots) and
-   anything that moved that was not asked for. Then set `"status": "done"` (or `"declined"`, with why) in
-   `request.json`.
-6. **Changes to design values are the person's to accept.** Open a branch and a PR, as every change on these sites is.
+6. **Run the site's checks before the PR** (qq: CLAUDE.md, «Before a PR»).
+7. **Report.** Open a branch and a PR, as every change on these sites is, with the request's folder committed in it
+   so the reviewer sees what was asked. In the PR give what changed, the numbers before and after at each screen
+   (from the two shoots) and anything that moved that was not asked for. Set `"status": "done"` in `request.json`
+   in that PR (or `"declined"`, with why, when the change is not made).
+8. **Changes to design values are the person's to accept:** they merge the PR, or ask for another way.

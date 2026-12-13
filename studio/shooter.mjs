@@ -7,7 +7,8 @@
 import { createRequire } from "node:module";
 import { join } from "node:path";
 
-const GL = ["--use-gl=swiftshader", "--enable-unsafe-swiftshader", "--hide-scrollbars"];
+// no updater or background requests: a headless browser for pictures has nothing to fetch but the site
+const GL = ["--use-gl=swiftshader", "--enable-unsafe-swiftshader", "--hide-scrollbars", "--disable-component-update", "--disable-background-networking", "--no-pings", "--disable-domain-reliability"];
 
 export function createShooter(cfg, { baseUrl = () => null, log = () => {}, max = 2 } = {}) {
   let browser = null, launching = null, why = null, busy = 0, lastError = null;
@@ -75,9 +76,21 @@ export function createShooter(cfg, { baseUrl = () => null, log = () => {}, max =
         const box = await el.boundingBox();
         if (!box || box.width < 1 || box.height < 1) return { png: null, found: "hidden" };
         const font = await el.evaluate((n) => { const fs = parseFloat(getComputedStyle(n).fontSize); return Math.round(fs * 10) / 10 + "px"; }).catch(() => null);
+        // every element of the kind on the page, not only the first: how many are shown, how many take more than a line
+        const all = await page.$$eval(selector, (els) => {
+          let shown = 0, multi = 0, most = 0;
+          for (const n of els) {
+            const r = n.getBoundingClientRect(); if (r.width < 1 || r.height < 1) continue;
+            shown++;
+            const cs = getComputedStyle(n), lh = parseFloat(cs.lineHeight) || parseFloat(cs.fontSize) * 1.2;
+            const lines = Math.max(1, Math.round(r.height / lh));
+            if (lines > 1) multi++; most = Math.max(most, lines);
+          }
+          return { count: els.length, shown, multi, most };
+        }).catch(() => null);
         const clip = { x: Math.max(0, box.x - pad), y: Math.max(0, box.y - pad), width: Math.min(w, box.width + 2 * pad), height: Math.min(h * 3, box.height + 2 * pad) };
         clip.width = Math.min(clip.width, w - clip.x); clip.height = Math.max(1, clip.height);
-        return { png: await page.screenshot({ type: "png", clip, captureBeyondViewport: true }), found: true, box, font };
+        return { png: await page.screenshot({ type: "png", clip, captureBeyondViewport: true }), found: true, box, font, all };
       }, { dpr, base });
     },
     /** the first screen of a frame at its device pixel ratio (PNG) */

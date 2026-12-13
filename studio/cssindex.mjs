@@ -80,3 +80,18 @@ export function locate(index, selectorText, at = []) {
 }
 // a condition as the browser prints it and as it is written (custom media are put in by the build: compared loosely)
 const normCond = (s) => String(s).replace(/^@(media|container)\s*/, "").replace(/\s+/g, " ").replace(/\(\s*/g, "(").replace(/\s*\)/g, ")").trim();
+
+/** where a custom property is read (var(--name), not --name-more): [{ file, line, selector }], the rule found by the
+ *  index as the last one that starts at or above the line */
+export function usesOf(files, index, name) {
+  const out = [], re = new RegExp(`var\\(\\s*${name.replace(/[-]/g, "\\-")}(?![\\w-])`);
+  for (const [file, text] of Object.entries(files)) {
+    const lines = text.split("\n");
+    lines.forEach((l, i) => {
+      if (!re.test(l)) return;
+      const rule = index.filter((e) => e.file === file && e.line <= i + 1).pop();
+      out.push({ file, line: i + 1, selector: rule ? rule.selector : null, at: rule ? rule.at : [] });
+    });
+  }
+  return out;
+}

@@ -113,7 +113,7 @@ export async function run(args, cfg) {
       const name = `${slugOf(page)}--${z.w}x${z.h}.png`;
       jobs.push((async () => {
         const r = selector ? await shooter.element(page, z.w, z.h, selector, { dpr, pad: 24 }) : { png: await shooter.screen(page, z.w, z.h, { dpr, full }), found: null };
-        const shot = { page, title, w: z.w, h: z.h, file: r && r.png ? name : null, png: r && r.png, missing: !r ? shooter.why() || shooter.lastError() || "the page did not load" : r.found === false ? "not found" : r.found === "hidden" ? "hidden (no size)" : null, box: r?.box || null, font: r?.font || null };
+        const shot = { page, title, w: z.w, h: z.h, file: r && r.png ? name : null, png: r && r.png, missing: !r ? shooter.why() || shooter.lastError() || "the page did not load" : r.found === false ? "not found" : r.found === "hidden" ? "hidden (no size)" : null, box: r?.box || null, font: r?.font || null, all: r?.all || null };
         if (shot.png) writeFileSync(join(out, name), shot.png);
         shots.push(shot);
         process.stdout.write(shot.file ? "." : "x");
@@ -135,7 +135,11 @@ export async function run(args, cfg) {
   console.log(`${SLUG} shoot: ${shots.length - missed.length} of ${shots.length} frames of «${id}»${selector ? ` (${selector})` : ""} in ${((Date.now() - t0) / 1000).toFixed(1)} s → ${rel}/${sheet ? " (sheet.png: all of them on one picture)" : ""}`);
   if (selector) for (const page of board.pages) {
     const row = shots.filter((x) => x.page === page && x.file);
-    if (row.length) console.log(`  ${row[0].title}: ${row.map((x) => `${x.w}×${x.h} ${x.font || "?"} (${Math.round(x.box.width)}×${Math.round(x.box.height)})`).join(" · ")}`);
+    if (!row.length) continue;
+    console.log(`  ${row[0].title}: ${row.map((x) => `${x.w}×${x.h} ${x.font || "?"} (${Math.round(x.box.width)}×${Math.round(x.box.height)})`).join(" · ")}`);
+    // the first one is pictured; the rest are counted: how many take more than one line at each screen
+    const all = row.filter((x) => x.all);
+    if (all.length) console.log(`    every match: ${all.map((x) => `${x.w}×${x.h} ${x.all.shown}${x.all.multi ? `, ${x.all.multi} on ${x.all.most > 2 ? "2–" + x.all.most : 2} lines` : ""}`).join(" · ")}`);
   }
   for (const m of missed) console.log(`  ${m.title} ${m.w}×${m.h}: ${m.missing}`);
   return missed.length === shots.length ? 1 : 0;

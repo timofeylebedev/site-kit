@@ -7,12 +7,13 @@
 // What an agent does with it: studio/README.md, «For an agent: picking up requests».
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
+import { scaleOf } from "../scale/scale.js";
 
 const slugOf = (s) => String(s || "").toLowerCase().replace(/[^a-z0-9а-яё]+/gi, "-").replace(/^-+|-+$/g, "").slice(0, 40) || "request";
 const pageSlug = (p) => (p || "home").replace(/\/$/, "").replace(/\//g, "-") || "home";
 const pad = (n) => String(n).padStart(2, "0");
 
-export async function writeRequest(cfg, S, shooter, body, { scale } = {}) {
+export async function writeRequest(cfg, S, shooter, body, { scale, column, uses } = {}) {
   const note = String(body.note || "").trim();
   if (!note) return { ok: false, error: "a request needs a note" };
   const sel = body.selection || null;
@@ -40,17 +41,35 @@ export async function writeRequest(cfg, S, shooter, body, { scale } = {}) {
   await Promise.all(jobs);
   const order = (a, b) => pages.indexOf(a.page) - pages.indexOf(b.page) || a.w - b.w || a.h - b.h;
   shots.sort(order);
+  // each token: its value at every screen of the board (a screen held by its height shows it), and every rule that
+  // reads it, so a change to the token is weighed against all its users, not only the selected element
+  let sc = null; try { sc = scale ? scaleOf(scale, { column: column || undefined }) : null; } catch {}
+  const tokens = (sel?.tokens || []).map((t) => {
+    const out = { ...t };
+    try {                                                                   // extras: never a reason for a request to fail
+      const role = t.role && sc ? sc.roles.find((r) => r.name === t.role) : null;
+      if (role) out.atScreens = sizes.map((z) => ({ w: z.w, h: z.h, px: Math.round(sc.at(role, z.w, z.h) * 10) / 10, heldByHeight: !role.per && role.by !== "width" && sc.vp(z.w, z.h) < Math.min(z.w, sc.range.to) - 0.5 }));
+      if (uses && t.css) out.usedBy = uses(t.css).map((u) => ({ selector: u.selector, at: u.at?.length ? u.at : undefined, file: u.file, line: u.line }));
+    } catch {}
+    return out;
+  });
   const req = {
     id, created: now.toISOString(), status: "open", note,
     site: S.site,
-    selection: sel ? { page: sel.page, title: S.pages.find((p) => p.path === sel.page)?.title, selector: sel.selector, kind: sel.kind || null, tag: sel.tag, text: sel.text, classes: sel.classes, frame: sel.frame, tokens: sel.tokens, rules: sel.rules, template: sel.template } : null,
+    selection: sel ? { page: sel.page, title: S.pages.find((p) => p.path === sel.page)?.title, selector: sel.selector, kind: sel.kind || null, tag: sel.tag, text: sel.text, classes: sel.classes, frame: sel.frame, tokens, rules: sel.rules, template: sel.template } : null,
     board: { name: body.board?.name || null, pages, sizes: sizes.map((z) => ({ w: z.w, h: z.h })) },
     files: { scale: S.scale, colours: S.colours, tokens: S.tokens ? [].concat(S.tokens).join(" ") : null },
     shots,
     check: `npx site-kit studio shoot${body.board?.id ? " " + body.board.id : ""}${sel?.kind || sel?.selector ? ` --selector '${(sel.kind || sel.selector).replace(/'/g, "\\'")}'` : ""}`,
   };
   writeFileSync(join(dir, "request.json"), JSON.stringify(req, null, 2) + "\n");
-  const tok = (sel?.tokens || []).map((t) => `- \`${t.css}\`${t.role ? ` (${t.role})` : ""}: ${t.now ?? t.value ?? ""}${t.kind === "colour" ? "" : "px"} at ${sel.frame?.w}×${sel.frame?.h}${t.prop ? ` — used by \`${t.prop}\`` : ""}`).join("\n");
+  const tok = tokens.map((t) => {
+    const head = `- \`${t.css}\`${t.role ? ` (${t.role})` : ""}: ${t.now ?? t.value ?? ""}${t.kind === "colour" ? "" : "px"} at ${sel.frame?.w}×${sel.frame?.h}${t.prop ? ` — used by \`${t.prop}\`` : ""}`;
+    const at = t.atScreens ? `\n  - At every screen: ${t.atScreens.map((a) => `${a.w}×${a.h} **${a.px}**${a.heldByHeight ? " (held by its height)" : ""}`).join(" · ")}` : "";
+    const u = t.usedBy || [];
+    const by = t.usedBy ? `\n  - Read by ${u.length} rule${u.length === 1 ? "" : "s"} in the site's CSS${u.length > 1 ? ": changing the token changes all of them" : ""}:${u.slice(0, 20).map((x) => `\n    - \`${x.selector || "?"}\`${x.at ? ` in ${x.at.join(" ")}` : ""} — ${x.file}:${x.line}`).join("")}${u.length > 20 ? `\n    - … and ${u.length - 20} more (request.json lists them all)` : ""}` : "";
+    return head + at + by;
+  }).join("\n");
   const rules = (sel?.rules || []).map((r) => `- \`${r.selector}\`${r.at?.length ? ` in ${r.at.join(" ")}` : ""} — ${r.file ? `${r.file}:${r.line}` : "source not found"}`).join("\n");
   const tpl = (sel?.template || []).map((t) => `- ${t.file}:${t.line} (found by ${t.by}): \`${t.text}\``).join("\n");
   const md = `# Request ${id}
@@ -79,7 +98,13 @@ ${shots.map((s) => `- ${s.page || "/"} at ${s.w}×${s.h}: ${s.file ? `[${s.file}
 
 ## Checking a change
 
-\`${req.check}\` renders every frame of the board to PNGs (\`.site-kit/${S.slug}/shots/\`); look at them before you report.
+\`\`\`bash
+${req.check}
+\`\`\`
+
+Run it before the change and after it (\`--out <folder>\` keeps each run apart; the default is \`.site-kit/${S.slug}/shots/<board>/\`).
+It renders every frame of the board, prints the element's font size and box per frame, how many elements of its kind
+each page has and how many of them take more than one line, and writes a contact sheet, \`sheet.png\`.
 Sizes come from \`${S.scale}\`${S.colours ? `, colours from \`${S.colours}\`` : ""}; both are built by \`${req.files.tokens || "the site's tokens build"}\`.
 `;
   writeFileSync(join(dir, "request.md"), md);

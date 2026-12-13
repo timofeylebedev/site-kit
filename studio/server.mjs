@@ -19,7 +19,7 @@ import { readFileSync, writeFileSync, existsSync, mkdirSync, readdirSync, statSy
 import { resolve, join, relative, extname } from "node:path";
 import { spawn } from "node:child_process";
 import { setIn, findKey } from "./jsonedit.mjs";
-import { indexCss, locate } from "./cssindex.mjs";
+import { indexCss, locate, usesOf } from "./cssindex.mjs";
 import { diffDecls } from "./patch.mjs";
 import { settingsOf, boardsOf } from "./settings.mjs";
 import { createShooter } from "./shooter.mjs";
@@ -253,7 +253,8 @@ export function createServer(cfg, { baseUrl = () => null, log = () => {} } = {})
         return json(res, 200, { ok: true, boards: boards() });
       }
       if (path === "request") {
-        const r = await writeRequest(cfg, S, shooter, body, { scale: JSON.parse(read(S.scale)) });
+        const files = cssFiles(); if (!cssIndex) cssIndex = indexCss(files);
+        const r = await writeRequest(cfg, S, shooter, body, { scale: JSON.parse(read(S.scale)), column: S.column, uses: (name) => usesOf(files, cssIndex, name) });
         return json(res, 200, r);
       }
       return json(res, 404, { error: "no such endpoint" });

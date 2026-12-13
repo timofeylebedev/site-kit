@@ -223,3 +223,27 @@ test("the plugin: the CSS update that tabs outside the studio still get after a 
   const ups = cssUpdates([linked, part], 7).map((u) => [u.type, u.path, u.timestamp]);
   assert.deepEqual(ups, [["css-update", "/styles/main.css?direct", 7], ["js-update", "/styles/main.css", 7]]);
 });
+
+test("cssindex: the rules that read a custom property, not those of a longer name", async () => {
+  const { indexCss, usesOf } = await import("../studio/cssindex.mjs");
+  const files = { "a.css": ".x {\n  font-size: var(--type-card-title);\n}\n.y { font: var(--type-card-title-big); }\n@media (min-width: 40em) {\n  .z { margin: calc(var( --type-card-title) / 2); }\n}\n" };
+  const u = usesOf(files, indexCss(files), "--type-card-title");
+  assert.deepEqual(u.map((x) => [x.selector, x.line, x.at]), [[".x", 2, []], [".z", 6, ["@media (min-width: 40em)"]]]);
+});
+
+test("request: a token's value at every screen (held by its height marked) and the rules that read it; no browser, still written", async () => {
+  const { writeRequest } = await import("../studio/request.mjs");
+  const root = mkdtempSync(join(tmpdir(), "sk-rq-"));
+  const scale = { range: { from: 320, to: 1440, height: { from: 360, to: 920 } }, type: { roles: { "type/t": { px: [18, 24] } } } };
+  const S = { requests: "r", pages: [{ path: "p/", title: "P" }], sizes: [{ w: 320, h: 568 }, { w: 1440, h: 900 }, { w: 1920, h: 1080 }], scale: "s.json", slug: "studio" };
+  const shooter = { element: async () => null, why: () => "no browser", lastError: () => null };
+  const r = await writeRequest({ root }, S, shooter, { note: "bigger", board: { pages: ["p/"] }, selection: { page: "p/", selector: "a", kind: ".a", frame: { w: 1440, h: 900 }, tokens: [{ css: "--type-t", role: "type/t", now: 23.8 }] } },
+    { scale, uses: () => [{ selector: ".t", file: "t.css", line: 3, at: [] }, { selector: ".u", file: "u.css", line: 9, at: [] }] });
+  assert.equal(r.ok, true); assert.equal(r.shots, 0); assert.equal(r.failed, 3); assert.equal(r.why, "no browser");
+  const md = readFileSync(join(root, "r", r.id, "request.md"), "utf8");
+  assert.match(md, /320×568 \*\*18\*\* · 1440×900 \*\*23\.8\*\* \(held by its height\) · 1920×1080 \*\*24\*\*/);
+  assert.match(md, /Read by 2 rules in the site's CSS: changing the token changes all of them/);
+  assert.match(md, /```bash\nnpx site-kit studio shoot --selector '\.a'\n```/);
+  const json = JSON.parse(readFileSync(join(root, "r", r.id, "request.json"), "utf8"));
+  assert.equal(json.selection.tokens[0].usedBy.length, 2);
+});
