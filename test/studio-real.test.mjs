@@ -17,7 +17,7 @@ import { createShooter } from "../studio/shooter.mjs";
 import { commentsStore } from "../studio/comments.mjs";
 import {
   plan, writeTokens, request, check, compare, masks, probesOf, pagesOf, keyOf, itemOf, srcOf, nameOf, declsAt, rolePath,
-  resolveIn, checkSizes, anchorScript, keptOptions, shooterSnap,
+  resolveIn, checkSizes, anchorScript, keptOptions, shooterSnap, sameChildren,
 } from "../studio/proto/real.mjs";
 
 const SCALE = `{
@@ -230,6 +230,26 @@ test("real: compare — equal passes; a different value or a missing element doe
   // a component with no instance on this page: neither
   assert.deepEqual(compare([probes[3]], null, [{ found: 0, values: [] }], [{ found: 0, values: [] }]), { diffs: [], reached: [] });
   assert.equal(compare([{ ...probes[3], cannot: "a state" }], null, [{}], [{}]).diffs[0].kind, "cannot");
+});
+
+test("real: compare — structure: the code may add a modifier class where the prototype styled the element, nothing else", () => {
+  // a move and a style op on one element: the prototype showed a.x (styled through data-sk-s), the clean code a.x.x--lavender
+  assert.equal(sameChildren(["p.n", "a.x.x--lavender"], ["p.n", "a.x"]), true);
+  assert.equal(sameChildren(["a.x"], ["a.x"]), true);
+  assert.equal(sameChildren(["a.x.x--lavender.y--big"], ["a.x.y--big"]), true, "a modifier the prototype showed stays, another is added");
+  assert.equal(sameChildren(["p.n"], ["p.n", "a.x"]), false, "a child less");
+  assert.equal(sameChildren(["p.n", "a.x", "a.x"], ["p.n", "a.x"]), false, "a child more");
+  assert.equal(sameChildren(["span.x"], ["a.x"]), false, "another tag");
+  assert.equal(sameChildren(["a"], ["a.x"]), false, "a class dropped");
+  assert.equal(sameChildren(["a.x--lavender"], ["a.x"]), false, "the block class dropped, a modifier in its place");
+  assert.equal(sameChildren(["a.x.y"], ["a.x"]), false, "another class that is not a modifier");
+  assert.equal(sameChildren(["a.x.x--lavender", "p.n"], ["p.n", "a.x"]), false, "another order");
+  assert.equal(sameChildren(null, ["a.x"]), false);
+  // through compare: the move with a style op on the same element passes; a real difference still differs
+  const probe = [{ op: "o-5", kind: "structure", parent: note }];
+  const m = { before: [{ found: true, children: ["a.x", "p.n"] }], after: [{ found: true, children: ["p.n", "a.x"] }] };
+  assert.deepEqual(compare(probe, m, [{ found: true, children: ["p.n", "a.x.x--lavender"] }], [{ found: true, children: ["p.n", "a.x"] }]), { diffs: [], reached: ["o-5"] });
+  assert.equal(compare(probe, m, [{ found: true, children: ["a.x.x--lavender", "p.n"] }], [{ found: true, children: ["p.n", "a.x"] }]).diffs[0].kind, "differs");
 });
 
 test("real: masks — an op left in the prototype on the same element and property hides the code", () => {

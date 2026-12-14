@@ -779,6 +779,22 @@ export function masks(picked, others) {
   return out;
 }
 
+/** Pure: the code's children (tag + classes, as snapshotInPage's sig writes them) are the prototype's: the same count,
+ *  in the same order, each the same tag with every class the prototype showed. The code may add BEM modifier classes
+ *  (`x--lavender`): the request's rules ask for one where the prototype styled the element through data-sk-s. Any other
+ *  class added, a class dropped, another tag, a child more or less, or another order still differs. */
+export function sameChildren(code, proto) {
+  if (!Array.isArray(code) || !Array.isArray(proto) || code.length !== proto.length) return false;
+  const split = (sig) => { const [tag, ...cls] = String(sig).split("."); return { tag, cls: new Set(cls.filter(Boolean)) }; };
+  return proto.every((w, i) => {
+    const a = split(code[i]), b = split(w);
+    if (a.tag !== b.tag) return false;
+    for (const c of b.cls) if (!a.cls.has(c)) return false;
+    for (const c of a.cls) if (!b.cls.has(c) && !c.includes("--")) return false;
+    return true;
+  });
+}
+
 /**
  * Pure: what differs. `m` is what the request measured on a page at a screen ({ probes, before, after }) or null;
  * `skip` and `full` are this check's two loads of the same probes. → { diffs: [{ op, kind, what, why }], reached: [op] }
@@ -800,7 +816,7 @@ export function compare(probes, m, skip, full) {
       const want = m && a ? a.children : f?.children;
       if (changed) reached.add(p.op);
       if (!s?.found) { if (changed || !m) diffs.push({ op: p.op, kind: "missing", why: "the container was not found on the page" }); return; }
-      if (want && !eq(s.children, want)) diffs.push({ op: p.op, kind: "differs", why: `the container's children are ${s.children.join(" ") || "(none)"}; the prototype shows ${want.join(" ") || "(none)"}` });
+      if (want && !sameChildren(s.children, want)) diffs.push({ op: p.op, kind: "differs", why: `the container's children are ${s.children.join(" ") || "(none)"}; the prototype shows ${want.join(" ") || "(none)"}` });
       return;
     }
     if (p.kind === "component") {
