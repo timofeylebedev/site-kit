@@ -89,14 +89,18 @@ function mount(el) {
  *  document too: the view's scroller is put back unless a person moved it, and a box that only clips is kept at 0 */
 let kept = { top: 0, left: 0 };      // where the view's scroller is meant to be
 function guardScroll() {
-  let input = 0;
+  // a person's scroll: a wheel or a key in the last 1.5 s, or a pointer held down (a scrollbar dragged, a touch)
+  let input = 0, held = false;
   const touched = () => (input = performance.now());
-  for (const t of ["wheel", "pointerdown", "keydown", "touchstart"]) mainEl.addEventListener(t, touched, { passive: true, capture: true });
+  for (const t of ["wheel", "keydown"]) mainEl.addEventListener(t, touched, { passive: true, capture: true });
   root.ownerDocument.addEventListener("keydown", touched, { capture: true, passive: true });
+  mainEl.addEventListener("pointerdown", () => { held = true; touched(); }, { passive: true, capture: true });
+  for (const t of ["pointerup", "pointercancel"]) root.ownerDocument.defaultView.addEventListener(t, () => { if (held) { held = false; touched(); } }, { passive: true, capture: true });
   root.ownerDocument.addEventListener("scroll", (e) => {
     const t = e.target;
     if (t === mainEl) {
-      if (performance.now() - input < 1500) kept = { top: mainEl.scrollTop, left: mainEl.scrollLeft };
+      // (a scroll that goes on from a person's, a touch's momentum, stays theirs)
+      if (held || performance.now() - input < 1500) { kept = { top: mainEl.scrollTop, left: mainEl.scrollLeft }; input = performance.now(); }
       else if (mainEl.scrollTop !== kept.top || mainEl.scrollLeft !== kept.left) mainEl.scrollTo({ ...kept, behavior: "instant" });
     } else if (t instanceof Element && (root.contains(t) || t.contains(root)) && t !== listEl && !t.closest(".cv__list") && !(t.scrollTop === 0 && t.scrollLeft === 0)) {
       if (!/auto|scroll/.test(getComputedStyle(t).overflowY + getComputedStyle(t).overflowX)) { t.scrollTop = 0; t.scrollLeft = 0; }
