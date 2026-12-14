@@ -206,8 +206,12 @@ test("server: where a rule is written, the template that writes an element, boar
 
 test("the plugin: development only, so a site's production build never sees it", async () => {
   const { studio } = await import("../studio/vite.js");
-  const p = studio({ root: tmpdir() });
+  const [p, guard] = studio({ root: tmpdir() });
   assert.equal(p.name, "site-kit-studio");
+  // the build's guard: only in a build, never changes a page, refuses a page the dev server wrote with the source map
+  assert.equal(guard.apply, "build");
+  assert.equal(guard.transformIndexHtml.handler('<p class="a">x</p>', { path: "/index.html" }), undefined);
+  assert.throws(() => guard.transformIndexHtml.handler('<p class="a" data-sk="src/t.mjs:1:2" data-sk-k="x">x</p>', { path: "/index.html" }), /source map/);
   assert.equal(p.apply, "serve");
   assert.equal(typeof p.configureServer, "function");
   assert.equal(typeof p.handleHotUpdate, "function");

@@ -54,8 +54,10 @@ Everything asked for on the canvas is a prototype first: never edit the site's t
   Use the comment's page and its CSS path (or a tighter selector for the same element). Quote every `prop=value`
   (the shell reads the parentheses of `var(…)` otherwise). Prefer the site's tokens (`var(--c-…)`, `var(--type-…)`,
   its space roles; the adapter's colours and scale files list them); a value off the palette or the ladder is allowed
-  and is marked off-system. Note the op's id (`o-…`) for your answer: `npx site-kit studio proto` lists the
-  prototype's ops.
+  and is marked off-system. It goes through the running dev server (`--url http://localhost:<port>/` for one on
+  another port; with none, it starts one), the open studio shows it at once, and it prints the op's id:
+  `kept o-mxnq2pq8a8e1 style/element …`. Keep that id for your answer; `npx site-kit studio proto` lists them all, and
+  `npx site-kit studio proto remove <o-id>` takes one back.
 - **Anything bigger** (new markup, a section, several elements, a new page) is a draft or an option, shown on the
   board next to the original:
 

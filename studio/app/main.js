@@ -7,7 +7,9 @@ import { openSend } from "./claude.js";
 import { shell } from "./shell.js";
 import { sel } from "./selection.js";
 import { proto } from "./proto.js";
-import "./structure.js";                                         // the parts: each registers itself on "ready"
+import "./tokens.js";                                                    // the Tokens view (registers on "ready")
+import { initComments } from "./comments.js";
+import "./structure.js";                                                 // selection and structure on the canvas (registers on "ready")
 
 const $ = (s) => document.querySelector(s);
 
@@ -80,7 +82,7 @@ async function start() {
   on("proto", () => setTimeout(refresh, 60));
   on("frame-live", (f) => { if (sel.items.some((i) => i.frame.id === f.id)) setTimeout(refresh, 100); });
   on("claude", () => openSend());
-  on("snaps-off", (why) => toast("Sleeping frames show their size only: the server could not take pictures", { kind: "err", detail: `${why || "No browser."}\nLive frames work as usual; Send to Claude and shoot need the same browser.` }));
+  on("snaps-off", ({ why, command } = {}) => toast("Sleeping frames show their size only: the server could not take pictures", { kind: "err", copy: command, detail: `${why || "No browser."}\n\nLive frames work as usual; Send to Claude and shoot need the same browser.` }));
 
   // ── undo, redo ──
   const drawHistory = () => {
@@ -92,7 +94,9 @@ async function start() {
   // a step of the scale or the colours files goes through the dock (its previews and patches); a step of the prototype
   // is the server's journal, then the prototype read again
   async function undo(dir) {
-    const h = app.state.history || {};
+    let h = app.state.history || {};
+    // the page may not know of a step yet (an answer still on its way, an agent's change): ask the server first
+    if (!h[dir]) { const r = await api("proto"); if (r && r.history) { h = app.state.history = r.history; emit("history"); } }
     if (!h[dir]) { toast(`Nothing to ${dir}`, { ms: 1400 }); return; }
     if (h[dir + "Tokens"]) return dock.editors[dir]();
     const r = await api(dir, {});
@@ -259,6 +263,7 @@ async function start() {
   $("#proto-btn").onclick = () => emit("proto-menu", $("#proto-btn"));
   await proto.load();
   drawProto();
+  initComments();                                                   // comments on the canvas: the C tool, pins, the panel
   if (![...document.querySelectorAll("#left-body > .pane")].length) document.body.classList.add("no-left");
   on("left-added", () => document.body.classList.remove("no-left"));
 
