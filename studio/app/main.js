@@ -8,6 +8,7 @@ import { shell } from "./shell.js";
 import { sel } from "./selection.js";
 import { proto } from "./proto.js";
 import "./tokens.js";                                                    // the Tokens view (registers on "ready")
+import { initComments } from "./comments.js";
 
 const $ = (s) => document.querySelector(s);
 
@@ -259,6 +260,7 @@ async function start() {
   $("#proto-btn").onclick = () => emit("proto-menu", $("#proto-btn"));
   await proto.load();
   drawProto();
+  initComments();                                                   // comments on the canvas: the C tool, pins, the panel
   if (![...document.querySelectorAll("#left-body > .pane")].length) document.body.classList.add("no-left");
   on("left-added", () => document.body.classList.remove("no-left"));
 

@@ -120,7 +120,7 @@ export async function run(sub, args, cfg) {
     if (sub === "proto" && (pos[0] === "remove" || pos[0] === "clear")) {
       srv = await server(cfg, opt);
       const r = pos[0] === "clear" ? await call(srv, S, "proto/clear", { label: label || "Throw the prototype away" }) : await call(srv, S, "proto/remove", { ids: pos.slice(1), label });
-      console.log(opt.json ? JSON.stringify(r) : pos[0] === "clear" ? `Removed ${r.removed || 0} ops.` : `Removed: ${(r.removed || []).join(", ") || "none"}${r.missing?.length ? ` · not found: ${r.missing.join(", ")}` : ""}`);
+      console.log(opt.json ? JSON.stringify(r) : pos[0] === "clear" ? `Removed ${r.removed || 0} ops.` : `Removed: ${(r.removed || []).map((o) => (o.id ? `${o.id} (${o.label || o.kind})` : o)).join(", ") || "none"}${r.missing?.length ? ` · not found: ${r.missing.join(", ")}` : ""}`);
       return 0;
     }
     if (sub === "style") {
