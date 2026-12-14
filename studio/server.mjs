@@ -113,6 +113,8 @@ export function createServer(cfg, options = {}) {
     gen++;
     if (record) { journal.done.push({ label, files: changed.map((c) => ({ file: c.file, before: before.find((x) => x.file === c.file).text, after: c.text })) }); journal.undone.length = 0; }
     send({ type: "built", label, ms: b.ms, gen });
+    // a step that wrote the tokens and the prototype together («make it real»), and its undo and redo: the pages hear of it
+    if (changed.some((c) => c.file === store.file)) protoChanged();
     return { ok: true, ms: b.ms, patches, hmr };
   };
   /** Vite's handleHotUpdate: a stylesheet the studio patched in the frames itself is not sent to them (null: as usual) */
