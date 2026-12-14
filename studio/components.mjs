@@ -278,7 +278,7 @@ export async function harvest(S, options = {}) {
   // 1. the blocks: subjects of the component files' rules
   const blocks = new Map();
   const block = (name) => {
-    if (!blocks.has(name)) blocks.set(name, { name, kind: "block", files: new Set(), rules: [], elements: new Map(), modifiers: new Map(), states: new Map(), writers: new Map(), functions: [], count: 0, inTemplates: 0, pages: {}, kinds: new Map(), script: [] });
+    if (!blocks.has(name)) blocks.set(name, { name, kind: "block", files: new Set(), rules: [], elements: new Map(), modifiers: new Map(), states: new Map(), writers: new Map(), functions: [], count: 0, inTemplates: 0, pages: {}, kinds: new Map(), script: [], inside: new Map() });
     return blocks.get(name);
   };
   const subjectOf = (cs) => { for (let i = cs.length - 1; i >= 0; i--) { const p = partsOf(cs[i]); if (p.classes.length) return { i, parts: p }; } return null; };
@@ -293,9 +293,12 @@ export async function harvest(S, options = {}) {
 
   // 2. every rule of every stylesheet, on the blocks it names
   for (const e of index) {
-    const per = new Map();                                                   // block → { role, parts, states }
+    const per = new Map();                                                   // block → { role, parts, states, around }
     for (const sel of e.selectors) {
       const cs = compounds(sel), s = subjectOf(cs);
+      // the blocks around the subject (in the compounds before it): `.fav .i-on` puts i-on inside fav
+      const around = new Set();
+      if (s) cs.slice(0, s.i).forEach((comp) => partsOf(comp).classes.forEach((c) => { if (blocks.has(rootOf(c))) around.add(rootOf(c)); }));
       cs.forEach((comp, i) => {
         const parts = partsOf(comp);
         const roots = new Set(parts.classes.filter((c) => !/^(is|has)-/.test(c)).map(rootOf));
@@ -304,7 +307,7 @@ export async function harvest(S, options = {}) {
           if (!b) continue;
           const own = (c) => rootOf(c) === r;
           const x = per.get(r) || { role: "context", parts: new Set(), states: [] };
-          if (s && i === s.i) x.role = isComp(e.file) ? "own" : x.role === "own" ? "own" : "elsewhere";
+          if (s && i === s.i) { x.role = isComp(e.file) ? "own" : x.role === "own" ? "own" : "elsewhere"; x.around = [...around].filter((a) => a !== r); }
           const mine = parts.classes.filter(own);
           mine.forEach((c) => x.parts.add(c));
           const on = mine.find((c) => c.includes("__")) || mine.find((c) => c === r) || mine[0] || r;
@@ -323,7 +326,7 @@ export async function harvest(S, options = {}) {
       const b = blocks.get(r);
       const i = b.rules.length;
       const states = [...new Map(x.states.map((s) => [s.state + "|" + s.on + "|" + !!s.not, s])).values()];
-      b.rules.push({ file: e.file, line: e.line, selector: e.selector, at: e.at, role: x.role, parts: [...x.parts], states: states.map((s) => (s.not ? `not ${s.state}` : s.state)) });
+      b.rules.push({ file: e.file, line: e.line, selector: e.selector, at: e.at, role: x.role, parts: [...x.parts], states: states.map((s) => (s.not ? `not ${s.state}` : s.state)), ...(x.role !== "context" ? { around: x.around || [] } : {}) });
       for (const c of x.parts) {
         if (b.modifiers.has(c)) b.modifiers.get(c).rules.add(i);
         if (b.elements.has(c)) b.elements.get(c).rules.add(i);
@@ -392,6 +395,10 @@ export async function harvest(S, options = {}) {
         seen.add(r);
         if (!isBlock) continue;
         found++;
+        // the blocks around this instance (for «a part of another block»)
+        for (let n = x.el.parentNode, met = new Set(); n && n.attrs; n = n.parentNode) {
+          for (const c of (attrOf(n, "class") || "").split(/\s+/)) { const a = rootOf(c); if (a && a !== r && blocks.has(a) && !met.has(a)) { met.add(a); b.inside.set(a, (b.inside.get(a) || 0) + 1); } }
+        }
         // who wrote it: the instance's own source map (exact, catches classes with values put in them)
         if (x.anchor.k && x.anchor.src) {
           // the key is "<file>|<function>|<tag and classes>|<place>" (CONTRACTS.md §1): the function is third from the end
@@ -408,8 +415,11 @@ export async function harvest(S, options = {}) {
         const kd = b.kinds.get(key) || { classes: [r, ...mods], modifiers: mods, count: 0, pages: {}, examples: [] };
         kd.count++; kd.pages[pf.page] = (kd.pages[pf.page] || 0) + 1;
         const onBoard = boardPages.includes(pf.page);
-        const ex = { page: pf.page, board: onBoard, hidden: x.hidden, anchor: x.anchor };
-        // the best few: on a board page, then visible without a script, then one per page before a second on the same
+        // the fewer classes of something else on it the better: a mix like .btn.buybar__add may override the component's
+        // own values, so the example shown first is the component as its own rules draw it where there is one
+        const extra = x.classes.filter((y) => rootOf(y) !== r).length;
+        const ex = { page: pf.page, board: onBoard, hidden: x.hidden, extra, plain: extra === 0, anchor: x.anchor };
+        // the best few: on a board page, then visible without a script, then plain, then one per page before a second on the same
         if (kd.examples.length < examplesWanted || better(ex, kd.examples)) {
           kd.examples.push(ex);
           kd.examples.sort(exOrder);
@@ -435,11 +445,17 @@ export async function harvest(S, options = {}) {
   // 6. the result, plain JSON
   const components = [...blocks.values()].map((b) => {
     const written = b.count ? (b.script.some((s) => s.writes) ? "both" : "template") : b.inTemplates ? "script" : b.script.some((s) => s.writes) ? "script" : b.script.length ? "script?" : "none";
+    // a part of another block: every rule of its own sits inside that one block (`.fav .i-on`, `.fav[…] .i-on`), so the
+    // components page shows it with that block, not as a component of its own
+    const ownRules = b.rules.filter((r) => r.role === "own");
+    const arounds = ownRules.map((r) => r.around || []);
+    const all = b.count + b.inTemplates;
+    const partOf = ownRules.length && arounds.every((a) => a.length) ? arounds[0].find((a) => arounds.every((x) => x.includes(a)) && (b.inside.get(a) || 0) === all) || null : null;
     return {
-      name: b.name, kind: b.kind, files: [...b.files],
+      name: b.name, kind: b.kind, files: [...b.files], partOf,
       written,                                                              // template | script | both | script? (only named by a script) | none
       count: b.count, onBoard: sumOn(b.pages, boardPages), inTemplates: b.inTemplates, pages: b.pages,
-      kinds: [...b.kinds.values()].sort((x, y) => y.count - x.count).map((k) => ({ ...k, onBoard: sumOn(k.pages, boardPages), examples: k.examples.map(({ page, board, hidden, anchor }) => ({ page, board, hidden, anchor })) })),
+      kinds: [...b.kinds.values()].sort((x, y) => y.count - x.count).map((k) => ({ ...k, onBoard: sumOn(k.pages, boardPages), examples: k.examples.map(({ page, board, hidden, plain, anchor }) => ({ page, board, hidden, plain, anchor })) })),
       elements: [...b.elements.values()].sort((x, y) => x.name.localeCompare(y.name)).map((e) => ({ name: e.name, count: e.count, rules: [...e.rules] })),
       modifiers: [...b.modifiers.values()].sort((x, y) => x.name.localeCompare(y.name)).map((m) => ({ name: m.name, of: m.of, count: m.count, pages: m.pages, rules: [...m.rules], noRule: !m.rules.size })),
       states: [...b.states.values()].map((s) => ({ state: s.state, on: s.on, rules: [...s.rules], count: s.count, example: s.example })),
@@ -452,14 +468,22 @@ export async function harvest(S, options = {}) {
   return {
     built: new Date().toISOString(), ms: Date.now() - t0,
     files: { components: compFiles, styles: cssPaths.length, pagesDir, scripts: scriptFiles.length },
-    pages, components,
+    pages, components, customMedia: customMediaOf(files),
     functions: functions.map((f) => ({ fn: f.fn, file: f.file, line: f.line, exported: f.exported, markup: f.markup, classes: f.classes, prefixes: f.prefixes, writes: f.writes || [], error: f.error })),
   };
 }
 
+/** the site's @custom-media (qq's --mouse, --phone …): a rule's `at` is written with the name, the page's CSSOM has
+ *  what it stands for once the build has resolved it, so the studio can match the two */
+export function customMediaOf(files) {
+  const out = {};
+  for (const text of Object.values(files)) for (const m of String(text).matchAll(/@custom-media\s+(--[\w-]+)\s+([^;]+);/g)) out[m[1]] = m[2].trim();
+  return out;
+}
+
 /** how many of the counted instances are on the board's pages (the checks' pages) */
 const sumOn = (pages, on) => on.reduce((n, p) => n + (pages[p] || 0), 0);
-const exOrder = (a, b) => (b.board - a.board) || (a.hidden - b.hidden);
+const exOrder = (a, b) => (b.board - a.board) || (a.hidden - b.hidden) || (a.extra - b.extra);
 const better = (ex, list) => list.some((x) => exOrder(ex, x) < 0) || (!list.some((x) => x.page === ex.page) && exOrder(ex, list.at(-1)) <= 0);
 /** keep `n` examples, best first, at most one per page while other pages have one */
 function pickSpread(list, n) {
