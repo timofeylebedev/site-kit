@@ -38,7 +38,7 @@ const L = {
   cursor: null,             // the focused row's key
   selEls: new Set(), selAnc: new Set(), hoverEl: null,
   protoEls: new Set(),
-  names: new WeakMap(), anchors: new WeakMap(), vis: new Map(), others: new Map(),
+  names: new WeakMap(), anchors: new WeakMap(), vis: new Map(), visWas: new Map(), others: new Map(),
   mo: null, timer: 0, drag: null,
   stats: { nodes: 0, buildMs: 0, drawMs: 0, fullMs: 0 },
 };
@@ -95,6 +95,7 @@ function pickFrame() {
 }
 function setFrame(f, { force = false } = {}) {
   if (f === L.frame && !force && L.root && L.root.el.isConnected) return false;
+  if (!f || !L.frame || f.rowId !== L.frame.rowId) { L.vis = new Map(); L.visWas = new Map(); }   // another page: its own marks
   L.frame = f;
   rebuild();
   return true;
@@ -117,7 +118,8 @@ function schedule(ms = 120) { clearTimeout(L.timer); L.timer = setTimeout(() => 
 /** read the tree again from the frame (kept: what was open, the focused row, the scroll) */
 function rebuild() {
   const t0 = performance.now();
-  L.root = null; L.index = new WeakMap(); L.names = new WeakMap(); L.anchors = new WeakMap(); L.vis = new Map(); L.others = new Map();
+  L.root = null; L.index = new WeakMap(); L.names = new WeakMap(); L.anchors = new WeakMap(); L.others = new Map();
+  forgetVis();
   const doc = L.frame?.doc();
   if (doc?.body) {
     L.root = rootOf(doc.body);
@@ -189,7 +191,7 @@ function rowHTML(n, i) {
   if (n.key === L.cursor) cls.push("cursor");
   if (L.hoverEl && (n.group ? n.members.includes(L.hoverEl) : n.el === L.hoverEl)) cls.push("chover");
   if (L.found?.hits.has(n)) cls.push("hit");
-  const v = L.vis.get(n.key);
+  const v = L.vis.get(n.key) || L.visWas.get(n.key);
   if (v?.hidden) cls.push("hidden");
   const kind = n.group ? "repeat" : kindOf(el);
   const name = mark(n.group ? groupName(n) : nameOf(el));
@@ -332,6 +334,9 @@ function visOf(n) {
   L.vis.set(n.key, v);
   return v;
 }
+/** read the marks again (a rebuild, a new frame to compare with): the old ones stay shown until each is read again, so a
+ *  row is redrawn only when its mark changes */
+function forgetVis() { if (L.visWas.size > 20000) L.visWas = new Map(); for (const [k, v] of L.vis) L.visWas.set(k, v); L.vis = new Map(); }
 let visTimer = 0;
 function visSoon(a, b) {
   cancelAnimationFrame(visTimer);
@@ -342,7 +347,8 @@ function visSoon(a, b) {
     for (let i = a; i < b; i++) {
       const n = L.rows[i]; if (!n || L.vis.has(n.key)) continue;
       let v; try { v = visOf(n); } catch { continue; }
-      if (v.hidden || v.mark) changed = true;
+      const was = L.visWas.get(n.key);
+      if (!was ? v.hidden || v.mark : was.hidden !== v.hidden || was.mark?.text !== v.mark?.text) changed = true;
     }
     L.stats.visMs = Math.round((performance.now() - t0) * 10) / 10;
     if (changed) draw();
@@ -619,7 +625,7 @@ function mount(pane) {
   on("canvas-hover", onCanvasHover);
   on("frame-live", (f) => {
     if (f === L.frame || !L.frame || !L.root?.el.isConnected) { schedule(30); return; }
-    if (f.rowId === L.frame.rowId) { L.vis = new Map(); L.others.delete(f.id); redraw(); }   // a new screen to compare with
+    if (f.rowId === L.frame.rowId) { forgetVis(); L.others.delete(f.id); redraw(); }   // a new screen to compare with
   });
   on("proto", () => schedule(60));
   on("board", () => { L.frame = null; schedule(60); });
