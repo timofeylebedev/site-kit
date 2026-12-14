@@ -49,10 +49,11 @@
 .ly-ic--repeat { color: var(--accent-2); }
 .ly-row.sel .ly-ic { color: var(--fg); }
 
-.ly-name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; padding-left: 2px; }
+/* the name first: the faint meta (a data item's key, a group's file) takes only the room left over */
+.ly-name { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; padding-left: 2px; }
 .ly-name mark { background: none; color: var(--accent-2); font-weight: 600; }
 .ly-row.hit .ly-name { color: var(--fg); }
-.ly-meta { flex: 0 1 auto; min-width: 0; max-width: 45%; overflow: hidden; text-overflow: ellipsis; margin-left: 8px; color: var(--faint); font-size: 11px; }
+.ly-meta { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; padding-left: 8px; text-align: right; color: var(--faint); font-size: 11px; }
 .ly-scr { flex: none; margin-left: 6px; padding: 0 5px; height: 16px; line-height: 16px; border-radius: 8px; font-size: 10px; color: var(--muted); background: var(--raise); font-variant-numeric: tabular-nums; }
 
 /* hidden at this screen: dimmed (the name, the icon), still selectable */
