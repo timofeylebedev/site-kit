@@ -664,7 +664,9 @@ export async function request(S, ops, deps = {}) {
         measured = true;
       }));
     } catch (e) { why = e.message; deps.log?.(`make it real: ${page || "/"}: ${e.message}`); }
-    if (Object.keys(per).length) expect.pages[page] = per;
+    // a page where nothing was found at any screen (a component with no instance there) costs the check loads for nothing
+    const any = Object.values(per).some((x) => x.after.some((r, i) => (x.probes[i].kind === "component" ? r?.found > 0 : r?.found !== false)) || x.before.some((r, i) => (x.probes[i].kind === "component" ? r?.found > 0 : r?.found !== false)));
+    if (Object.keys(per).length && any) expect.pages[page] = per;
   }
   if (existsSync(shots)) for (const f of readdirSync(shots).sort()) pictures.push(`shots/${f}`);
   if (!measured && !why) why = deps.shooter?.why?.() || (deps.snap || deps.shooter ? "the pages could not be loaded" : "no browser was given");
@@ -703,7 +705,7 @@ function valuesMd(req, op) {
         if (p.kind === "structure") { if (b?.children && a?.children) out.push(`/${page} ${size}: children of the container ${b.children.join(" ")} → ${a.children.join(" ")}`); return; }
         if (p.kind === "text") { out.push(`/${page} ${size}: «${short(b?.text, 40)}» → «${short(a?.text, 40)}»`); return; }
         const bv = p.kind === "component" ? b?.values?.[0] : b?.values, av = p.kind === "component" ? a?.values?.[0] : a?.values;
-        if (!bv || !av) { out.push(`/${page} ${size}: ${a?.cannot || "not found on the page"}`); return; }
+        if (!bv || !av) { out.push(`/${page} ${size}: ${a?.cannot || (p.kind === "component" ? "no instance on this page" : "not found on the page")}`); return; }
         out.push(`/${page} ${size}: ${Object.keys(av).map((k) => `${k} ${bv[k]} → **${av[k]}**`).join(", ")}${p.kind === "component" ? ` (${plural(a.found, "instance", "instances")})` : ""}`);
       });
     }
@@ -802,7 +804,10 @@ export function compare(probes, m, skip, full) {
       if (!s?.found && !f?.found) return;                                   // no instance on this page
       if (m && a && b && !eq(a.values, b.values)) reached.add(p.op);
       if (!s?.found) { diffs.push({ op: p.op, kind: "missing", what, why: "no element on the page matches the rule without the prototype" }); return; }
-      (s.values || []).forEach((v, k) => { for (const prop of p.props) { const w = f?.values?.[k]?.[prop]; if (w !== undefined && v[prop] !== w) diffs.push({ op: p.op, kind: "differs", what: `${what} #${k + 1}`, why: `${prop} is ${v[prop]}; the prototype shows ${w}` }); } });
+      // one line per property and value, however many instances share it
+      const by = new Map();
+      (s.values || []).forEach((v, k) => { for (const prop of p.props) { const w = f?.values?.[k]?.[prop]; if (w === undefined || v[prop] === w) continue; const key = `${prop}\u0000${v[prop]}\u0000${w}`; if (!by.has(key)) by.set(key, { prop, is: v[prop], want: w, n: 0 }); by.get(key).n++; } });
+      for (const d of by.values()) diffs.push({ op: p.op, kind: "differs", what: `${what} (${d.n} of ${s.values.length} instance${s.values.length === 1 ? "" : "s"})`, why: `${d.prop} is ${d.is}; the prototype shows ${d.want}` });
       return;
     }
     const name = nameOf(p.anchor);
