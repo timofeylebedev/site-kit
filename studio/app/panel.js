@@ -174,7 +174,8 @@ function roleTok(t, s) {
   const commit = () => {
     const v = ins.map((i) => parseFloat(i.value));
     if (v.some((x) => !Number.isFinite(x) || x < 0)) { ins.forEach((i) => i.classList.toggle("bad", !Number.isFinite(parseFloat(i.value)))); return; }
-    const was = (app.state.scale.type?.roles?.[role.name] || app.state.scale.space?.roles?.[role.name] || role).px;   // the file's, not the draft's
+    const eff = app.tokens ? app.tokens.scale() : app.state.scale;   // the site's files with the prototype's token ops, not the draft
+    const was = (eff.type?.roles?.[role.name] || eff.space?.roles?.[role.name] || role).px;
     if (v[0] === was[0] && v[1] === was[1]) { editors.endPreviewSoon(); return; }
     editors.setRole(role.name, v, `${role.name}: ${was.join("–")} → ${v.join("–")} (panel)`);
   };
@@ -199,7 +200,7 @@ function roleTok(t, s) {
 }
 
 function colourTok(t) {
-  const c = (app.state.colours || []).find((x) => x.name === t.colour);
+  const c = ((app.tokens ? app.tokens.colours() : app.state.colours) || []).find((x) => x.name === t.colour);
   const n = document.createElement("div"); n.className = "tok";
   if (!c) { n.textContent = t.colour; return n; }
   const hex6 = c.value.slice(0, 7), alpha = c.value.length > 7 ? c.value.slice(7) : "";

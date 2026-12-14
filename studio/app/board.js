@@ -476,9 +476,21 @@ export function createBoard(canvas, world, labels) {
       const el = selectedIn(f).at(-1);
       if (!el) continue;
       const r = el.getBoundingClientRect(), H = f.win().innerHeight;
-      if (r.bottom < 0 || r.top > H) el.scrollIntoView({ block: "center", behavior: "instant" });
+      if (r.bottom < 0 || r.top > H) scrollInFrame(f, el);
     }
     drawAllHighlights();
+  }
+  // scroll a frame's own page so the element is in the middle; never scrollIntoView, which scrolls the studio too
+  function scrollInFrame(f, el) {
+    const win = f.win(), doc = f.doc(); if (!win || !doc) return;
+    const r = el.getBoundingClientRect(), dy = r.top + r.height / 2 - win.innerHeight / 2;
+    // the page scrolls its window, or a box of its own (qq in Safari 26+: html.boxed): the nearest box that scrolls
+    let n = el.parentElement;
+    for (; n && n !== doc.body && n !== doc.documentElement; n = n.parentElement) {
+      const o = win.getComputedStyle(n).overflowY;
+      if ((o === "auto" || o === "scroll") && n.scrollHeight > n.clientHeight + 1) { n.scrollTop += dy; return; }
+    }
+    win.scrollBy({ top: dy, behavior: "instant" });
   }
   // a drag moves faster than 24 frames restyle: the frames take the latest value once per animation frame
   let previewRaf = 0;
@@ -514,7 +526,7 @@ export function createBoard(canvas, world, labels) {
   return {
     claim: (fn) => { claims.unshift(fn); return () => claims.splice(claims.indexOf(fn), 1); },
     claimEmpty: (fn) => { emptyClaims.unshift(fn); return () => emptyClaims.splice(emptyClaims.indexOf(fn), 1); },
-    setRows, rows: () => board.rows, frameAt, elementAt, pointIn, boxFor, toScreen, pageKey, selectedIn, hoverAnchors,
+    setRows, rows: () => board.rows, scrollInFrame, frameAt, elementAt, pointIn, boxFor, toScreen, pageKey, selectedIn, hoverAnchors,
     canvas, world, over: document.getElementById("over"),
     view, frames: () => frames, live: () => frames.filter((f) => f.state === "live"), byId: (id) => byId.get(id),
     setBoard, fit, zoomSelection, zoomBy, zoomTo, zoomToFrames, select, reveal, drawAllHighlights,

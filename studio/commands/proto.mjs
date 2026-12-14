@@ -21,7 +21,7 @@ import { findServer, startVite } from "../cli.mjs";
 
 const USAGE = `site-kit ${SLUG} proto [--json]                     the prototype's ops
 site-kit ${SLUG} proto remove <o-id> …              take ops out          site-kit ${SLUG} proto clear   all of it
-site-kit ${SLUG} style <page> '<selector>' 'prop=value' … [--all] [--component] [--label "…"]
+site-kit ${SLUG} style <page> '<selector>' 'prop=value' … [--all] [--component [--at '@media (--name)']] [--label "…"]
 site-kit ${SLUG} token <role> <px at the narrowest> <px at the widest>   ·   site-kit ${SLUG} token <colour> <#hex>
 site-kit ${SLUG} text <page> '<selector>' "<text>"
   pages as in the adapter («catalog/», «/» for the home page); quote every prop=value (var(…) has parentheses);
@@ -128,9 +128,13 @@ export async function run(sub, args, cfg) {
       if (page == null || !selector || !words.length) { console.error(USAGE); return 2; }
       const props = propsOf(S, words);
       if (opt.component) {
-        const hit = locate(indexCss(cssFiles(S)), selector, []).find((h) => h.at.length === 0) || null;
-        if (!hit || !hit.file) { console.error(`${SLUG} style: no rule «${selector}» in the site's CSS (${(S.styles || []).join(", ")})`); return 1; }
-        ops = [{ kind: "style", scope: "component", rule: { selector: hit.selector, file: hit.file, line: hit.line, at: [] }, props, label: label || `${selector}: ${Object.keys(props).join(", ")} (component)` }];
+        // the rule as written: outside any at-rule, or inside the ones `--at` names («@media (--mouse)»); a selector
+        // written only inside one at-rule is taken there
+        const at = [].concat(opt.at || []).filter(Boolean), same = (x, y) => x.replace(/\s+/g, " ").trim() === y.replace(/\s+/g, " ").trim();
+        const hits = locate(indexCss(cssFiles(S)), selector, at);
+        const hit = hits.find((h) => h.at.length === at.length && h.at.every((c, i) => same(c, at[i]))) || (!at.length && hits.length && hits.every((h) => JSON.stringify(h.at) === JSON.stringify(hits[0].at)) ? hits[0] : null);
+        if (!hit || !hit.file) { console.error(`${SLUG} style: no rule «${selector}»${at.length ? ` in ${at.join(" › ")}` : ""} in the site's CSS (${(S.styles || []).join(", ")})${hits.length ? `; found in: ${hits.map((h) => `${h.file}:${h.line}${h.at.length ? " " + h.at.join(" › ") : ""}`).join(", ")} (name one with --at)` : ""}`); return 1; }
+        ops = [{ kind: "style", scope: "component", rule: { selector: hit.selector, file: hit.file, line: hit.line, at: hit.at }, props, label: label || `${selector}: ${Object.keys(props).join(", ")} (component)` }];
       } else {
         ops = [{ kind: "style", scope: "element", targets: [{ page: pageOf(S, page), selector, all: !!opt.all }], props, label: label || `${selector}: ${Object.entries(props).map(([p, v]) => `${p} → ${v.token || v.value}`).join(", ")}` }];
       }

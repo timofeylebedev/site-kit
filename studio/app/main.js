@@ -8,7 +8,10 @@ import { openSend } from "./claude.js";
 import { shell } from "./shell.js";
 import { sel } from "./selection.js";
 import { proto } from "./proto.js";
+import "./tokens.js";                                                    // the Tokens view (registers on "ready")
+import { initComponents } from "./components.js";
 import { initComments } from "./comments.js";
+import "./real.js";                                               // make it real: the pill's menu, the dialog, «Check now» (registers itself)
 
 const $ = (s) => document.querySelector(s);
 
@@ -94,7 +97,9 @@ async function start() {
   // a step of the scale or the colours files goes through the dock (its previews and patches); a step of the prototype
   // is the server's journal, then the prototype read again
   async function undo(dir) {
-    const h = app.state.history || {};
+    let h = app.state.history || {};
+    // the page may not know of a step yet (an answer still on its way, an agent's change): ask the server first
+    if (!h[dir]) { const r = await api("proto"); if (r && r.history) { h = app.state.history = r.history; emit("history"); } }
     if (!h[dir]) { toast(`Nothing to ${dir}`, { ms: 1400 }); return; }
     if (h[dir + "Tokens"]) return dock.editors[dir]();
     const r = await api(dir, {});
@@ -253,7 +258,8 @@ async function start() {
 
   // ── the prototype: the pill counts what is changed but not in the code; its menu is the parts' (make it real) ──
   const drawProto = () => {
-    const n = proto.ops.length, b = $("#proto-btn");
+    // the ops and the kept options (an option alone must still have a way to be made real: real.js's menu)
+    const n = proto.ops.length + (app.real?.state?.()?.kept || 0), b = $("#proto-btn");
     b.hidden = !n; $("#proto-n").textContent = `Prototype · ${n}`;
     b.title = `The prototype: ${n} change${n === 1 ? "" : "s"} made in the studio or by Claude, not yet in the code`;
   };
@@ -261,6 +267,7 @@ async function start() {
   $("#proto-btn").onclick = () => emit("proto-menu", $("#proto-btn"));
   await proto.load();
   drawProto();
+  initComponents();                                                 // the components page: every component, live instances
   initComments();                                                   // comments on the canvas: the C tool, pins, the panel
   if (![...document.querySelectorAll("#left-body > .pane")].length) document.body.classList.add("no-left");
   on("left-added", () => document.body.classList.remove("no-left"));
