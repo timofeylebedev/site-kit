@@ -119,12 +119,16 @@ export function dropAt(doc, x, y, dragged = []) {
   let h = (doc.elementsFromPoint(x, y) || []).find((n) => !isDragged(n) && n.localName !== "html") || doc.body;
   while (h && h !== doc.body && (skipped(h) || h.namespaceURI !== HTML_NS)) h = h.parentElement;   // inside an svg: the svg's box
   if (!h) return null;
+  // over one of the dragged boxes' own kind (an li over an li whose link fills it): beside that one, never into it
+  const kin = (n) => dragged.some((d) => d.localName === n.localName && (d.dataset?.skK ? d.dataset.skK === n.dataset?.skK : d.className === n.className));
+  for (let n = h; n && n !== doc.body; n = n.parentElement) if (kin(n)) { h = n; break; }
   const parent = h.parentElement;
   if (h === doc.body || !parent || parent === doc.documentElement) return into(h, x, y, isDragged);
   const f = flowOf(parent), r = rectOf(h);
   const pos = f.axis === "x" ? (x - r.left) / (r.width || 1) : (y - r.top) / (r.height || 1);
-  const edge = holds(h) ? 0.25 : 0.5;
-  if (holds(h) && pos > edge && pos < 1 - edge) return into(h, x, y, isDragged);
+  const opens = holds(h) && !kin(h);
+  const edge = opens ? 0.25 : 0.5;
+  if (opens && pos > edge && pos < 1 - edge) return into(h, x, y, isDragged);
   let after = pos >= 0.5;
   if (f.rev) after = !after;
   return beside(parent, h, after, f, isDragged);

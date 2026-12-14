@@ -405,6 +405,9 @@ export function createBoard(canvas, world, labels) {
   let spaceDown = false, panState = null;
   const setSpace = (v) => { spaceDown = v; canvas.classList.toggle("space", v && !panState); };
   canvas.addEventListener("pointerdown", (e) => {
+    // a press anywhere on the board gives it the keys (a pan or a box selection does not focus it by itself): the
+    // board's keys then reach it, not a button or a panel's row that had the focus
+    if (document.activeElement !== canvas && !canvas.contains(document.activeElement)) canvas.focus({ preventScroll: true });
     const onEmpty = e.target === canvas || e.target === world || e.target.classList.contains("labels");
     if (e.button === 0 && onEmpty && !spaceDown && app.mode === "edit") {
       for (const c of emptyClaims) { try { if (c({ e })) { e.preventDefault(); return; } } catch (err) { console.error(err); } }

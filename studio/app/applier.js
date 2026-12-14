@@ -99,18 +99,25 @@
   }
   // a selector as the browser prints it and as it is written, made alike (spaces, quotes)
   const norm = (s) => String(s || "").replace(/\s*([>+~,])\s*/g, "$1").replace(/["']/g, "").replace(/\s+/g, " ").trim();
-  const normAt = (s) => String(s || "").replace(/^@(media|container|supports)\s*/, "").replace(/\s+/g, " ").replace(/\(\s*/g, "(").replace(/\s*\)/g, ")").trim();
+  // a condition as the browser prints it and as it is written, made alike: spaces, and min-/max- written as ranges (the
+  // CSS build turns «(min-width: 43rem)» into «(width >= 43rem)», in @media and @container alike)
+  const normAt = (s) => String(s || "").replace(/^@(media|container|supports)\s*/, "").replace(/\s+/g, " ").replace(/\(\s*/g, "(").replace(/\s*\)/g, ")")
+    .replace(/\((min|max)-(width|height|inline-size|block-size):\s*([^)]+)\)/g, (m, mm, f, v) => `(${f} ${mm === "min" ? ">=" : "<="} ${v.trim()})`).trim();
+  // «not» before one range turned round, as the build does: «not (width >= 70em)» → «(width < 70em)»
+  const FLIP = { ">=": "<", "<=": ">", ">": "<=", "<": ">=" };
+  const notOf = (q) => { const m = /^\(([\w-]+) (>=|<=|>|<) ([^()]+)\)$/.exec(q.trim()); return m ? `(${m[1]} ${FLIP[m[2]]} ${m[3]})` : null; };
   // an at-rule as the source writes it against the one the page has: a custom media query, «(--mouse)», reaches the
-  // page already resolved by the CSS build, so it is resolved through the payload's map first; failing that (a name
-  // the map does not know, or «not (--x)» that the build turned round), each name stands for any condition
+  // page already resolved by the CSS build, so it is resolved through the payload's map (and «not (--x)» turned round
+  // as the build does); only a name the map does not know stands for any condition in its place
   function atMatches(pageAt, opAt) {
     const a = normAt(pageAt), cm = (payload && payload.customMedia) || {};
-    const b = normAt(String(opAt || "").replace(/\((--[\w-]+)\)/g, (m, name) => (cm[name] ? (/^\(.*\)$/.test(cm[name].trim()) ? cm[name].trim() : "(" + cm[name].trim() + ")") : m)));
+    const val = (name) => { const v = String(cm[name]).trim(); return normAt(/^\(.*\)$/.test(v) ? v : "(" + v + ")"); };
+    let b = normAt(opAt);
+    b = b.replace(/\bnot \((--[\w-]+)\)/g, (m, name) => (cm[name] && notOf(val(name))) || m);
+    b = b.replace(/\((--[\w-]+)\)/g, (m, name) => (cm[name] ? val(name) : m));
     if (a === b || a.replace(/[()]/g, "") === b.replace(/[()]/g, "")) return true;
-    const raw = normAt(opAt);
-    if (!/\(--[\w-]+\)/.test(raw)) return false;
-    if (!/\bnot\b/.test(raw) && [...raw.matchAll(/\((--[\w-]+)\)/g)].every((m) => cm[m[1]])) return false;
-    const re = new RegExp("^" + raw.replace(/^not\s+/, "").split(/\(--[\w-]+\)/).map((x) => x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join(".+") + "$");
+    if (!/\(--[\w-]+\)/.test(b)) return false;
+    const re = new RegExp("^" + b.split(/\(--[\w-]+\)/).map((x) => x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("\\(.+\\)") + "$");
     return re.test(a);
   }
   function rulesFor(selector, at = []) {
@@ -175,7 +182,7 @@
         for (const a of op.targets || []) { const el = find(doc, a); if (el) el.setAttribute("data-sk-pv", ((el.getAttribute("data-sk-pv") || "") + " p" + i).trim()); }
         css.push(`[data-sk-pv~="p${i}"] { ${decl(op.props)} }`);
       } else if (op.kind === "style" && op.scope === "component") {
-        for (const r of rulesFor(op.rule.selector, op.rule.at || [])) for (const [p, v] of Object.entries(op.props || {})) { keep(previewUndo, r); r.style.setProperty(p, v.value); }
+        for (const r of rulesFor(op.rule.selector, op.rule.at || [])) for (const [p, v] of Object.entries(op.props || {})) { keep(previewUndo, r); r.style.setProperty(p, v.value, r.style.getPropertyPriority(p)); }
       }
     });
     sheetEl("data-sk-preview").textContent = css.join("\n");

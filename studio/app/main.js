@@ -76,7 +76,7 @@ async function start() {
   const relative = (fn) => { const s = sel.primary; if (!s) return false; const n = fn(s.el); if (!n || n.tagName === "HTML" || n.tagName === "HEAD") return false; sel.set([[s.frame, n]]); return true; };
   const visible = (n, step) => { while (n && (n.tagName === "SCRIPT" || n.tagName === "STYLE" || n.tagName === "TEMPLATE" || n.tagName === "LINK")) n = n[step]; return n; };
   // Esc: the parent (from <body>: nothing); ↵: the first child; ⇥ / ⇧⇥: the next / previous sibling
-  shell.key("escape", () => { if (!sel.primary) return false; if (sel.primary.el.tagName === "BODY" || !relative((el) => el.parentElement)) sel.clear(); }, { help: "Select the parent (from the page: nothing)", frames: true });
+  shell.key("escape", () => { if (!sel.primary) return false; if (sel.primary.el.tagName === "BODY" || !relative((el) => el.parentElement)) sel.clear(); }, { help: "Select the parent (from the page: nothing)", frames: false });                     // live mode: Esc is the site's (its dialogs)
   shell.key("shift+enter", () => relative((el) => el.parentElement) || false, { help: "Select the parent" });
   shell.key("enter", () => relative((el) => visible(el.firstElementChild, "nextElementSibling")) || false, { help: "Select the first child" });
   shell.key("tab", () => relative((el) => visible(el.nextElementSibling, "nextElementSibling") || visible(el.parentElement?.firstElementChild, "nextElementSibling")) || false, { help: "Select the next sibling" });
@@ -193,6 +193,10 @@ async function start() {
     modal.querySelector("#hk").onclick = close; modal.onpointerdown = (e) => { if (e.target === modal) close(); };
     modal.querySelector("#hk").focus();
   }
+
+  // a top-bar button clicked with the mouse does not keep the keys (Space would press it again): they go back to the
+  // board; one reached with the keyboard keeps them
+  $(".top").addEventListener("click", (e) => { const b = e.target.closest("button"); if (b && e.detail > 0 && !b.closest("[role=dialog], .menu, .pop")) setTimeout(() => { if (document.activeElement === b) { b.blur(); $("#canvas").focus({ preventScroll: true }); } }, 0); });
 
   // ── the keys (also when they are pressed inside a frame: board.js passes them here) ──
   const typing = (e) => { const t = e.target; return t && t.nodeType === 1 && (t.isContentEditable || /^(input|textarea|select)$/i.test(t.tagName)) && t.type !== "checkbox" && t.type !== "range"; };

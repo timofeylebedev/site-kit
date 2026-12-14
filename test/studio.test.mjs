@@ -3,7 +3,7 @@
 // is kept from sending.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, writeFileSync, mkdirSync, readFileSync } from "node:fs";
+import { mkdtempSync, writeFileSync, mkdirSync, readFileSync, existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import http from "node:http";
@@ -135,7 +135,7 @@ test("settings and boards: the working name in one place, pages without a status
   } finally { s.close(); }
 });
 
-test("server: an edit is written as text and built; the build's patch; a refusal puts the file back; undo and redo across files", async () => {
+test("server: a commit is written as text and built; the build's patch; a refusal puts the file back; undo and redo across files", async () => {
   const s = await site();
   try {
     const st = await s.get("state");
@@ -143,9 +143,12 @@ test("server: an edit is written as text and built; the build's patch; a refusal
     assert.deepEqual(st.colours.map((c) => c.name), ["ink", "paper"]);
     assert.equal(st.history.undo, null);
     const css0 = s.read("src/styles/tokens.gen.css");
+    // the tokens are written only through ctx.commit («Make it real» takes this path)
+    const ctx = s.api.ctx;
+    const edit = async (file, path, value, label) => ({ ...(await ctx.commit([{ file, text: setIn(ctx.read(file), path, value) }], label)), history: ctx.history() });
 
     // an edit: only the value changes in the file; the stylesheet's change comes back as a patch
-    const r1 = await s.post("scale", { edits: [{ path: ["type", "roles", "type/h1", "px", 1], value: 72 }], label: "h1 to 72" });
+    const r1 = await edit("design/scale.json", ["type", "roles", "type/h1", "px", 1], 72, "h1 to 72");
     assert.equal(r1.ok, true);
     assert.equal(s.read("design/scale.json"), SCALE.replace('"px": [32, 64]', '"px": [32, 72]'));
     assert.equal(r1.hmr, false);
@@ -159,12 +162,12 @@ test("server: an edit is written as text and built; the build's patch; a refusal
     assert.equal(await s.api.hotUpdate(join(s.root, "src/styles/card.css"), async () => ""), null);
 
     // a colour, then a refusal: the build's message, and the file as it was
-    const c = await s.post("colour", { name: "paper", value: "#FBFBF9", label: "paper" });
+    const c = await edit("design/colors.json", ["colors", "paper"], "#fbfbf9", "paper");
     assert.equal(c.ok, true);
     assert.match(s.read("design/colors.json"), /"paper": "#fbfbf9"/);
-    assert.equal((await s.post("colour", { name: "paper", value: "blue" })).error, "blue is not a colour (#rrggbb or #rrggbbaa)");
+    assert.equal((await s.post("scale", { edits: [] })).error, "no such endpoint", "no endpoint writes the tokens directly");
     const before = s.read("design/scale.json");
-    const bad = await s.post("scale", { edits: [{ path: ["type", "roles", "type/h1", "px", 1], value: 120 }], label: "too big" });
+    const bad = await edit("design/scale.json", ["type", "roles", "type/h1", "px", 1], 120, "too big");
     assert.equal(bad.ok, false);
     assert.equal(bad.message, "design/ breaks its own rules:\ntype/h1 at 1440: 120 is over 100");
     assert.equal(s.read("design/scale.json"), before);
@@ -268,12 +271,11 @@ test("request: the id is the date and the note in ASCII, a Russian note translit
 test("server: writes only from the studio's own page, as JSON, with numbers", async () => {
   const s = await site();
   try {
-    const before = s.read("design/scale.json");
-    const raw = (headers, body) => fetch(s.base + "scale", { method: "POST", headers, body: JSON.stringify(body) });
-    const edit = { edits: [{ path: ["type", "roles", "type/body", "px", 1], value: 20 }] };
+    const raw = (headers, body) => fetch(s.base + "board", { method: "POST", headers, body: JSON.stringify(body) });
+    const edit = { id: "evil", board: { name: "Evil", pages: [], sizes: [] } };
     assert.equal((await raw({ "content-type": "text/plain" }, edit)).status, 415);
     assert.equal((await raw({ "content-type": "application/json", origin: "https://evil.example" }, edit)).status, 403);
-    assert.equal((await raw({ "content-type": "application/json" }, { edits: [{ path: ["type", "roles", "type/body", "px", 1], value: "20; x" }] })).status, 400);
-    assert.equal(s.read("design/scale.json"), before);
+    assert.equal((await raw({ "content-type": "application/json" }, { id: "../x", board: {} })).status, 400);
+    assert.equal(existsSync(join(s.root, "design/boards/evil.json")), false);
   } finally { s.close(); }
 });

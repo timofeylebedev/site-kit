@@ -27,7 +27,7 @@ const BODY = `<section class="list" data-sk-k="t.mjs|render|section.list|0">
 const CSS = `body { margin: 0; font: 16px/1.2 sans-serif; } .grid { display: grid; grid-template-columns: repeat(3, 200px); gap: 10px; padding: 10px; }
 .card { height: 100px; border: 1px solid #000; } .row { display: flex; gap: 10px; padding: 10px; } .btn { padding: 8px; border: 1px solid; }
 .empty { height: 80px; margin: 10px; border: 1px dashed; }`;
-const html = (ops = []) => `<!doctype html><html><head><style>${CSS}</style></head><body>${BODY}
+const html = (ops = [], body = BODY) => `<!doctype html><html><head><style>${CSS}</style></head><body>${body}
 <script type="application/json" id="sk-proto-data">${JSON.stringify({ gen: 1, page: "catalog/", ops, tokensCss: "" }).replace(/</g, "\\u003c")}</script>
 <script>${APPLIER}</script><script>${CORE}</script></body></html>`;
 
@@ -40,7 +40,7 @@ describe("structure ops in the applier, and the canvas's rules", { skip: !on && 
     // each load is a real navigation (a new window: setContent would keep the applier of the last one)
     let next = html();
     await ctx.route("http://sk.test/**", (r) => r.fulfill({ status: 200, contentType: "text/html", body: next }));
-    load = (p, ops = []) => { next = html(ops); return p.goto("http://sk.test/" + Math.random().toString(36).slice(2)); };
+    load = (p, ops = [], body) => { next = html(ops, body); return p.goto("http://sk.test/" + Math.random().toString(36).slice(2)); };
     page = await ctx.newPage(); fresh = await ctx.newPage();
   });
   after(async () => { await browser?.close(); });
@@ -136,6 +136,32 @@ describe("structure ops in the applier, and the canvas's rules", { skip: !on && 
     assert.equal(again, 1);
   });
 
+  test("a style on an element an op deleted finds nothing, never a neighbour; an element moved into another item keeps its own items; a helper's element is found by its text when one more is written above it", async () => {
+    await reset();
+    const nameRed = () => page.evaluate(() => [...document.querySelectorAll(".card__name")].filter((n) => getComputedStyle(n).color === "rgb(255, 0, 0)").map((n) => n.textContent));
+    // brazil's name red, then brazil's card deleted: no other name turns red
+    let ops = await stage([
+      ({ anchorOf, doc, page }) => ({ kind: "style", scope: "element", targets: [anchorOf(doc.querySelectorAll(".card__name")[2], page)], props: { color: { value: "rgb(255, 0, 0)" } } }),
+      ({ anchorOf, doc, page }) => ({ kind: "structure", op: "delete", target: anchorOf(doc.querySelectorAll(".card")[2], page) }),
+    ]);
+    assert.deepEqual(await nameRed(), [], "the style of a deleted element lands nowhere");
+    await same(ops, "style, then its element deleted");
+    // ethiopia's name moved into kenya's card, then styled: the style is on ethiopia's name, kenya's stays black
+    await reset();
+    ops = await stage([
+      ({ anchorOf, doc, page }) => ({ kind: "structure", op: "move", target: anchorOf(doc.querySelectorAll(".card__name")[1], page), to: { parent: anchorOf(doc.querySelectorAll(".card")[0], page), before: null } }),
+      ({ anchorOf, doc, page }) => ({ kind: "style", scope: "element", targets: [anchorOf([...doc.querySelectorAll(".card__name")].find((n) => n.textContent === "ethiopia"), page)], props: { color: { value: "rgb(255, 0, 0)" } } }),
+    ]);
+    assert.deepEqual(ops[1].targets[0].items.map((i) => i.ik), ["slug=ethiopia"], "its items are the source's, not the card it now sits in");
+    assert.deepEqual(await nameRed(), ["ethiopia"]);
+    await same(ops, "moved into another item, then styled");
+    // a style on «Two» (the second button the helper writes); then the source gains a button above it: still «Two»
+    await reset();
+    ops = await stage([({ anchorOf, doc, page }) => ({ kind: "style", scope: "element", targets: [anchorOf([...doc.querySelectorAll(".btn")].find((b) => b.textContent === "Two"), page)], props: { color: { value: "rgb(255, 0, 0)" } } })]);
+    await load(page, ops, BODY.replace('<a class="btn" data-sk-k="t.mjs|button|a.btn|0">One</a>', '<a class="btn" data-sk-k="t.mjs|button|a.btn|0">Zero</a><a class="btn" data-sk-k="t.mjs|button|a.btn|0">One</a>'));
+    assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll(".btn")].filter((b) => getComputedStyle(b).color === "rgb(255, 0, 0)").map((b) => b.textContent)), ["Two"], "found by its text, not by its old place (now «One»)");
+  });
+
   test("an element moved out of its container and back; a copy moved and deleted by its op's name; the server's echo keeps the copy", async () => {
     await reset();
     const base = await shape(page);
@@ -197,6 +223,16 @@ describe("structure ops in the applier, and the canvas's rules", { skip: !on && 
         rightOfCard0: (() => { const d = C.dropAt(document, c0.right - 10, c0.top + c0.height / 2, []); return { parent: name(d.parent), before: name(d.before), axis: d.line.axis, x: Math.round(d.line.x) }; })(),
         leftOfOne: (() => { const d = C.dropAt(document, one.left + 3, one.top + 5, [document.querySelectorAll(".btn")[2]]); return { parent: name(d.parent), before: name(d.before), axis: d.line.axis }; })(),
         intoEmpty: (() => { const d = C.dropAt(document, empty.left + empty.width / 2, empty.top + empty.height / 2, [cards[0]]); return { parent: name(d.parent), before: d.before, into: d.into }; })(),
+        // ⌥-drag of an li over another li whose link fills it: beside that li, never inside it or its link
+        liOverLi: (() => {
+          const ul = document.createElement("ul"); ul.className = "nav"; ul.style.cssText = "position:absolute;left:650px;top:380px;margin:0;padding:0;list-style:none;width:300px";
+          ul.innerHTML = ["a", "b", "c"].map((t) => `<li class="nav__item" data-sk-k="t.mjs|nav|li.nav__item|0"><a class="nav__link" data-sk-k="t.mjs|nav|a.nav__link|0" style="display:block;padding:12px">${t}</a></li>`).join("");
+          document.body.appendChild(ul);
+          const lis = [...ul.children], b = box(lis[2]);
+          const mid = C.dropAt(document, b.left + 40, b.top + b.height / 2 + 2, [lis[0]]), top = C.dropAt(document, b.left + 40, b.top + 3, [lis[0]]);
+          ul.remove();
+          return [mid.parent === ul && mid.before === null && !mid.into, top.parent === ul && top.before === lis[2]];
+        })(),
         intoOwn: C.dropAt(document, c0.left + c0.width / 2, c0.top + c0.height / 2, [cards[0]]).parent === cards[0],
         noop: C.isNoop([cards[1]], cards[1].parentElement, cards[2]),
         notNoop: C.isNoop([cards[1]], cards[1].parentElement, cards[4]),
@@ -211,6 +247,7 @@ describe("structure ops in the applier, and the canvas's rules", { skip: !on && 
     assert.deepEqual(r.tall, ["t1"], "the list five screens tall is looked into: its first item, the one in view");
     assert.deepEqual(r.fromGrid, ["slug=kenya", "slug=ethiopia", "slug=brazil"], "inside the element the drag started in");
     assert.deepEqual(r.fromTitle, ["slug=kenya", "slug=ethiopia", "slug=brazil"], "a start on an element the marquee covers: inside its parent");
+    assert.deepEqual(r.liOverLi, [true, true], "an li dropped on an li goes beside it");
     assert.deepEqual(r.halfInView, [["slug=kenya", "slug=ethiopia", "slug=brazil"], ["card__name", "card__name", "card__name"]], "round the part in view: the cards; without a view, half a card is not inside (its titles are)");
     assert.deepEqual(r.gridFlow, { axis: "x", rev: false }, "a grid that wraps is a row");
     assert.deepEqual(r.listFlow, { axis: "y", rev: false });

@@ -54,6 +54,16 @@ describe(el) → { name: "hero › link", repeat: { i: 2, of: 3, from: "data/sit
 `find` tries, in order: `p`; `k` + `items` (by `ik`, else `ptr`) + `n`; `path`; `tag`+`classes`+`text`. So a change
 stays on its element when the list is reordered, a line is added above it, or it is moved by another op.
 
+`n` is the element's place in the source, not on the page: before any op runs, the applier calls `stampPlaces(doc)`,
+which writes `data-sk-n` on every source-mapped element and keeps, out of sight on the document, the items each element
+stood in and every place that existed. An anchor is made and found against that stamp, so a move, a copy or a delete
+by another op does not shift anyone else's `n`, and an element moved into another item keeps its own items. When the
+place an anchor names was there in the source but is gone now (an op deleted it), `find` returns nothing: a style or
+a comment on a deleted element never lands on its neighbour. A hit whose text differs from the anchor's, while exactly
+one candidate has that text, gives way to that one (a rebuild that adds an element of the same `k` above it). This is
+a heuristic: two elements of the same `k`, items and text, swapped by a rebuild, are not told apart. `path` and
+`tag`+`classes`+`text` never resolve to an element an op made.
+
 ## 3. The prototype
 
 Everything the studio and Claude change is a prototype first, kept in the site's repo apart from its code:

@@ -35,23 +35,31 @@ const madeRoot = (el) => (el.closest ? el.closest(`[${ATTR.made}]`) : null);
 function candidates(doc, k, items) {
   let list;
   try { list = doc.querySelectorAll(`[${ATTR.key}="${esc(doc, k)}"]`); } catch { return []; }
-  return [...list].filter((el) => !madeRoot(el) && sameItems(itemsOf(el), items));
+  return [...list].filter((el) => !madeRoot(el) && sameItems(itemsAt(el), items));
 }
 
-/** each source-mapped element's place among its own (n), as the page came from the server, stamped before any op
- *  changes the DOM (the applier, once per document). A move or a delete of a sibling with the same key then shifts
- *  no anchor: n is the place in the source, as the server reads it too (drafts.mjs). Elements an op made are left out. */
+/** each source-mapped element's place among its own (n) and the data items around it, as the page came from the
+ *  server, stamped before any op changes the DOM (the applier, once per document). A move or a delete of a sibling
+ *  with the same key then shifts no anchor, and an element moved into another item's markup keeps its own items: n
+ *  and items are the source's, as the server reads them too (drafts.mjs, proto/real.mjs). Elements an op made are left
+ *  out. The document also remembers which (key, items, place) it had, so an anchor whose element an op took away
+ *  finds nothing rather than a neighbour. */
+const groupOf = (k, items) => k + "\n" + items.map((x) => (x.ik ? listOf(x.ptr) + "|" + x.ik : x.ptr)).join(">");
+const STAMP = "__skStamp";
 export function stampPlaces(doc) {
-  const seen = new Map();
-  const id = (items) => items.map((x) => (x.ik ? listOf(x.ptr) + "|" + x.ik : x.ptr)).join(">");
+  const seen = new Map(), items = new WeakMap(), had = new Set();
   for (const el of doc.querySelectorAll(`[${ATTR.key}]`)) {
     if (madeRoot(el)) continue;
-    const g = el.getAttribute(ATTR.key) + "\n" + id(itemsOf(el)), n = seen.get(g) || 0;
+    const its = itemsOf(el), g = groupOf(el.getAttribute(ATTR.key), its), n = seen.get(g) || 0;
     seen.set(g, n + 1);
     el.setAttribute(ATTR.place, String(n));
+    items.set(el, its); had.add(g + "\n" + n);
   }
+  try { Object.defineProperty(doc, STAMP, { value: { items, had }, configurable: true }); } catch {}
 }
 const placeOf = (el) => { const v = el.getAttribute(ATTR.place); return v == null || v === "" ? null : +v; };
+/** the items an element had in the source (stamped), else the ones around it now */
+const itemsAt = (el) => (el.ownerDocument && el.ownerDocument[STAMP] && el.ownerDocument[STAMP].items.get(el)) || itemsOf(el);
 
 /** a CSS path that finds this element (and only it) in its page: the fallback, and a script-written element's name */
 export function pathOf(el) {
@@ -81,7 +89,7 @@ const textOf = (el) => (el.textContent || el.getAttribute("aria-label") || el.ge
 export function anchorOf(el, page = "") {
   const made = el.getAttribute(ATTR.made);
   const k = el.getAttribute(ATTR.key);
-  const items = itemsOf(el);
+  const items = itemsAt(el);
   let n = 0;
   if (k && !madeRoot(el)) { n = placeOf(el) ?? candidates(el.ownerDocument, k, items).indexOf(el); if (n < 0) n = 0; }
   return {
@@ -105,20 +113,31 @@ export function find(doc, a) {
   // stand in for it (a delete of a copy would take the original)
   if (a.p) { try { return doc.querySelector(`[${ATTR.made}="${esc(doc, a.p)}"]`); } catch { return null; } }
   if (a.k) {
-    const c = candidates(doc, a.k, a.items || []);
-    // a stamped page (stampPlaces): by the place in the source, wherever ops have moved it since
-    const stamped = c.length > 0 && placeOf(c[0]) != null;
-    if (stamped) { const hit = c.find((el) => placeOf(el) === (a.n || 0)); if (hit) return hit; }
-    else { if (c[a.n || 0]) return c[a.n || 0]; if (c.length === 1) return c[0]; }
+    const c = candidates(doc, a.k, a.items || []), n = a.n || 0;
+    // the one with the anchor's text, when the place now names another (a helper's elements told apart by place: one
+    // more written above it in the source shifts every place after it)
+    const byText = () => { if (!a.text) return null; const t = c.filter((el) => textOf(el) === a.text); return t.length === 1 ? t[0] : null; };
+    const confirm = (hit) => (a.text && textOf(hit) !== a.text && byText()) || hit;
+    const stamp = doc[STAMP];
+    if (c.length && placeOf(c[0]) != null) {
+      const hit = c.find((el) => placeOf(el) === n);
+      if (hit) return confirm(hit);
+      // the page had it when it loaded and an op has taken it away since: nothing, never a neighbour
+      if (stamp && stamp.had.has(groupOf(a.k, a.items || []) + "\n" + n)) return null;
+      const t = byText(); if (t) return t;
+    } else if (c.length) {
+      if (c[n]) return confirm(c[n]);
+      if (c.length === 1) return c[0];
+    } else if (stamp && stamp.had.has(groupOf(a.k, a.items || []) + "\n" + n)) return null;
   }
   if (a.path && !a.p) {
-    try { const el = doc.querySelector(a.path); if (el && (!a.tag || el.tagName.toLowerCase() === a.tag)) return el; } catch {}
+    try { const el = doc.querySelector(a.path); if (el && !madeRoot(el) && (!a.tag || el.tagName.toLowerCase() === a.tag)) return el; } catch {}
   }
   // what it looked like: the same tag, classes and text (a template edited since, so the key moved)
   if (a.tag) {
     let list = [];
     try { list = [...doc.querySelectorAll(a.tag + (a.classes || []).map((c) => "." + esc(doc, c)).join(""))]; } catch {}
-    const hit = list.filter((el) => !a.text || textOf(el) === a.text);
+    const hit = list.filter((el) => !madeRoot(el) && (!a.text || textOf(el) === a.text));
     if (hit.length === 1) return hit[0];
   }
   return null;

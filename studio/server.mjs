@@ -1,11 +1,11 @@
 // The studio's server: the API the page talks to, mounted on the site's own Vite dev server by studio/vite.js. Every
-// endpoint takes names and numbers, never a path or a command; only the scale and the colours file are ever written
-// (and the boards and requests, in their own folders).
+// endpoint takes names and numbers, never a path or a command. Edits are prototype ops (design/prototype/, routes/
+// proto.mjs); the scale and the colours file are written only by «Make it real» (routes/real.mjs, through ctx.commit),
+// and the boards, comments and requests in their own folders.
 //
 //   GET  api/state                 the site, its pages and screens, the scale, the colours, the boards, undo/redo
-//   POST api/scale    { edits: [{ path, value }], label }      edit scale.json as text, run the tokens build
-//   POST api/colour   { name, value, label }                   edit a colour, run the tokens build
 //   POST api/undo, api/redo                                    the tool's own edits, across files
+//   the routes in routes/*.mjs                                 the prototype, comments, drafts, components, make it real
 //   POST api/where    { rules: [{ selector, at }] }            where each CSS rule is written (file, line)
 //   POST api/template { classes, tag, id }                     where the markup is written (candidates)
 //   GET  api/boards, POST api/board { id, board }              the boards (design/boards/*.json)
@@ -13,12 +13,12 @@
 //   GET  api/snap?page=&w=&h=                                  a picture of a frame (sleeping frames)
 //   GET  api/events                                            server-sent events: files changed, builds done
 //
-// When the tokens build refuses an edit, the file goes back to what it was and the build's message is returned, so the
+// When the tokens build refuses a commit, the file goes back to what it was and the build's message is returned, so the
 // dev server is never left with a scale its own build rejects.
 import { readFileSync, writeFileSync, existsSync, mkdirSync, readdirSync, statSync } from "node:fs";
 import { resolve, join, relative, extname } from "node:path";
 import { spawn } from "node:child_process";
-import { setIn, findKey } from "./jsonedit.mjs";
+import { findKey } from "./jsonedit.mjs";
 import { indexCss, locate, usesOf } from "./cssindex.mjs";
 import { customMediaOf } from "./components.mjs";
 import { diffDecls } from "./patch.mjs";
@@ -300,24 +300,6 @@ export function createServer(cfg, options = {}) {
       if (!/^application\/json\b/i.test(req.headers["content-type"] || "")) return json(res, 415, { error: "send JSON (content-type: application/json)" });
       const body = await readBody(req);
       if (R["POST " + path]) return await R["POST " + path](req, res, { url, q, body });
-      if (path === "scale") {
-        const edits = (body.edits || []).filter((e) => Array.isArray(e.path) && e.path.length && e.path.every((k) => typeof k === "string" || Number.isInteger(k)) && Number.isFinite(e.value));
-        if (!edits.length) return json(res, 400, { error: "no edits" });
-        const r = await serial(async () => {
-          let text = read(S.scale);
-          for (const e of edits) text = setIn(text, e.path, typeof e.value === "number" ? Math.round(e.value * 100) / 100 : e.value);
-          return commit([{ file: S.scale, text }], String(body.label || "Edit the scale").slice(0, 120));
-        });
-        return json(res, 200, { ...r, scale: JSON.parse(read(S.scale)), history: history(), gen });
-      }
-      if (path === "colour") {
-        if (!S.colours) return json(res, 400, { error: "the adapter names no colours file" });
-        if (!/^#[0-9a-f]{6}([0-9a-f]{2})?$/i.test(body.value || "")) return json(res, 400, { error: `${body.value} is not a colour (#rrggbb or #rrggbbaa)` });
-        const c = colourList().find((x) => x.name === body.name);
-        if (!c || !c.path) return json(res, 400, { error: `no colour ${body.name} in ${S.colours}` });
-        const r = await serial(() => commit([{ file: S.colours, text: setIn(read(S.colours), c.path, body.value.toLowerCase()) }], String(body.label || `${body.name} → ${body.value}`).slice(0, 120)));
-        return json(res, 200, { ...r, colours: colourList(), history: history(), gen });
-      }
       if (path === "undo" || path === "redo") {
         const r = await serial(() => (path === "undo" ? step(journal.done, journal.undone, "undo") : step(journal.undone, journal.done, "redo")));
         return json(res, 200, { ...r, scale: JSON.parse(read(S.scale)), colours: colourList(), history: history(), gen });
