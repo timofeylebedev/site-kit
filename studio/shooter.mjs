@@ -29,13 +29,15 @@ export function createShooter(cfg, { baseUrl = () => null, log = () => {}, max =
   };
   const slot = () => new Promise((ok) => { if (busy < max) { busy++; ok(); } else waiting.push(ok); });
   const free = () => { const next = waiting.shift(); if (next) next(); else busy--; };
-  const urlOf = (base, page) => {
+  const urlOf = (base, page, query = "") => {
     const q = cfg.studio?.query != null ? cfg.studio.query : cfg.checks?.query || "";
-    return new URL(page + q, base).href;
+    const u = new URL(page + q, base);
+    for (const [k, v] of new URLSearchParams(query)) u.searchParams.set(k, v);   // the caller's own (?sk-proto-skip=…)
+    return u.href;
   };
 
   /** open a page at w × h and run fn(page); null when there is no browser or no server */
-  async function withPage(path, w, h, fn, { dpr = 1, base } = {}) {
+  async function withPage(path, w, h, fn, { dpr = 1, base, query } = {}) {
     const b = await launch();
     const root = base || baseUrl();
     if (!b || !root) { if (!root) why = why || "the dev server's address is not known yet"; return null; }
@@ -43,7 +45,7 @@ export function createShooter(cfg, { baseUrl = () => null, log = () => {}, max =
     const ctx = await b.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: dpr, reducedMotion: "reduce" });
     try {
       const page = await ctx.newPage();
-      await page.goto(urlOf(root, path), { waitUntil: "load", timeout: 60000 });
+      await page.goto(urlOf(root, path, query), { waitUntil: "load", timeout: 60000 });
       await page.evaluate(() => document.fonts && document.fonts.ready).catch(() => {});
       await page.waitForTimeout(250);
       return await fn(page);
@@ -97,6 +99,8 @@ export function createShooter(cfg, { baseUrl = () => null, log = () => {}, max =
     async screen(path, w, h, { dpr = 1, base, full = false } = {}) {
       return withPage(path, w, h, (page) => page.screenshot({ type: "png", fullPage: full }), { dpr, base });
     },
+    /** open a page at w × h (with `query` added to its address) and run fn(page) on it; null when it cannot */
+    withPage,
     async close() { const b = browser; browser = null; if (b) await b.close().catch(() => {}); },
   };
 }
