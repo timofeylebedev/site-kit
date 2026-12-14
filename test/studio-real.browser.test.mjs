@@ -47,6 +47,10 @@ describe("make it real on the studio's page", { skip }, () => {
     assert.equal(s.prototype().ops.length, 2);
     assert.match(await s.page.innerText("#proto-btn"), /Prototype · 2/);
     const scaleBefore = read("design/scale.json");
+    const PHONE = { page: "", w: 390 };
+    const labelSize = () => s.inFrame(PHONE, (doc) => getComputedStyle(doc.querySelectorAll(".hero__label")[2]).fontSize);
+    // 16–20 across 320–1440: 16.25px at 390 (14.375px before); the frame shows the prototype's value now
+    await s.until(async () => (await labelSize()) === "16.25px", { what: "the token's preview in the phone frame" });
 
     // the pill's menu lists both; «Make it real…» opens the dialog, which lists both before anything changes
     await openMenu();
@@ -62,6 +66,14 @@ describe("make it real on the studio's page", { skip }, () => {
     assert.match(dialog, /Tokens[\s\S]*type\/control[\s\S]*14 → 16/);
     assert.match(dialog, /Elements[\s\S]*hero › label «Contacts», 3 of 3[\s\S]*src\/templates\/home\.mjs:\d+[\s\S]*hero__label--lavender/);
     assert.equal(await s.page.locator(".rdialog .ritem input:checked").count(), 2, "all ticked by default");
+    // keys stay in the modal dialog: Space toggles the focused checkbox (and again after the redraw), not the board's pan
+    await s.page.evaluate(() => { window.__skSpaces = 0; addEventListener("keydown", (e) => { if (e.code === "Space") window.__skSpaces++; }); });
+    await s.page.focus(".rdialog .ritem input");
+    await s.page.keyboard.press("Space");
+    assert.equal(await s.page.locator(".rdialog .ritem input:checked").count(), 1);
+    await s.page.keyboard.press("Space");
+    assert.equal(await s.page.locator(".rdialog .ritem input:checked").count(), 2);
+    assert.equal(await s.page.evaluate(() => window.__skSpaces), 0, "the studio's keys (on the window) never heard Space");
     assert.deepEqual(s.changed(), [], "the dialog changes nothing");
     assert.equal(read("design/scale.json"), scaleBefore);
 
@@ -75,6 +87,7 @@ describe("make it real on the studio's page", { skip }, () => {
     assert.match(steps, /Request made: design\/requests\/make-real-[\w-]+\/ · \d+ pictures?/);
     assert.match(steps, /Waiting for Claude/);
     assert.deepEqual(JSON.parse(read("design/scale.json")).type.roles["type/control"].px, [16, 20], "the studio wrote the token");
+    await s.until(async () => (await labelSize()) === "16.25px", { timeout: 5000, what: "the frame keeps the token's value once it left the prototype (the built CSS)" });
     const changed = s.changed();
     assert.ok(changed.includes("design/scale.json") && changed.every((f) => ["design/scale.json", "src/styles/base/tokens.gen.css"].includes(f)), `only the tokens' files changed: ${changed}`);
     assert.deepEqual(s.prototype().ops.map((o) => o.label), ["Contacts in lavender"], "the token op left the prototype; the element op waits for the check");
@@ -147,6 +160,7 @@ describe("make it real on the studio's page", { skip }, () => {
     await s.page.waitForSelector(".rdialog .rresult.is-ok", { timeout: 120000 });
     assert.match(await s.page.innerText(".rdialog .rresult"), /Made real: 1 change/, await s.page.innerText(".rdialog"));
     assert.ok(!existsSync(join(s.root, "design/prototype/drafts", id)), "the option is discarded: the original is it now");
+    await s.until(async () => !(await s.page.isVisible("#proto-btn")), { what: "the pill hidden: no op, no kept option" });
     await s.page.evaluate(() => window.__studio.app.real.close());
     assert.deepEqual(s.errors, []);
   });

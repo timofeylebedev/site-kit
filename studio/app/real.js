@@ -49,11 +49,11 @@ async function loadWaiting() {
 /** the pill counts the kept options too: main.js hides it when the prototype has no ops, and an option alone would
  *  then have no way to be made real. Runs after main.js's own drawing ("proto" is emitted after its listeners). */
 function fixPill() {
-  const b = $("#proto-btn"); if (!b || !kept.length) return;
+  const b = $("#proto-btn"); if (!b) return;
   const n = ops().length + kept.length;
-  b.hidden = false;
+  b.hidden = !n;
   $("#proto-n").textContent = `Prototype · ${n}`;
-  b.title = `The prototype: ${plural(ops().length, "change")} and ${plural(kept.length, "kept option")}, not yet in the code`;
+  if (kept.length) b.title = `The prototype: ${plural(ops().length, "change")} and ${plural(kept.length, "kept option")}, not yet in the code`;
 }
 
 // ── the pill's menu ──
@@ -132,16 +132,26 @@ function openDialog() {
     <header><h2 id="rd-h">Make it real</h2><p class="sub">What will change, before anything does. Nothing is written until you press «Make it real».</p></header>
     <div class="body rbody"><p class="rwait-line"><span class="spin"></span> Reading the prototype and the site's code…</p></div>
     <footer></footer></div>`;
-  el.addEventListener("keydown", (e) => { e.stopPropagation(); if (e.key === "Escape") { e.preventDefault(); closeDialog(); } });
-  el.addEventListener("keyup", (e) => e.stopPropagation());
+  // the dialog is modal: the studio's keys (Space pans, ⌘Z undoes, E switches the mode) never reach the board behind
+  // it. A key inside it goes on to its target and stops there; a key elsewhere (a redraw drops the focus to <body>) is
+  // taken here. Esc closes it, but not while «Make it real» runs (its second step and the frames' update would be lost).
+  const onKey = (e) => {
+    if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); if (dlg?.stage !== "run") closeDialog(); return; }
+    if (!el.contains(e.target)) { e.preventDefault(); e.stopPropagation(); $(".rdialog", el)?.focus(); }
+  };
+  const stop = (e) => e.stopPropagation();
+  document.addEventListener("keydown", onKey, true);
+  el.addEventListener("keydown", stop); el.addEventListener("keyup", stop);
   el.addEventListener("pointerdown", (e) => { e.stopPropagation(); if (e.target === el && dlg?.stage !== "run") closeDialog(); });
   document.body.appendChild(el);
-  dlg = { el, stage: "plan", plan: null, choice: new Map(), notes: new Map(), steps: [], comment: null, result: null };
+  dlg = { el, onKey, stage: "plan", plan: null, choice: new Map(), notes: new Map(), steps: [], comment: null, result: null };
   setTimeout(() => $(".rdialog", el)?.focus(), 0);
   loadPlan();
   if (!waiting.length) loadWaiting();
 }
-function closeDialog() { if (!dlg) return; dlg.el.remove(); dlg = null; }
+function closeDialog() { if (!dlg) return; document.removeEventListener("keydown", dlg.onKey, true); dlg.el.remove(); dlg = null; }
+/** after a redraw: the focus back inside the dialog (innerHTML took the focused element away) */
+function keepFocus() { if (dlg && !dlg.el.contains(document.activeElement)) $(".rdialog", dlg.el)?.focus(); }
 
 let planTimer = 0;
 async function loadPlan() {
@@ -219,6 +229,7 @@ function drawDialog() {
     <button type="button" class="btn primary" data-act="go"${n ? "" : " disabled"}>Make it real</button>`;
   $("[data-act=close]", foot).onclick = closeDialog;
   $("[data-act=go]", foot).onclick = start;
+  keepFocus();
 }
 
 /** the steps: tokens written, the request made with its pictures, waiting for Claude (then the check) */
@@ -324,6 +335,7 @@ function drawProgress() {
   $("[data-act=close]", foot).onclick = closeDialog;
   const c = $("[data-act=check]", foot); if (c) c.onclick = () => check(dlg.comment);
   const o = $("[data-act=comment]", body); if (o) o.onclick = () => { const id = dlg.comment; closeDialog(); app.comments?.focus(id); };
+  keepFocus();
 }
 
 // ── «Check now» ──
@@ -391,7 +403,7 @@ on("proto", () => {
 on("server", (ev) => {
   if (ev.type === "real") loadWaiting();
   if (ev.type === "real-check") {
-    if (ev.ok) toast(`Made real: ${plural(ev.made || 0, "change")}`, { ms: 5000 });
+    if (ev.ok) { toast(`Made real: ${plural(ev.made || 0, "change")}`, { ms: 5000 }); loadKept(); }   // an option made real is discarded
     if (ev.ok && dlg && dlg.comment === ev.comment && dlg.stage === "wait") { dlg.result = { ok: true, made: ev.made || 0, text: "" }; dlg.stage = "done"; Object.assign(dlg.steps.find((s) => s.key === "wait") || {}, { state: "done", text: "Checked: Claude's code shows what the prototype showed" }); drawDialog(); }
     loadWaiting();
   }
