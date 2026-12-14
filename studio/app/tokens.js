@@ -428,7 +428,7 @@ async function jump(use) {
   const board = app.board; if (!board) return;
   shell.showView("board");
   const find = () => { for (const f of board.live()) { const els = elementsIn(f.doc(), use, 24); if (els.length) return { f, els }; } return null; };
-  const t0 = performance.now();
+  const t0 = performance.now(), was = { ...board.view };
   let hit = null;
   // the board's frames wake when they are on screen: wait for them, and once fit the board so the sleeping ones wake
   for (let tries = 0; !hit && performance.now() - t0 < 6000; tries++) {
@@ -436,7 +436,7 @@ async function jump(use) {
     hit = find();
     if (!hit && tries === 4) board.fit();
   }
-  if (!hit) { toast(`No element on this board's pages matches ${use.selector}`, { kind: "err", ms: 4000 }); return; }
+  if (!hit) { Object.assign(board.view, was); board.apply(); toast(`No element on this board's pages matches ${use.selector}`, { kind: "err", ms: 4000 }); return; }
   // the frame shows its page's top: bring the first element into its view, then select and zoom to it
   // (scrolled by its own window: scrollIntoView would scroll the studio's canvas around the frame too)
   try { const win = hit.f.win(), r = hit.els[0].getBoundingClientRect(); if (r.bottom < 0 || r.top > win.innerHeight) win.scrollBy({ top: r.top - win.innerHeight / 2 + r.height / 2, behavior: "instant" }); } catch {}
