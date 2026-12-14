@@ -408,9 +408,10 @@ function init() {
   shell.sheet("structure.css");
   app.structure = structure;
   // a drag on the empty canvas draws a marquee; panning stays on Space-drag, the middle button and the trackpad
-  board.claimEmpty(({ e }) => (e.button === 0 && !e.altKey ? startMarquee(e, null) : false));
+  const tool = () => document.body.classList.contains("sk-commenting");   // another tool has the pointer (comments' C)
+  board.claimEmpty(({ e }) => (e.button === 0 && !e.altKey && !tool() ? startMarquee(e, null) : false));
   board.claim(({ frame, el, e }) => {
-    if (e.button !== 0) return false;
+    if (e.button !== 0 || tool()) return false;
     if (e.metaKey || e.ctrlKey) return startMarquee(e, frame);          // ⌘-drag: a marquee over a frame
     if (e.shiftKey || !el) return false;                                  // ⇧-click: the board's add / take away
     if (!selectedAncestor(frame, el)) return false;                       // an unselected element: the board selects it
