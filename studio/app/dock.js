@@ -4,9 +4,14 @@
 // screen: the «any screen» frames follow). Pairs that break their least ratio are flagged on the chart.
 //
 // An edit is previewed in every live frame at once (each frame gets the role's value at its own size as an inline
-// custom property), and on release written to the scale file by the server, which runs the site's tokens build; the
-// frames then take the built CSS from Vite and the preview is taken away, frame by frame. Measured and shown: the
-// build, the time from release until every frame shows the value, and until every frame has the built CSS.
+// custom property), and on release goes into the prototype as a token op (round 2: the site's scale.json and
+// colors.json are not written until «make it real»). The server checks it with the site's own tokens build on a copy
+// (a refusal comes back with the build's reason); the frames then take the prototype's token CSS from their applier
+// and the preview is taken away. Measured and shown: the time from release until every frame shows the kept value.
+//
+// What the dock, the inspector and the tokens page show is the effective system: the site's files with the
+// prototype's token ops laid over them (`app.tokens.scale()`, `app.tokens.colours()`; the site's own stay in
+// app.state.scale and app.state.colours).
 import { app, api, esc, r1, on, emit, toast, tip, store, clamp } from "./state.js";
 import { zchart } from "../scale/chart.js";
 import { scaleOf, rolesOf, relationsOf, problemsOf, snap, stepOn, cssVarOf, roleAt, vpOf } from "../scale/scale.js";
@@ -15,6 +20,35 @@ const PAL = ["#4cc3ff", "#ffb547", "#3ecf8e", "#ff7ab6", "#a78bfa", "#facc15", "
 const X0 = 240, X1 = 2600;
 const TABS = [["type", "Type"], ["space", "Space"], ["size", "Measures"]];
 const clone = (o) => JSON.parse(JSON.stringify(o));
+
+/** the token parts of the prototype's ops, in order */
+export const tokenParts = (ops) => (ops || []).filter((o) => o.kind === "style" && o.scope === "token" && o.token).map((o) => o.token);
+/** where a role lives in a scale ({ group, name }), by its name or its custom property */
+export function roleIn(sc, name) {
+  for (const [g, v] of Object.entries(sc || {})) if (v && typeof v === "object" && v.roles && v.roles[name]) return { group: g, name };
+  for (const [g, v] of Object.entries(sc || {})) if (v && typeof v === "object" && v.roles) for (const [n, r] of Object.entries(v.roles)) if ((r.css || "--" + n.replace(/\//g, "-")) === name) return { group: g, name: n };
+  return null;
+}
+/** the site's scale with the prototype's token ops laid over it (the last op of a token wins) */
+export function effectiveScale(site, ops) {
+  const sc = clone(site);
+  for (const t of tokenParts(ops)) {
+    if (t.kind === "role") { const at = roleIn(sc, t.name); if (at && Array.isArray(t.px)) sc[at.group].roles[at.name].px = t.px.slice(); }
+    else if (t.kind === "range" && sc.range) { if (t.from != null) sc.range.from = t.from; if (t.to != null) sc.range.to = t.to; if (t.height && sc.range.height) Object.assign(sc.range.height, t.height); }
+  }
+  return sc;
+}
+/** the site's colours ([{ name, value, css, … }]) with the prototype's colour ops laid over them */
+export function effectiveColours(site, ops) {
+  const by = new Map();
+  for (const t of tokenParts(ops)) if (t.kind === "colour") by.set(t.name, t.value);
+  return (site || []).map((c) => (by.has(c.name) ? { ...c, value: by.get(c.name), site: c.value } : c));
+}
+app.tokens = {
+  scale: () => effectiveScale(app.state.scale, app.proto?.ops),
+  colours: () => effectiveColours(app.state.colours, app.proto?.ops),
+  parts: () => tokenParts(app.proto?.ops),
+};
 
 export function createDock(body, board) {
   let tab = store.get("dock-tab", "type");
@@ -25,18 +59,22 @@ export function createDock(body, board) {
   const status = { text: "", kind: "" };
 
   // ── the draft and what it means for each frame ──
-  const fresh = () => { draft = clone(app.state.scale); };
+  const eff = () => app.tokens.scale();
+  const fresh = () => { draft = eff(); };
+  const remake = () => { app.scale = scaleOf(eff(), { column: app.state.column || undefined }); };
+  let dragging = false;
   const S = () => scaleOf(draft, { column: app.state.column || undefined });
   const roleIndex = () => new Map(rolesOf(app.state.scale).map((r, i) => [r.name, i]));
   const colourOf = (name) => PAL[(roleIndex().get(name) ?? 0) % PAL.length];
   const pathOf = (r) => [r.group, "roles", r.name, "px"];
   const changedVars = () => {
-    const was = scaleOf(app.state.scale, { column: app.state.column || undefined }), now = S();
+    const was = scaleOf(eff(), { column: app.state.column || undefined }), now = S();
     const rangeMoved = JSON.stringify(was.range) !== JSON.stringify(now.range);
     return now.roles.filter((r) => { const o = was.roles.find((x) => x.name === r.name); return rangeMoved || !o || o.px[0] !== r.px[0] || o.px[1] !== r.px[1]; });
   };
   function previewDraft() {
     const s = S(), roles = changedVars();
+    emit("dock-draft", draft);
     if (!roles.length) { board.endPreview(); return; }
     board.setPreview((f) => Object.fromEntries(roles.map((r) => [cssVarOf(r), r1(s.at(r, f.w, f.h) * 100) / 100 + "px"])));
   }
@@ -93,7 +131,7 @@ export function createDock(body, board) {
   function drawStatus() {
     const probs = problemsOf(draft, S().roles);
     const m = app.metrics.lastEdit;
-    $("#dk-status").innerHTML = (status.text ? `<span class="${status.kind}">${esc(status.text)}</span>` : m ? `<span>Last edit: built in ${m.build} ms · on screen in ${m.shown} ms · built CSS in every frame by ${(m.last / 1000).toFixed(1)} s</span>` : "<span>Drag an end of a line, a bound, or the white line (the screen)</span>")
+    $("#dk-status").innerHTML = (status.text ? `<span class="${status.kind}"${status.detail ? ` title="${esc(status.detail)}"` : ""}>${esc(status.text)}</span>` : m ? (m.proto ? `<span>Last edit: in the prototype, checked and on screen in ${m.shown} ms</span>` : `<span>Last edit: built in ${m.build} ms · on screen in ${m.shown} ms · built CSS in every frame by ${(m.last / 1000).toFixed(1)} s</span>`) : "<span>Drag an end of a line, a bound, or the white line (the screen)</span>")
       + (probs.length ? ` <span class="bad">· ${probs.length} problem${probs.length > 1 ? "s" : ""}</span>` : ` <span class="good">· rules hold</span>`);
   }
   function drawPairs() {
@@ -142,7 +180,7 @@ export function createDock(body, board) {
 
   function onHandle(h, y, phase) {
     const role = draft[roleGroup(h.key)].roles[h.key];
-    if (phase === "start") { pending = { label: h.key, t: performance.now() }; return; }
+    if (phase === "start") { pending = { label: h.key, t: performance.now() }; dragging = true; return; }
     if (phase === "move") {
       const v = tab === "size" ? Math.max(0, Math.round(y)) : snap(Math.max(0, y), S().ladder);
       if (role.px[h.end] === v) return;
@@ -154,10 +192,10 @@ export function createDock(body, board) {
       requestAnimationFrame(() => requestAnimationFrame(() => { (app.metrics.previewPaints ||= []).push(Math.round(performance.now() - t0)); }));
       return;
     }
-    if (phase === "end") commitDraft(`${h.key}: ${app.state.scale[roleGroup(h.key)].roles[h.key].px.join("–")} → ${role.px.join("–")}`);
-    if (phase === "cancel") { fresh(); board.endPreview(); redraw(); }
+    if (phase === "end") { dragging = false; commitDraft(`${h.key}: ${eff()[roleGroup(h.key)].roles[h.key].px.join("–")} → ${role.px.join("–")}`); }
+    if (phase === "cancel") { dragging = false; fresh(); board.endPreview(); redraw(); }
   }
-  const roleGroup = (name) => (app.state.scale.type?.roles?.[name] ? "type" : "space");
+  const roleGroup = (name) => roleIn(draft || app.state.scale, name)?.group || "space";
   function onHandleKey(h, dir, big) {
     const role = draft[roleGroup(h.key)].roles[h.key];
     let v = role.px[h.end];
@@ -166,7 +204,7 @@ export function createDock(body, board) {
     role.px[h.end] = Math.round(v);
     previewDraft(); redraw();
     clearTimeout(keyTimer);
-    keyTimer = setTimeout(() => commitDraft(`${h.key}: ${role.px.join("–")} (keys)`), 450);
+    keyTimer = setTimeout(() => { keyTimer = 0; commitDraft(`${h.key}: ${role.px.join("–")} (keys)`); }, 450);
   }
   function onBound(b, x, phase) {
     if (phase === "start") return;
@@ -183,7 +221,7 @@ export function createDock(body, board) {
     previewDraft(); redraw();
     if (phase === "end" || phase === "key") {
       clearTimeout(keyTimer);
-      keyTimer = setTimeout(() => commitDraft(`range ${next.from}–${next.to}${next.height ? `, height ${next.height.from}–${next.height.to}` : ""}`), phase === "key" ? 450 : 0);
+      keyTimer = setTimeout(() => { keyTimer = 0; commitDraft(`range ${next.from}–${next.to}${next.height ? `, height ${next.height.from}–${next.height.to}` : ""}`); }, phase === "key" ? 450 : 0);
     }
   }
   function setScreen(w, h, phase) {
@@ -193,6 +231,7 @@ export function createDock(body, board) {
     board.setScrub(screen.w, screen.h);
     if (chart) chart._set({ marker: screen.w });
     drawHead(); drawHStrip();
+    emit("dock-screen", { ...screen });
   }
 
   // the height range: a strip of heights 200 … 1600 with the two ends and the screen's height
@@ -222,24 +261,47 @@ export function createDock(body, board) {
       if (e.target.closest(".h-sc") && ["ArrowLeft", "ArrowRight"].includes(e.key)) { e.preventDefault(); setScreen(screen.w, screen.h + (e.key === "ArrowRight" ? 1 : -1) * (e.shiftKey ? 50 : 10)); setTimeout(() => host.querySelector(".h-sc")?.focus(), 0); return; }
       const g = e.target.closest(".h-hd"); if (!g || !["ArrowLeft", "ArrowRight"].includes(e.key)) return; e.preventDefault(); set(g.dataset.h, draft.range.height[g.dataset.h] + (e.key === "ArrowRight" ? 1 : -1) * (e.shiftKey ? 50 : 10), "key"); setTimeout(() => host.querySelector(`[data-h="${g.dataset.h}"]`)?.focus(), 0); });
   }
-  // ── writing: the edits the draft holds, as numbers at paths of the scale file ──
-  function editsOf() {
-    const was = app.state.scale, out = [];
-    for (const g of ["type", "space"]) for (const [name, r] of Object.entries(draft[g]?.roles || {})) {
+  // ── writing: the token ops the draft holds against the effective scale, into the prototype ──
+  function tokensOf() {
+    const was = eff(), out = [];
+    for (const [g, v] of Object.entries(draft)) if (v && typeof v === "object" && v.roles && was[g]?.roles) for (const [name, r] of Object.entries(v.roles)) {
       const o = was[g].roles[name];
-      r.px.forEach((v, i) => { if (o.px[i] !== v) out.push({ path: [g, "roles", name, "px", i], value: v }); });
+      if (o && (o.px[0] !== r.px[0] || o.px[1] !== r.px[1])) out.push({ kind: "role", name, px: r.px.slice() });
     }
     const a = draft.range, b = was.range;
-    if (a.from !== b.from) out.push({ path: ["range", "from"], value: a.from });
-    if (a.to !== b.to) out.push({ path: ["range", "to"], value: a.to });
-    if (a.height && b.height) { if (a.height.from !== b.height.from) out.push({ path: ["range", "height", "from"], value: a.height.from }); if (a.height.to !== b.height.to) out.push({ path: ["range", "height", "to"], value: a.height.to }); }
+    if (a && b && (a.from !== b.from || a.to !== b.to || (a.height && b.height && (a.height.from !== b.height.from || a.height.to !== b.height.to)))) out.push({ kind: "range", from: a.from, to: a.to, ...(a.height ? { height: { from: a.height.from, to: a.height.to } } : {}) });
     return out;
   }
   async function commitDraft(label) {
-    const edits = editsOf();
-    if (!edits.length) { board.endPreview(); return; }
-    const vars = changedVars().map(cssVarOf);
-    await send("scale", { edits, label }, vars, label);
+    const tokens = tokensOf();
+    if (!tokens.length) { board.endPreview(); return { ok: true, unchanged: true }; }
+    return commitTokens(tokens, label);
+  }
+  /** token ops into the prototype: checked by the site's tokens build on a copy; kept → the frames take the prototype's
+   *  token CSS from their applier, then the preview goes; refused → the build's reason, here and to whoever asked */
+  async function commitTokens(tokens, label) {
+    const t0 = performance.now();
+    status.text = "Checking with the tokens build…"; status.kind = ""; status.detail = ""; drawStatus();
+    const res = await app.proto.edit(tokens.map((token) => ({ kind: "style", scope: "token", token, label })), { label });
+    if (!res.ok) {
+      fresh(); remake(); board.endPreview(); redraw({ refit: true });
+      const msg = res.message || res.error || "";
+      status.text = (res.refused ? "The tokens build refuses it: " : "Not kept: ") + (msg.split("\n").filter(Boolean).slice(-1)[0] || ""); status.kind = "bad"; status.detail = msg; drawStatus();
+      emit("tokens-refused", { tokens, label, message: msg });
+      emit("scale"); emit("colours");
+      return res;
+    }
+    await new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok)));
+    board.endPreview();
+    const shown = Math.round(performance.now() - t0);
+    const n = board.live().length;                                    // round 1's fields too (the inspector's «Last edit»)
+    const t = { proto: true, label, shown, build: app.metrics.lastProto?.ms ?? shown, first: shown, last: shown, frames: n, missed: 0, how: "prototype" };
+    app.metrics.lastEdit = t; (app.metrics.edits ||= []).push(t);
+    status.text = ""; status.detail = "";
+    fresh(); remake(); redraw({ refit: true });
+    emit("scale"); emit("colours"); emit("timing", t);
+    toast(`${label} · in the prototype · checked and on screen in ${shown} ms`);
+    return res;
   }
   /** POST an edit, then follow the built CSS into every live frame and take the preview away; measures the repaint */
   async function send(path, body, vars, label) {
@@ -260,7 +322,7 @@ export function createDock(body, board) {
       emit("history"); emit("scale");
       return res;
     }
-    fresh(); app.scale = scaleOf(clone(app.state.scale), { column: app.state.column || undefined });
+    fresh(); remake();
     emit("history"); emit(path === "colour" ? "colours" : "scale");
     if (res.unchanged) { board.endPreview(); status.text = ""; redraw(); return res; }
     // an undo or a redo has no preview yet: show its values in every frame at once, as a drag does
@@ -355,9 +417,12 @@ export function createDock(body, board) {
   const editors = {
     previewRole(name, px) { const g = roleGroup(name); if (!draft[g].roles[name] || px.some((x) => !Number.isFinite(x))) return; draft[g].roles[name].px = px.slice(); previewDraft(); redraw(); clearTimeout(endTimer); },
     setRole(name, px, label) { const g = roleGroup(name); draft[g].roles[name].px = px.slice(); previewDraft(); redraw(); return commitDraft(label); },
-    endPreviewSoon() { clearTimeout(endTimer); endTimer = setTimeout(() => { if (!editsOf().length) { board.endPreview(); } }, 300); },
+    setRange(range, label) { draft.range.from = range.from; draft.range.to = range.to; if (range.height && draft.range.height) Object.assign(draft.range.height, range.height); previewDraft(); redraw(); return commitDraft(label); },
+    endPreviewSoon() { clearTimeout(endTimer); endTimer = setTimeout(() => { if (!tokensOf().length) { board.endPreview(); } }, 300); },
+    cancelDraft() { fresh(); board.endPreview(); redraw(); emit("dock-draft", draft); },
     previewColour(c, value) { board.setPreview(() => ({ [c.css]: value })); },
-    setColour(name, value) { const c = app.state.colours.find((x) => x.name === name); return send("colour", { name, value, label: `${name} → ${value}` }, [c.css], `${name} → ${value}`); },
+    previewColours(map) { const list = app.tokens.colours(); const vars = Object.fromEntries(Object.entries(map).map(([n, v]) => [list.find((c) => c.name === n)?.css || `--c-${n}`, v])); if (Object.keys(vars).length) board.setPreview(() => vars); else board.endPreview(); },
+    setColour(name, value, label) { return commitTokens([{ kind: "colour", name, value: String(value).toLowerCase() }], label || `${name} → ${String(value).toLowerCase()}`); },
     undo: () => step("undo"), redo: () => step("redo"),
   };
   async function step(kind) {
@@ -383,13 +448,24 @@ export function createDock(body, board) {
   }
 
   on("focus-role", (name) => { const r = S().roles.find((x) => x.name === name); if (!r) return; if (r.kind !== tab) { tab = r.kind; body.querySelectorAll(".dk-tabs button").forEach((x) => x.setAttribute("aria-selected", x.dataset.tab === tab)); makeChart(); } focusRole = name; setTimeout(() => chart && chart.querySelector(`.hd[data-k="${CSS.escape(name)}"]`)?.focus(), 30); });
-  on("external", () => { fresh(); app.scale = scaleOf(clone(app.state.scale), { column: app.state.column || undefined }); redraw({ refit: true }); });
+  on("external", () => { fresh(); remake(); redraw({ refit: true }); });
+  // the prototype changed (an edit here or elsewhere, an undo, an agent): the effective scale and colours follow
+  let protoKey = JSON.stringify(app.tokens.parts());
+  on("proto", () => {
+    const k = JSON.stringify(app.tokens.parts());
+    if (k === protoKey) return;
+    protoKey = k; remake();
+    if (!dragging && !keyTimer) { fresh(); redraw({ refit: true }); }
+    emit("scale"); emit("colours");
+  });
   on("scale-reset", () => { fresh(); redraw({ refit: true }); });
 
-  fresh(); app.scale = scaleOf(clone(app.state.scale), { column: app.state.column || undefined });
+  fresh(); remake();
   drawHead();
   makeChart(); drawPairs(); drawStatus();
   board.setScrub(screen.w, screen.h);
   board.setScrubShown(field("scrub").checked);
-  return { editors, redraw, makeChart, screen, setScreen, draft: () => draft };
+  const dock = { editors, redraw, makeChart, screen, setScreen, draft: () => draft, body, status: () => ({ ...status }) };
+  app.dock = dock;
+  return dock;
 }
