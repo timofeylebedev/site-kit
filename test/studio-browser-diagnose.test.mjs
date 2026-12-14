@@ -127,7 +127,7 @@ test("a stale lock (untouched for a minute, no install running): the path to rem
   assert.equal(d.lock.stale, true);
   assert.equal(d.lock.why, "untouched");
   assert.match(d.message, /left its lock behind: .*__dirlock \(last touched 60 s ago, and no install is running\)/);
-  assert.match(d.message, /An active lockfile is found/);
+  assert.match(d.message, /removing it is safe/);
   assert.deepEqual(d.commands, [`cd ${s.root}`, `rm -rf ${p}`, `PLAYWRIGHT_BROWSERS_PATH=${s.reg} npx playwright install chromium`]);
 });
 
@@ -157,6 +157,7 @@ test("a lock dated in the future is stale too", () => {
   const d = diagnose(s.cfg, { env: s.env, home: s.home, processes: none });
   assert.equal(d.problem, "stale-lock");
   assert.equal(d.lock.why, "future");
+  assert.match(d.message, /every new install waits about 10 minutes and then stops with «An active lockfile is found»/);
 });
 
 test("a lock this user cannot remove: sudo", { skip: process.getuid?.() === 0 && "root can remove anything" }, () => {

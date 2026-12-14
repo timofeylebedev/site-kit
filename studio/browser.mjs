@@ -160,14 +160,18 @@ export function diagnose(cfg, opts = {}) {
       : lock.why === "hung" ? `an install has held it for ${ago(lock.held)}${pids.length ? ` (process ${pids.join(", ")})` : ""}: it hangs`
       : `last touched ${ago(lock.age)} ago${pids.length ? `, while an install is still running (process ${pids.join(", ")}) without touching it: it hangs` : ", and no install is running"}`;
     const rm = `${lock.removable ? "" : "sudo "}rm -rf ${sh(lock.path)}`;
-    return done("stale-lock", `${msg} An earlier install left its lock behind: ${tilde(lock.path, home)} (${said}). ${lock.removable ? "While it is there, a new install waits about 10 minutes and then stops with «An active lockfile is found»." : "This user cannot remove it (the folder is not writable), so every install stops on it."} ${pids.length ? "Stop that install, remove" : "Remove"} the lock, then install:`,
+    // what the lock does to the next install, as proper-lockfile decides it
+    const blocks = !lock.removable ? "This user cannot remove it (the folder is not writable), so every install stops on it."
+      : lock.why === "untouched" ? "The next install takes over a lock untouched for 10 s when it can, so removing it is safe."
+      : "While it is there, every new install waits about 10 minutes and then stops with «An active lockfile is found».";
+    return done("stale-lock", `${msg} An earlier install left its lock behind: ${tilde(lock.path, home)} (${said}). ${blocks} ${pids.length ? "Stop that install, remove" : "Remove"} the lock, then install:`,
       [...(pids.length ? [`kill ${pids.join(" ")}`] : []), rm, install(dir)], extra);
   }
   if (lock) {
     return done("no-browser", `${msg} An install is running right now (it holds ${tilde(lock.path, home)}, touched ${ago(Math.max(0, lock.age))} ago${pids.length ? `, process ${pids.join(", ")}` : ""}): wait until it finishes, and the pictures come by themselves. If it was started for another site or does not finish, stop it${pids.length ? ` (kill ${pids.join(" ")})` : ""} and run:`,
       [install(dir)], extra);
   }
-  return done("no-browser", `${msg} Install it (about 150 MB with the full Chromium), then take pictures again; the dev server need not restart:`, [install(dir)], extra);
+  return done("no-browser", `${msg} Install it (about 150 MB with the full Chromium); nothing needs a restart after it:`, [install(dir)], extra);
 }
 
 /** why a launch failed: the static diagnosis if it finds something, else what Playwright said, with what to run */
