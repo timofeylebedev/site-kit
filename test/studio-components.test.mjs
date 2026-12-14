@@ -219,6 +219,51 @@ test("components: the route keeps the harvest until a file it reads changes", as
   assert.equal((await call(true)).body.cached, false, "?fresh=1 harvests again");
 });
 
+test("components: a part of another block, the plainest example first, custom media, the audit's storage", async () => {
+  const root = mkdtempSync(join(tmpdir(), "sk-components-"));
+  const k = (fn, tag, n = 0) => `data-sk="src/templates/components.mjs:1:1" data-sk-k="src/templates/components.mjs|${fn}|${tag}|${n}"`;
+  put(root, {
+    "src/styles/base/media.css": "@custom-media --mouse (hover: hover) and (pointer: fine);\n@custom-media --phone (width < 40em);\n",
+    "src/styles/components/controls.css": `
+.btn { padding: 0 16px; }
+@media (--mouse) { .btn:hover { background: black; } }
+.tool { display: flex; }
+.tool .chip { padding: 4px; }
+@media (--mouse) { .tool .chip:hover { color: black; } }
+.tag { padding: 2px; }
+.list .tag { color: gray; }
+`,
+    "src/styles/sections/hero.css": ".hero__go { padding: 0 40px; }\n",
+    "src/index.html": `<!doctype html><html><body>
+  <section class="hero"><a class="btn hero__go" ${k("hero", "a.btn.hero__go")}>Go</a></section>
+  <a class="btn" ${k("btn", "a.btn")}>Plain</a>
+  <div class="tool" ${k("tool", "div.tool")}><span class="chip">a</span><span class="chip">b</span></div>
+  <ul class="list"><li class="tag">x</li></ul><span class="tag">y</span>
+</body></html>`,
+  });
+  const cfg = { root, paths: { styles: "src/styles" }, checks: { pages: [{ path: "", title: "Home" }] }, audit: { storage: { "qq-bag": [{ slug: "a", n: 1 }] } } };
+  const S = settingsOf(cfg);
+  const r = await harvest(S, {});
+  const by = (n) => r.components.find((c) => c.name === n);
+  // .chip: every rule of its own sits inside .tool and every chip is in one: a part of tool, not a component of its own
+  assert.equal(by("chip")?.partOf, "tool");
+  // .tag has a rule of its own outside .list and a tag outside it: its own component
+  assert.ok(by("tag") && !by("tag").partOf);
+  assert.ok(!by("tool").partOf && !by("btn").partOf);
+  // the bare button's examples: the one without another block's class first (a mix may override its values)
+  const bare = by("btn").kinds.find((x) => x.modifiers.length === 0);
+  assert.deepEqual(bare.examples.map((e) => [e.anchor.classes.join("."), e.plain]), [["btn", true], ["btn.hero__go", false]]);
+  // the custom media, so a rule written in @media (--mouse) is found in a page whose CSS the build resolved
+  assert.deepEqual(r.customMedia, { "--mouse": "(hover: hover) and (pointer: fine)", "--phone": "(width < 40em)" });
+  // the route hands the audit's storage to the page (put into the frames' localStorage before they load)
+  const h = route({ S, cfg, json: (res, code, body) => { res.code = code; res.body = body; }, log: () => {} })["GET components"];
+  const res = {};
+  await h({}, res, { q: () => null });
+  assert.equal(res.code, 200);
+  assert.deepEqual(res.body.storage, cfg.audit.storage);
+  assert.ok(res.body.customMedia["--mouse"]);
+});
+
 // ── on qq, in a browser ──
 const on = process.env.SITE_KIT_BROWSER === "1";
 const QQ = resolve(process.env.SITE_KIT_QQ || join(import.meta.dirname, "../../qq"));

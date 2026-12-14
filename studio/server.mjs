@@ -20,6 +20,7 @@ import { resolve, join, relative, extname } from "node:path";
 import { spawn } from "node:child_process";
 import { setIn, findKey } from "./jsonedit.mjs";
 import { indexCss, locate, usesOf } from "./cssindex.mjs";
+import { customMediaOf } from "./components.mjs";
 import { diffDecls } from "./patch.mjs";
 import { settingsOf, boardsOf } from "./settings.mjs";
 import { createShooter } from "./shooter.mjs";
@@ -137,7 +138,11 @@ export function createServer(cfg, options = {}) {
   /** the prototype changed (an edit, an undo, an agent's CLI): the studio's page by SSE, every served page by Vite's socket */
   const protoChanged = () => { pgen++; gen++; send({ type: "proto", gen: pgen }); try { options.hot?.({ gen: pgen }); } catch {} };
   /** what a page's applier needs (CONTRACTS.md §4) */
-  const payload = async (page) => ({ gen: pgen, page, ops: store.forPage(page), tokensCss: (await tokensCss()).css || "" });
+  // the custom media queries of the styles («--mouse» → «(hover: hover) and (pointer: fine)»): an op names a rule's
+  // at-rule as the source writes it, the page has it resolved, so the applier needs both
+  let customMedia = null;
+  const customMediaNow = () => (customMedia ??= customMediaOf(cssFiles()));
+  const payload = async (page) => ({ gen: pgen, page, ops: store.forPage(page), tokensCss: (await tokensCss()).css || "", customMedia: customMediaNow() });
   const touchesTokens = (e) => !!e && e.files.some((f) => f.file === S.scale || f.file === S.colours);
   const history = () => ({ undo: journal.done.at(-1)?.label || null, redo: journal.undone.at(-1)?.label || null, done: journal.done.length, undone: journal.undone.length,
     undoTokens: touchesTokens(journal.done.at(-1)), redoTokens: touchesTokens(journal.undone.at(-1)) });
@@ -223,7 +228,7 @@ export function createServer(cfg, options = {}) {
     if (rel.startsWith(".site-kit") || rel.startsWith("node_modules")) return;   // the kit's own work files (the tokens copy)
     // a draft's files: the draft's own page reloads itself (drafts.mjs); the board hears of it, no new gen for every frame
     if (rel.startsWith(S.prototype.replace(/\/?$/, "/") + "drafts/")) { send({ type: "files", file: rel, gen }); return; }
-    if (S.styles.some((d) => rel.startsWith(d))) cssIndex = null;
+    if (S.styles.some((d) => rel.startsWith(d))) { cssIndex = null; customMedia = null; }
     if (S.templates.some((d) => rel.startsWith(d))) tplCache = null;
     if (/\.(css|html|m?js|json)$/.test(rel)) gen++;
     if (rel === store.file) { let t = null; try { t = read(rel); } catch {} if (own.get(rel) !== t) { own.set(rel, t); protoChanged(); } return; }

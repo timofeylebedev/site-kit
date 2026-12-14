@@ -8,7 +8,9 @@ import { shell } from "./shell.js";
 import { sel } from "./selection.js";
 import { proto } from "./proto.js";
 import "./tokens.js";                                                    // the Tokens view (registers on "ready")
+import { initComponents } from "./components.js";
 import { initComments } from "./comments.js";
+import "./real.js";                                               // make it real: the pill's menu, the dialog, «Check now» (registers itself)
 import "./structure.js";                                                 // selection and structure on the canvas (registers on "ready")
 
 const $ = (s) => document.querySelector(s);
@@ -263,6 +265,7 @@ async function start() {
   $("#proto-btn").onclick = () => emit("proto-menu", $("#proto-btn"));
   await proto.load();
   drawProto();
+  initComponents();                                                 // the components page: every component, live instances
   initComments();                                                   // comments on the canvas: the C tool, pins, the panel
   if (![...document.querySelectorAll("#left-body > .pane")].length) document.body.classList.add("no-left");
   on("left-added", () => document.body.classList.remove("no-left"));
