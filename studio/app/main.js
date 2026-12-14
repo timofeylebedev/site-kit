@@ -9,6 +9,7 @@ import { shell } from "./shell.js";
 import { sel } from "./selection.js";
 import { proto } from "./proto.js";
 import "./tokens.js";                                                    // the Tokens view (registers on "ready")
+import "./layers.js";                                                    // the layers panel (registers on "ready")
 import { initComponents } from "./components.js";
 import { initComments } from "./comments.js";
 import "./real.js";                                               // make it real: the pill's menu, the dialog, «Check now» (registers itself)
