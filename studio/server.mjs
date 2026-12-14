@@ -237,7 +237,7 @@ export function createServer(cfg, options = {}) {
         const w = +q("w"), h = +q("h"), page = q("page") || "";
         if (!(w > 100 && w < 5000 && h > 100 && h < 5000) || !S.pages.some((p) => p.path === page)) return json(res, 400, { error: "no such frame" });
         const png = await shooter.snap(page, w, h, gen);
-        if (!png) return json(res, 503, { error: shooter.why() || "no browser" });
+        if (!png) return json(res, 503, { error: shooter.explain() || "no browser", command: shooter.problem()?.command || null });
         res.writeHead(200, { "content-type": "image/jpeg", "cache-control": "no-store" }); res.end(png); return;
       }
       const R = await loadRoutes();
