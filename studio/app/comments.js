@@ -29,6 +29,7 @@ const numOf = (c) => list.indexOf(c) + 1;
 const byId = (id) => list.find((c) => c.id === id);
 // resolved is put away; done (Claude made the change) stays in view, with its ✓, until Tim resolves it
 const closed = (c) => c.status === "resolved";
+const forClaudeNow = (c) => !closed(c) && c.forClaude && c.status !== "done";   // done: Claude's part is over, Tim's look is left (it stays under Open)
 const stateOf = (c) => (c.status === "done" ? "done" : c.status === "resolved" ? "resolved" : c.forClaude ? "claude" : "open");
 const shownOnBoard = (c) => !closed(c) || filter === "resolved" || thread?.id === c.id;
 const when = (iso) => {
@@ -364,8 +365,8 @@ async function focusComment(id) {
 // ── the panel ──
 function drawPanel() {
   if (!panel) return;
-  const counts = { open: list.filter((c) => !closed(c)).length, claude: list.filter((c) => !closed(c) && c.forClaude).length, resolved: list.filter(closed).length };
-  const keep = (c) => (filter === "open" ? !closed(c) : filter === "claude" ? !closed(c) && c.forClaude : closed(c));
+  const counts = { open: list.filter((c) => !closed(c)).length, claude: list.filter(forClaudeNow).length, resolved: list.filter(closed).length };
+  const keep = (c) => (filter === "open" ? !closed(c) : filter === "claude" ? forClaudeNow(c) : closed(c));
   const shown = list.filter(keep);
   const pages = [...new Set(shown.map((c) => c.page))].sort((a, b) => {
     const i = (p) => { const k = app.state.pages.findIndex((x) => x.path === p); return k < 0 ? 1e3 : k; };

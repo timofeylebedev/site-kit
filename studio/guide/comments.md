@@ -51,13 +51,26 @@ Everything asked for on the canvas is a prototype first: never edit the site's t
   npx site-kit studio style <page> '<selector>' 'color=var(--c-lavender)'
   ```
 
-  Use the comment's page and its CSS path (or a tighter selector for the same element). Quote every `prop=value`
+  Use the comment's page and its CSS path (or a tighter selector for the same element). The selector only finds the
+  element once: the op keeps its anchor (where its markup is written and the data item it comes from, e.g.
+  `slug=keniya-nayvasha-pb`), so the change follows that card when a filter or a new item moves it; the CSS path it
+  prints is only the last fallback. Quote every `prop=value`
   (the shell reads the parentheses of `var(…)` otherwise). Prefer the site's tokens (`var(--c-…)`, `var(--type-…)`,
   its space roles; the adapter's colours and scale files list them); a value off the palette or the ladder is allowed
   and is marked off-system. It goes through the running dev server (`--url http://localhost:<port>/` for one on
   another port; with none, it starts one), the open studio shows it at once, and it prints the op's id:
   `kept o-mxnq2pq8a8e1 style/element …`. Keep that id for your answer; `npx site-kit studio proto` lists them all, and
   `npx site-kit studio proto remove <o-id>` takes one back.
+- **Which scope.** «The name on the card» may mean this card or every card. Take the comment's element as the scope
+  when the words point at it («this one», a pin on one item); when they name a kind of element, say in your answer
+  which you did and offer the other. The scopes: one element (as above); `--all` every element made by the same line
+  of the template (every card's name, on that page); `--component` the component's rule, everywhere (`--at
+  '@media (--name)'` for a rule written inside an at-rule). Every card on every page is a shared change: ask first
+  (the drafts guide, «Shared changes wait»).
+- **Colours by ground.** A colour that passes on one ground fails on another: the site's colours file says which
+  pairs must pass (qq: `design/colors.json` `pairs`, and its CLAUDE.md on grounds). Check the element's ground
+  (`data-ground` / `data-tone` above it) and pick the token cleared for it (qq: `--c-lavender` on dark grounds,
+  `--c-lavender-ink` on light ones). The studio's Tokens page shows the pairs; `style` does not warn.
 - **Anything bigger** (new markup, a section, several elements, a new page) is a draft or an option, shown on the
   board next to the original:
 
@@ -72,10 +85,11 @@ Everything asked for on the canvas is a prototype first: never edit the site's t
 ### 5. Check it with `shoot`
 
 ```bash
-npx site-kit studio shoot --selector '<selector>' --out .site-kit/studio/shots/<id>
+npx site-kit studio shoot --page <page> --selector '<selector>' --out .site-kit/studio/shots/<id> [--url http://localhost:<port>/]
 ```
 
-It renders the element in every frame of the board, as the studio shows it with the prototype, and prints its font
+It renders the element in every frame of the board (cropped to the element: shoot its parent too, e.g. the whole
+card, to see it in context, before and after), as the studio shows it with the prototype, and prints its font
 size and box per frame; look at `sheet.png`. If the comment has a request folder, compare with its `shots/`. (Without
 a running dev server, `shoot` starts one; pass `--url http://localhost:<port>/` for one on another port.) If the change
 is not right, change the op again before you answer. It shoots the board's pages only (`shoot <board>` names
@@ -93,6 +107,8 @@ can show them and «make it real» can find them. `done <id> "<text>"` answers a
 
 - `npx site-kit studio resolve <id> ["<why>"]` — settled without a change (answered a question, or not needed).
 - If you need Tim to decide something, ask in the thread with `reply` and leave the comment open.
+- Made the change and also asked for an opinion («подходит?»)? Make it, give your opinion in the answer, and mark it
+  `done`: his answer opens it again.
 - If Tim answers a closed comment, it opens again: look for open comments, not only new ones.
 
 ### Leaving a comment yourself
