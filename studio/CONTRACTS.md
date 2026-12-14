@@ -184,6 +184,12 @@ site-kit studio real [--plan] [ids…]                site-kit studio real check
 site-kit studio proto [--json]                      site-kit studio shoot …
 ```
 
+A make-real request (`design/requests/<id>/request.json`) keeps `clock` (its time, ms), `expect` (the ops' values
+before and with the prototype, per page and screen) and `optionTrees` (each kept option's tree per screen, as it looked
+then). `real check` loads every page on that clock (Playwright's `page.clock.setFixedTime`, through
+`shooter.withPage(…, { clock })`), and compares an option made real with its kept tree: elements matched by place and
+tag, then text and computed values; class names are the code's own.
+
 ## 8. The page (app/)
 
 `app/shell.js` holds the registration points; parts never edit `main.js` or `index.html` beyond their slot.

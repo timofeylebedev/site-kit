@@ -585,7 +585,7 @@ export function checkSizes(S, sizes) {
 }
 
 /** a snapshot function on the shooter's browser: (page, size, probes, { skip }) → results (null: no browser) */
-export function shooterSnap(S, shooter, { anchorSource, shots } = {}) {
+export function shooterSnap(S, shooter, { anchorSource, shots, clock = null } = {}) {
   let script = null;
   return async (page, z, probes, { skip = null, picture = null, off = false } = {}) => {
     if (!shooter?.withPage) return null;
@@ -613,7 +613,7 @@ export function shooterSnap(S, shooter, { anchorSource, shots } = {}) {
         }
       }
       return res;
-    }, { query: off ? "sk-proto=0" : skip && skip.length ? `sk-proto-skip=${skip.join(",")}` : "", dpr: 1 });
+    }, { query: off ? "sk-proto=0" : skip && skip.length ? `sk-proto-skip=${skip.join(",")}` : "", dpr: 1, clock });
   };
 }
 
@@ -664,7 +664,9 @@ async function requestIn({ S, deps, rest, options, now, id, rel, dir, shots, com
   const expect = { sizes: sizes.map((z) => ({ w: z.w, h: z.h })), pages: {} };
   const pictures = [];
   let measured = false, why = null;
-  const snap = deps.snap || shooterSnap(S, deps.shooter, { shots });
+  // one fixed clock for every load of the request and of its check (a countdown, a date read the same)
+  const clock = now.getTime();
+  const snap = deps.snap || shooterSnap(S, deps.shooter, { shots, clock });
   for (const page of pages) {
     const probes = probesOf(rest, page);
     if (!probes.length) continue;
@@ -686,6 +688,18 @@ async function requestIn({ S, deps, rest, options, now, id, rel, dir, shots, com
     const any = Object.values(per).some((x) => x.after.some((r, i) => (x.probes[i].kind === "component" ? r?.found > 0 : r?.found !== false)) || x.before.some((r, i) => (x.probes[i].kind === "component" ? r?.found > 0 : r?.found !== false)));
     if (Object.keys(per).length && any) expect.pages[page] = per;
   }
+  // each kept option as Tim sees it now: the check compares the code with this, not with the option drawn later over
+  // rules the code has changed since
+  const optionTrees = {};
+  for (const d of options) {
+    const probe = [{ op: d.id, kind: "tree", anchor: d.section || null }];
+    try {
+      await Promise.all(sizes.map(async (z) => {
+        const t = await snap(`draft:${d.id}`, z, probe, {});
+        if (t?.[0]?.found) (optionTrees[d.id] ||= {})[`${z.w}x${z.h}`] = t[0];
+      }));
+    } catch (e) { deps.log?.(`make it real: option ${d.id}: ${e.message}`); }
+  }
   if (existsSync(shots)) for (const f of readdirSync(shots).sort()) pictures.push(`shots/${f}`);
   if (!measured && !why && !rest.length) why = "nothing to measure before the code: an option is compared with the code element by element at the check";
   if (!measured && !why) why = deps.shooter?.why?.() || (deps.snap || deps.shooter ? "the pages could not be loaded" : "no browser was given");
@@ -706,7 +720,8 @@ async function requestIn({ S, deps, rest, options, now, id, rel, dir, shots, com
     id, created: now.toISOString(), status: "open", kind: "make-real", site: S.site, comment: c.id,
     note: instructions, ops: ids, options: options.map((d) => ({ id: d.id, page: d.page, section: d.section || null, files: d.files, needs: d.needs || [] })),
     prototype: rest, plan: P.items, rules: RULES, guides: ["CLAUDE.md", "AGENTS.md"].filter((f) => existsSync(resolve(S.root, f))),
-    expect: measured ? expect : null, measuredWhy: measured ? null : why, pictures,
+    expect: measured ? expect : null, measuredWhy: measured ? null : why, pictures, clock,
+    optionTrees: Object.keys(optionTrees).length ? { sizes: sizes.map((z) => ({ w: z.w, h: z.h })), trees: optionTrees } : null,
     check: `npx site-kit ${S.slug} real check ${c.id}`,
   };
   writeFileSync(join(dir, "request.json"), JSON.stringify(req, null, 2) + "\n");
@@ -860,7 +875,10 @@ export function compare(probes, m, skip, full) {
   return { diffs, reached: [...reached] };
 }
 
-/** Pure: an option's tree (the draft) against the page's own (the code): the first differences, element by element */
+const tagOf = (sig) => String(sig || "").split(".")[0];
+
+/** Pure: an option's tree (the draft) against the page's own (the code): the first differences, element by element,
+ *  matched by place and tag (not by class names), compared by text and computed values */
 export function compareTree(code, option, max = 12) {
   const out = [];
   if (!code?.found) return [{ kind: "missing", why: "the section was not found in the page's code" }];
@@ -869,7 +887,8 @@ export function compareTree(code, option, max = 12) {
   for (let i = 0; i < Math.max(a.length, b.length) && out.length < max; i++) {
     const x = a[i], y = b[i];
     if (!x || !y) { out.push({ kind: "differs", why: `the code has ${a.length} elements, the option ${b.length}${y ? `; the option goes on with ${y.sig}` : `; the code goes on with ${x.sig}`}` }); break; }
-    if (x.sig !== y.sig) { out.push({ kind: "differs", what: `element ${i + 1}`, why: `${x.sig} in the code, ${y.sig} in the option` }); break; }   // the rest would only repeat it
+    // matched by place and tag: the code names its classes as the site would (block__element), not as the option did
+    if (tagOf(x.sig) !== tagOf(y.sig)) { out.push({ kind: "differs", what: `element ${i + 1}`, why: `${x.sig} in the code, ${y.sig} in the option` }); break; }   // the rest would only repeat it
     if (x.text !== y.text) out.push({ kind: "differs", what: `${y.sig} (element ${i + 1})`, why: `its text is «${short(x.text, 40)}»; the option says «${short(y.text, 40)}»` });
     for (const k of Object.keys(y.values)) if (x.values[k] !== y.values[k]) out.push({ kind: "differs", what: `${y.sig} (element ${i + 1})`, why: `${k} is ${x.values[k] || "(none)"}; the option shows ${y.values[k] || "(none)"}` });
   }
@@ -901,8 +920,9 @@ export async function check(S, commentId, deps = {}) {
     return { ok: false, error: text, removed: [] };
   }
   const blocked = masks(picked, others);
-  const snap = deps.snap || shooterSnap(S, deps.shooter);
-  const sizes = req?.expect ? req.expect.sizes : checkSizes(S, deps.sizes).map((z) => ({ w: z.w, h: z.h }));
+  // the request's clock (or one for this run): the code is loaded at the time the prototype was measured
+  const snap = deps.snap || shooterSnap(S, deps.shooter, { clock: req?.clock ?? Date.now() });
+  const sizes = req?.expect ? req.expect.sizes : req?.optionTrees ? req.optionTrees.sizes : checkSizes(S, deps.sizes).map((z) => ({ w: z.w, h: z.h }));
   const pages = req?.expect ? Object.keys(req.expect.pages) : pagesOf(picked, deps.componentPages || []);
   const diffs = [], checked = [], covered = new Set();
   let loaded = 0, capped = false;
@@ -932,7 +952,8 @@ export async function check(S, commentId, deps = {}) {
     await Promise.all(sizes.map(async (z) => {
       const size = `${z.w}x${z.h}`;
       const code = await snap(d.page || "", z, probe, { off: true });
-      const opt = await snap(`draft:${d.id}`, z, probe, {});
+      const kept = req?.optionTrees?.trees?.[d.id]?.[size];       // as it looked when the request was made
+      const opt = kept ? [kept] : await snap(`draft:${d.id}`, z, probe, {});
       if (!code || !opt) { diffs.push({ page: d.page || "", size, op: d.id, kind: "cannot", why: noLoad() }); return; }
       loaded += 2;
       for (const x of compareTree(code[0], opt[0])) diffs.push({ page: d.page || "", size, op: d.id, ...x });

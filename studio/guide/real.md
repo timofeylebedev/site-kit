@@ -77,10 +77,20 @@ As Tim would by hand, never as a patch on top:
   ```
 
 - **An option made real:** the original becomes it. Its `data-sk…` attributes in `section.html` say which template
-  writes each part. The option's scoped rules (`[data-sk-draft="…"] .x`) become the block's own rules.
+  writes each part. The option's scoped rules (`[data-sk-draft="…"] .x`) become the block's own rules, named as the
+  site names them (the original's `hero__…`, not the option's own names): the check matches elements by place and tag,
+  not by class. Keep the hooks the site's scripts use (the selectors in its scripts for that block: qq's `hero.js`
+  reads `[data-hero]`, `.hero__links`, …). The option was measured when the request was made, so editing the rules it
+  was drawn over does not move what you are compared with; the other options of the same section may look broken
+  after your change: say so in the thread (Tim discards them).
+- **What belongs to the job:** what the site's own rules say goes with such a change (qq: `design/decisions.json` for
+  what is decided on purpose, its adapter's probes and scenarios that name the old classes, CLAUDE.md lines about the
+  block). Do not delete a decision Tim made: mark what changed in it.
 - Do not touch the prototype (`prototype.json`) or remove its ops yourself, and do not mark the comment done by hand:
   the check does both.
-- Run the site's own checks (qq: `npm run rules && npm run build && npm run check`).
+- Run the site's own checks (qq: `npm run rules && npm run build && npm run check`). A build and the dev server
+  write the same generated files: stop the dev server for the build (the board waits), or run the build in a copy, and
+  start it again for the check.
 
 ### 4. Check it
 
@@ -93,7 +103,9 @@ an op touches at four of the board's screens (the smallest, about 768, about 144
 whole prototype, and with `?sk-proto-skip=<the request's ops>`, which is your code alone. On every element an op
 touches it compares the computed values of every property the op sets. For structure it compares the container's
 children (tag and classes) with what the prototype showed when the request was made. For a kept option it compares
-the page's own code with the option's page, element by element: tag, classes, text and layout.
+the page's own code with the option as it looked when the request was made, element by element: tag, text and
+layout (not class names). Every load runs on the request's own clock, so a countdown or today's date reads the same
+in both.
 
 - **All equal:** the ops leave the prototype (one step Tim can undo), the option is discarded, the comment is
   `done`, and the thread says what was checked. Say in one reply what you changed (files and lines).
@@ -114,6 +126,8 @@ the page's own code with the option's page, element by element: tag, classes, te
       `npx playwright install chromium`.
 
   Fix, run the check again. After three tries that still differ, stop and say in the thread what you tried and what
-  remains (`npx site-kit studio reply <id> "…"`).
+  remains (`npx site-kit studio reply <id> "…"`). If you are sure the check itself is wrong (it compares something
+  that cannot be the same), say why in the thread and leave the comment open: Tim closes it with
+  `npx site-kit studio done <id>`.
 - Commit the code in a branch and PR as the site's rules say. The prototype's and comments' files are Tim's: commit
   them only if he asks.

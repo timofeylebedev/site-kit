@@ -398,7 +398,7 @@ test("real: check — a kept option made real: the page's own code shows what th
   const drafts = { discard: (id) => discarded.push(id) };
   const no = await check(s.S, r.comment, { store: fakeStore([]), snap, drafts, sizes: [{ w: 390, h: 844 }] });
   assert.equal(no.ok, false);
-  assert.match(no.text, /opt-1 h1\.hero__title \(element 2\) on \/ at 390×844: its text is «Старый»; the option says «Новый»/);
+  assert.match(no.text, /opt-1 h1\.hero__title \(element 2\) on \/ at 320×568: its text is «Старый»; the option says «Новый»/, "at the screens the option was measured at when the request was made");
   assert.match(no.text, /font-size is 40px; the option shows 48px/);
   assert.deepEqual(discarded, []);
   state = "new";
@@ -406,6 +406,29 @@ test("real: check — a kept option made real: the page's own code shows what th
   assert.equal(yes.ok, true, yes.text);
   assert.deepEqual(discarded, ["opt-1"]);
   assert.match(yes.text, /1 option \(opt-1\): the page's own code shows what the option showed/);
+});
+
+test("real: an option is checked against its look when the request was made, by tag, text and values (not class names), on the request's clock", async () => {
+  const s = await site();
+  const node = (sig, text, size) => ({ sig, text, values: { "font-size": size } });
+  let optionNow = "kept", code = "new";
+  const clocks = new Set();
+  const snap = async (page, z, probes) => probes.map(() => {
+    if (page === "draft:opt-1") return { found: true, nodes: [node("main", "", "16px"), node("h1.li__title", optionNow === "kept" ? "Новый" : "Сломан", optionNow === "kept" ? "48px" : "12px")] };
+    return { found: true, nodes: [node("main", "", "16px"), node("h1.hero__title", code === "new" ? "Новый" : "Старый", code === "new" ? "48px" : "40px")] };
+  });
+  const r = await request(s.S, [], { options: keptOptions(s.S), snap, now: new Date("2026-12-14T10:00:00Z") });
+  const req = JSON.parse(readFileSync(join(s.root, r.dir, "request.json"), "utf8"));
+  assert.equal(req.clock, Date.parse("2026-12-14T10:00:00Z"), "the request keeps its clock for the check");
+  assert.equal(Object.keys(req.optionTrees.trees["opt-1"]).length, 4, "the option measured at every screen");
+  optionNow = "broken";   // the code changed rules the option was drawn over: the option's page now looks otherwise
+  const res = await check(s.S, r.comment, { store: fakeStore([]), snap, drafts: { discard: () => {} } });
+  assert.equal(res.ok, true, res.text);
+  // the clock reaches the shooter: shooterSnap passes it to withPage
+  const shooter = { withPage: async (path, w, h, fn, opt) => { clocks.add(opt.clock); return null; } };
+  const { shooterSnap } = await import("../studio/proto/real.mjs");
+  await shooterSnap(s.S, shooter, { anchorSource: "export const x = 1;", clock: 1234 })("", { w: 1, h: 1 }, [], {});
+  assert.deepEqual([...clocks], [1234]);
 });
 
 test("real: check — an op left on the same element blocks the check instead of passing it", async () => {

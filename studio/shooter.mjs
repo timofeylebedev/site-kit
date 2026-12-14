@@ -53,7 +53,7 @@ export function createShooter(cfg, { baseUrl = () => null, log = () => {}, max =
   };
 
   /** open a page at w × h and run fn(page); null when there is no browser or no server */
-  async function withPage(path, w, h, fn, { dpr = 1, base, query } = {}) {
+  async function withPage(path, w, h, fn, { dpr = 1, base, query, clock = null } = {}) {
     const b = await launch();
     const root = base || baseUrl();
     if (!b || !root) { if (!root) why = why || "the dev server's address is not known yet"; return null; }
@@ -61,6 +61,8 @@ export function createShooter(cfg, { baseUrl = () => null, log = () => {}, max =
     const ctx = await b.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: dpr, reducedMotion: "reduce" });
     try {
       const page = await ctx.newPage();
+      // a fixed clock (ms): every load of one check sees the same time, so a countdown or a date reads the same
+      if (clock != null && page.clock?.setFixedTime) await page.clock.setFixedTime(new Date(clock));
       await page.goto(urlOf(root, path, query), { waitUntil: "load", timeout: 60000 });
       await page.evaluate(() => document.fonts && document.fonts.ready).catch(() => {});
       await page.waitForTimeout(250);
