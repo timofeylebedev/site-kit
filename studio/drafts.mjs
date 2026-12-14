@@ -329,7 +329,7 @@ export function draftsStore(cfg, { viteRoot = null, by = "claude" } = {}) {
   /** keep one: it is the one to make real; the other options of the same page or section are no longer kept */
   function keep(id) {
     const d = update(id, (x) => { x.kept = true; x.seen = true; });
-    const same = (x) => x.id !== id && x.kind === d.kind && x.page === d.page && (x.section?.k || x.section?.path || null) === (d.section?.k || d.section?.path || null);
+    const same = (x) => x.id !== id && x.kind === d.kind && x.page === d.page && sameSection(x.section, d.section);
     for (const x of list()) if (x.kept && same(x)) update(x.id, (y) => { y.kept = false; });
     return read(id);
   }
@@ -390,6 +390,15 @@ function markOption(sec, id) {
     out = out.slice(0, at) + ` data-sk-option="${id}"` + out.slice(at);
   }
   return out;
+}
+
+/** the same section of a page: both the whole page (no section), or the whole anchor alike: its key, its data items
+ *  and its place among those (two sections one helper writes share a key and differ by n or items); a section with
+ *  no key by its CSS path */
+export function sameSection(a, b) {
+  if (!a || !b) return !a && !b;
+  if (a.k || b.k) return a.k === b.k && sameItems(a.items || [], b.items || []) && (a.n || 0) === (b.n || 0);
+  return !!a.path && a.path === b.path;
 }
 
 /** the anchors an op points at (targets, a move's place) */

@@ -9,7 +9,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import http from "node:http";
 import { loadConfig } from "../lib/config.mjs";
-import { draftsStore, select, normPage, slugOf, dress, serve, findNode, anchorOfNode, looksLikeSelector, viteRootOf, draftOf } from "../studio/drafts.mjs";
+import { draftsStore, sameSection, select, normPage, slugOf, dress, serve, findNode, anchorOfNode, looksLikeSelector, viteRootOf, draftOf } from "../studio/drafts.mjs";
 import { createServer } from "../studio/server.mjs";
 import { run } from "../studio/commands/drafts.mjs";
 import { parse } from "parse5";
@@ -210,6 +210,26 @@ test("drafts: a selector on a draft's page is found at the draft's own address; 
     assert.equal(r.code, 400, page); assert.match(r.body.message, /no (page|draft)/);
   }
   assert.equal(calls.length, 1, "a refused page never opens a browser");
+});
+
+test("drafts: keeping an option un-keeps only the options of the very same section (one helper writes several)", async () => {
+  const root = site(), cfg = await loadConfig(root);
+  const s = draftsStore(cfg, { viteRoot: join(root, "src") });
+  // the two cards: one key (promo|p.card|0), n 0 and 1; the two links' items: one key, other items
+  const a = s.createOption("", ".promo p:nth-of-type(1)", "first"), b = s.createOption("", ".promo p:nth-of-type(2)", "second");
+  const a2 = s.createOption("", ".promo p:nth-of-type(1)", "first again");
+  const l1 = s.createOption("", "li[data-sk-ik='0=Каталог']", "catalog"), l2 = s.createOption("", "li[data-sk-ik='0=Контакты']", "contacts");
+  assert.equal(a.section.k, b.section.k, "one helper's key");
+  assert.equal(sameSection(a.section, b.section), false);
+  assert.equal(sameSection(a.section, a2.section), true);
+  assert.equal(sameSection(l1.section, l2.section), false, "the same key and n, other data");
+  assert.equal(sameSection(null, null), true); assert.equal(sameSection(a.section, null), false);
+  assert.equal(sameSection({ path: "main > section" }, { path: "main > section" }), true, "no key: by its path");
+  assert.equal(sameSection({ path: "main > section" }, { path: "main > div" }), false);
+  s.keep(a.id); s.keep(b.id); s.keep(l1.id); s.keep(l2.id);
+  assert.deepEqual([a, b, l1, l2].map((x) => s.get(x.id).kept), [true, true, true, true], "each card and each link keeps its own option");
+  s.keep(a2.id);
+  assert.deepEqual([a, a2, b].map((x) => s.get(x.id).kept), [false, true, true], "the same card: the other option of it goes; the other card's stays");
 });
 
 test("drafts: what cannot be made says why", async () => {
