@@ -18,7 +18,7 @@
 //
 // Every dependency comes in `deps` (the store, the comments, the shooter, the tokens build), so the routes, the CLI
 // and the tests give their own. What needs no browser (plan, writeTokens) never starts one.
-import { readFileSync, writeFileSync, existsSync, mkdirSync, readdirSync, statSync } from "node:fs";
+import { readFileSync, writeFileSync, existsSync, mkdirSync, readdirSync, statSync, rmSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { createRequire } from "node:module";
 import { pathToFileURL } from "node:url";
@@ -637,6 +637,19 @@ export async function request(S, ops, deps = {}) {
   for (let n = 2; existsSync(resolve(S.root, S.requests, id)); n++) id = `make-real-${stampOf(now)}-${n}`;
   const rel = `${S.requests}/${id}`, dir = resolve(S.root, rel), shots = join(dir, "shots");
   mkdirSync(dir, { recursive: true });
+  // the folder is whole or not there: a throw on the way (the plan, a picture, the comment, a file) takes it away, and
+  // the comment made for it, before it is passed on
+  const comments = deps.comments || commentsStore(S);
+  let made = null;
+  try { return await requestIn({ S, deps, rest, options, now, id, rel, dir, shots, comments, made: (c) => { made = c; } }); }
+  catch (e) {
+    rmSync(dir, { recursive: true, force: true });
+    if (made) try { const f = comments.fileOf?.(made.id); if (f) rmSync(resolve(S.root, f), { force: true }); } catch {}
+    throw e;
+  }
+}
+
+async function requestIn({ S, deps, rest, options, now, id, rel, dir, shots, comments, made }) {
   const P = deps.plan || await plan(S, rest, { ...deps, options });
   const ids = rest.map((o) => o.id);
 
@@ -673,7 +686,6 @@ export async function request(S, ops, deps = {}) {
   if (!measured && !why && !rest.length) why = "nothing to measure before the code: an option is compared with the code element by element at the check";
   if (!measured && !why) why = deps.shooter?.why?.() || (deps.snap || deps.shooter ? "the pages could not be loaded" : "no browser was given");
 
-  const comments = deps.comments || commentsStore(S);
   const first = rest.find((o) => o.targets?.length || o.target) || null;
   const anchor = first ? (first.targets?.[0] || first.target) : null;
   const instructions0 = `Make these real (${plural(ids.length + options.length, "change", "changes")}): ${P.items.filter((i) => i.writes === "claude").map((i) => i.title).join("; ")}. Read ${rel}/request.md, write them in the site's code as it would be written by hand, then run \`site-kit ${S.slug} real check <this comment's id>\` (request.md names it).`;
@@ -684,6 +696,7 @@ export async function request(S, ops, deps = {}) {
     page: anchor?.page ?? pages[0] ?? "", anchor, point: null, frame: sizes[0] ? { w: sizes[0].w, h: sizes[0].h } : null,
     text: instructions, by: "Tim", forClaude: true, kind: "make-real", request: rel, ops: ids.length ? ids : undefined,
   });
+  made(c);
 
   const req = {
     id, created: now.toISOString(), status: "open", kind: "make-real", site: S.site, comment: c.id,

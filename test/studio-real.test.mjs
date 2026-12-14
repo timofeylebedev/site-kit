@@ -220,6 +220,29 @@ test("real: request — a folder (request.md first, request.json) and a make-rea
   assert.equal((await request(s.S, OPS.filter((o) => o.scope === "token"))).id, null, "only tokens: nothing for Claude");
 });
 
+test("real: request — whole or not there: a throw on the way leaves no half-made folder and no comment", async () => {
+  const s = await site();
+  const rest = OPS.filter((o) => o.scope !== "token");
+  const now = new Date(2026, 11, 14, 21, 0, 0), dir = join(s.root, "design/requests");
+  const folders = () => (existsSync(dir) ? readdirSync(dir) : []);
+  const comments = () => (existsSync(join(s.root, "design/comments")) ? readdirSync(join(s.root, "design/comments")) : []);
+  // before the comment: a broken plan
+  await assert.rejects(request(s.S, rest, { now, plan: { items: null } }));
+  assert.deepEqual(folders(), []);
+  // the comment cannot be made
+  await assert.rejects(request(s.S, rest, { now, comments: { create: () => { throw new Error("no comments"); } } }), /no comments/);
+  assert.deepEqual(folders(), []);
+  // after the comment and request.json: request.md cannot be written (a plan without its groups)
+  const P = await plan(s.S, rest);
+  await assert.rejects(request(s.S, rest, { now, plan: { items: P.items } }));
+  assert.deepEqual(folders(), [], "the folder is gone with what was written in it");
+  assert.deepEqual(comments(), [], "and the comment made for it");
+  // and a whole one still is whole
+  const r = await request(s.S, rest, { now });
+  assert.deepEqual(folders(), [r.id]);
+  assert.ok(existsSync(join(dir, r.id, "request.md")) && existsSync(join(dir, r.id, "request.json")));
+});
+
 test("real: probes and pages — what is read on which element", () => {
   const p = probesOf(OPS, "");
   assert.deepEqual(p.map((x) => [x.op, x.kind]), [["o-1", "style"], ["o-2", "component"], ["o-5", "structure"], ["o-6", "text"]]);
