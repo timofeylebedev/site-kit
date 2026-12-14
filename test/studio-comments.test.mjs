@@ -183,6 +183,13 @@ test("routes: list, create, reply, status through the server; the page hears eve
     assert.equal((await s.post("comments/status", { id, status: "done" })).comment.status, "done");
     await s.settle();
     assert.deepEqual(s.events.filter((e) => e.type === "comments").map((e) => e.id), [id, other.comment.id, id, id]);
+    // a comment written by someone else (the CLI, an editor): the watcher's news, and no new gen (the frames' pictures stay)
+    const gen = s.api.state().gen;
+    await s.api.onFile(join(root, "design/comments", other.comment.id + ".json"));
+    await s.api.onFile(join(root, "design/comments", ".1-x.tmp"));
+    await s.settle();
+    assert.deepEqual(s.events.at(-1), { type: "comments", id: other.comment.id, file: `design/comments/${other.comment.id}.json` });
+    assert.equal(s.api.state().gen, gen);
 
     assert.deepEqual((await s.get("comments?open=1")).comments.map((c) => c.id), [other.comment.id]);
     assert.deepEqual((await s.get("comments?claude=1")).comments.map((c) => c.id), [id]);

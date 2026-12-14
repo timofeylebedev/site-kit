@@ -48,12 +48,14 @@ Everything asked for on the canvas is a prototype first: never edit the site's t
 - **A style of this one element** (the board's scope: only that element changes):
 
   ```bash
-  npx site-kit studio style <page> '<selector>' color=var(--c-lavender) padding-block=var(--space-s)
+  npx site-kit studio style <page> '<selector>' 'color=var(--c-lavender)'
   ```
 
-  Use the comment's page and its CSS path (or a tighter selector for the same element). Prefer the site's tokens
-  (`var(--c-…)`, `var(--type-…)`, the scale's spaces); a value off the palette or the ladder is allowed and is marked
-  off-system. The command prints the op's id (`o-…`).
+  Use the comment's page and its CSS path (or a tighter selector for the same element). Quote every `prop=value`
+  (the shell reads the parentheses of `var(…)` otherwise). Prefer the site's tokens (`var(--c-…)`, `var(--type-…)`,
+  its space roles; the adapter's colours and scale files list them); a value off the palette or the ladder is allowed
+  and is marked off-system. Note the op's id (`o-…`) for your answer: `npx site-kit studio proto` lists the
+  prototype's ops.
 - **Anything bigger** (new markup, a section, several elements, a new page) is a draft or an option, shown on the
   board next to the original:
 
@@ -63,8 +65,7 @@ Everything asked for on the canvas is a prototype first: never edit the site's t
   npx site-kit studio page <path> [title]             # a new page
   ```
 
-  Those commands print the files to edit (in `design/prototype/drafts/<id>/`).
-- `npx site-kit studio proto` lists what the prototype holds.
+  Then edit the files the draft keeps in `design/prototype/drafts/<id>/` (the drafts guide).
 
 ### 5. Check it with `shoot`
 
@@ -75,7 +76,8 @@ npx site-kit studio shoot --selector '<selector>' --out .site-kit/studio/shots/<
 It renders the element in every frame of the board, as the studio shows it with the prototype, and prints its font
 size and box per frame; look at `sheet.png`. If the comment has a request folder, compare with its `shots/`. (Without
 a running dev server, `shoot` starts one; pass `--url http://localhost:<port>/` for one on another port.) If the change
-is not right, change the op again before you answer.
+is not right, change the op again before you answer. It shoots the board's pages only (`shoot <board>` names
+another board of `design/boards/`): if the comment's page is not on the board, use a board that holds it.
 
 ### 6. Answer in the thread, then mark it done
 
