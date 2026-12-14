@@ -34,7 +34,7 @@ export function studio(options = {}) {
     return loadConfig(options.root || process.env.SITE_KIT_ROOT || process.cwd());
   })();
   ready.catch(() => {});                                                     // reported when the dev server starts
-  return {
+  return [{
     name: "site-kit-studio",
     apply: "serve",
     // a stylesheet whose new values the studio set in its frames itself: invalidated (a reload has it), not sent to
@@ -114,6 +114,23 @@ export function studio(options = {}) {
           res.end(body);
         } catch { res.writeHead(404); res.end("not found"); }
       });
+    },
+  }, buildGuard()];
+}
+
+/** The build's guard (changes no byte of a build): a page that carries the source map's attributes was written by a
+ *  dev server (a site that writes its pages, as qq does, rewrites them when its data changes, and a build started while
+ *  the dev server runs can read them half-way). Such a page never ships: the build stops and says what to do. */
+const SOURCE_MAP_ATTR = /<[a-z][^>]*\sdata-sk(?:-k|-item|-ik)?="/i;
+export function buildGuard() {
+  return {
+    name: "site-kit-studio-guard",
+    apply: "build",
+    transformIndexHtml: {
+      order: "pre",
+      handler(html, ctx) {
+        if (SOURCE_MAP_ATTR.test(html)) throw new Error(`${ctx.path}: this page was written by the dev server with the studio's source map (data-sk attributes). Stop the dev server, or let it finish rewriting the pages, and run the build again.`);
+      },
     },
   };
 }
