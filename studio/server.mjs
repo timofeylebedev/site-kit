@@ -142,7 +142,9 @@ export function createServer(cfg, options = {}) {
   // at-rule as the source writes it, the page has it resolved, so the applier needs both
   let customMedia = null;
   const customMediaNow = () => (customMedia ??= customMediaOf(cssFiles()));
-  const payload = async (page) => ({ gen: pgen, page, ops: store.forPage(page), tokensCss: (await tokensCss()).css || "", customMedia: customMediaNow() });
+  // a draft's page (draft:<id>) also takes its base page's ops: studio/drafts.mjs draftOps (CONTRACTS.md §8)
+  const opsOf = async (page) => (page.startsWith("draft:") ? (await import("./drafts.mjs")).draftOps(cfg, page, store.read().ops) : { ops: store.forPage(page) });
+  const payload = async (page) => ({ gen: pgen, page, ...(await opsOf(page)), tokensCss: (await tokensCss()).css || "", customMedia: customMediaNow() });
   const touchesTokens = (e) => !!e && e.files.some((f) => f.file === S.scale || f.file === S.colours);
   const history = () => ({ undo: journal.done.at(-1)?.label || null, redo: journal.undone.at(-1)?.label || null, done: journal.done.length, undone: journal.undone.length,
     undoTokens: touchesTokens(journal.done.at(-1)), redoTokens: touchesTokens(journal.undone.at(-1)) });

@@ -11,9 +11,9 @@ export function pagesOf(op) {
 }
 
 /** the ops a page's applier applies: its element, text and structure ops and every component op, in order (token ops
- *  reach a page as CSS the server builds: CONTRACTS.md §5) */
-export function forPage(ops, page) {
-  return ops.filter((o) => { if (o.kind === "style" && o.scope === "token") return false; const ps = pagesOf(o); return ps === null || ps.includes(page); });
+ *  reach a page as CSS the server builds: CONTRACTS.md §5). base: a draft's page also takes its base page's ops */
+export function forPage(ops, page, base = null) {
+  return ops.filter((o) => { if (o.kind === "style" && o.scope === "token") return false; const ps = pagesOf(o); return ps === null || ps.includes(page) || (base != null && ps.includes(base)); });
 }
 
 /** a new op id, made where the op is made (the page applies it in its frames before the server has answered) */

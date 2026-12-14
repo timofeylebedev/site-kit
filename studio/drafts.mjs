@@ -24,6 +24,7 @@ import { resolve, join, sep, extname, relative } from "node:path";
 import { settingsOf, ROUTE, SLUG } from "./settings.mjs";
 import { sameItems, STATE_CLASS } from "./anchor.js";
 import { createStore, pagesOf } from "./proto/store.mjs";
+import { forPage } from "./proto/ops.js";
 import { commentsStore } from "./comments.mjs";
 
 let parse5 = null;
@@ -358,10 +359,10 @@ export function draftsStore(cfg, { viteRoot = null, by = "claude" } = {}) {
       const sec = readFileSync(join(f, "section.html"), "utf8").replace(/\n$/, "");
       if (!node) {                                                          // the original section is gone: show the option anyway, at the end of <main>
         const main = findTag(doc, "main"), at = main?.sourceCodeLocation?.endTag?.startOffset ?? base.search(/<\/body>/i);
-        return { draft: d, html: base.slice(0, at) + `<!-- ${SLUG}: the section of this option is no longer in ${d.page || "home"} -->\n` + sec + base.slice(at), missing: true };
+        return { draft: d, html: base.slice(0, at) + `<!-- ${SLUG}: the section of this option is no longer in ${d.page || "home"} -->\n` + markOption(sec, id) + base.slice(at), missing: true };
       }
       const loc = node.sourceCodeLocation;
-      return { draft: d, html: base.slice(0, loc.startOffset) + sec + base.slice(loc.endOffset) };
+      return { draft: d, html: base.slice(0, loc.startOffset) + markOption(sec, id) + base.slice(loc.endOffset) };
     }
     if (!existsSync(join(f, "index.html"))) return null;
     return { draft: d, html: readFileSync(join(f, "index.html"), "utf8") };
@@ -376,6 +377,47 @@ const escAttr = (s) => esc(s).replace(/"/g, "&quot;");
 /** where a draft is served: its page's own address with ?sk-draft=<id> (a new page: its own path), so the page's
  *  relative addresses, its in-page links (#main) and its SVG references (<use href="#i-logo">, which Safari takes for
  *  another document under a <base> pointing elsewhere) all work as on the page itself */
+/** the option's own markup in the page it is served in: each top-level element says data-sk-option="<id>", so the
+ *  base page's ops that land inside it are left out (draftOps here, drafts.js on the board) */
+function markOption(sec, id) {
+  if (!parse5) return sec;
+  const tops = parse5.parseFragment(sec, { sourceCodeLocationInfo: true }).childNodes.filter(isEl);
+  let out = sec;
+  for (const n of tops.reverse()) {                                         // from the end: the offsets before stay right
+    const at = n.sourceCodeLocation.startOffset + 1 + n.tagName.length;
+    out = out.slice(0, at) + ` data-sk-option="${id}"` + out.slice(at);
+  }
+  return out;
+}
+
+/** the anchors an op points at (targets, a move's place) */
+export const anchorsOf = (op) => [].concat(op.targets || [], op.target || [], op.to?.parent || [], op.to?.before || []).filter(Boolean);
+
+/** what a draft's page applies (server.mjs payload, CONTRACTS.md §8): its own ops and its base page's, in the
+ *  prototype's order, so an option shows its page as the prototype has it. A section option leaves out the base ops
+ *  that land inside its own markup (an anchor that finds an element under data-sk-option): those were made on the
+ *  section it replaces. The payload says base, section and the ids left out (without), so the board decides the same
+ *  way once for each op it has not seen (app/drafts.js). A new page has no base. */
+export function draftOps(cfg, page, ops) {
+  const id = String(page).slice("draft:".length);
+  const own = forPage(ops, page);
+  let d = null;
+  try { d = ID.test(id) ? draftsStore(cfg).get(id) : null; } catch {}
+  if (!d || d.kind === "page") return { ops: own };
+  const base = d.page, section = d.kind === "option" && !!d.section;
+  let without = [];
+  if (section) {
+    let doc = null;
+    try { const h = draftsStore(cfg).html(id); doc = h && parse(h.html); } catch {}
+    if (doc) {
+      const inside = (a) => { const n = findNode(doc, a); return !!n && ancestors(n).some((x) => attr(x, "data-sk-option") != null); };
+      without = ops.filter((o) => { const ps = pagesOf(o); return ps && ps.includes(base) && !ps.includes(page) && anchorsOf(o).some((a) => a.page === base && inside(a)); }).map((o) => o.id);
+    }
+  }
+  const skip = new Set(without);
+  return { ops: forPage(ops, page, base).filter((o) => !skip.has(o.id)), base, section, without };
+}
+
 export const draftHref = (d, base = "/") => `${base.replace(/\/?$/, "/")}${d.page}?sk-draft=${d.id}`;
 /** the draft's id an address asks for, or null */
 export const draftOf = (url) => { const m = /[?&]sk-draft=([a-z0-9][a-z0-9-]{0,60})(?=&|#|$)/.exec(String(url || "")); return m ? m[1] : null; };

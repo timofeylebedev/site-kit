@@ -95,7 +95,10 @@ without it; `?sk-proto-skip=o-1,o-2` without those ops (how «make it real» che
 
 ```js
 Payload = { gen, page, ops: [Op…],     // element and structure ops of this page, component ops, in order
-            tokensCss: ":root{--type-h2:…}" }   // the declarations the token ops change (§5), appended last
+            tokensCss: ":root{--type-h2:…}",    // the declarations the token ops change (§5), appended last
+            base?, section?, without? }         // a draft's page (draft:<id>): its base page's ops come too (base),
+                                                // but a section option's (section: true) leave out the ids in
+                                                // `without`, those landing inside its own markup (data-sk-option)
 ```
 
 `applier.js` resolves anchors with `anchor.js`; element styles go into one `<style data-sk-proto>` as
@@ -151,8 +154,11 @@ design/prototype/drafts/<id>/draft.json
                             + index.html (a whole page) or section.html (a section of `page`), and style.css
 ```
 
-A draft is served at `/__studio/draft/<id>/` through Vite's `transformIndexHtml`, with `<base href="/<page>">` so the
-site's relative addresses work. A section option is its base page with the section's element replaced. The CLI:
+A draft is served at its page's own address, `/<page>?sk-draft=<id>` (`/__studio/draft/<id>/` redirects there),
+through Vite's `transformIndexHtml`, so the site's relative addresses work. A section option is its base page with the
+section's element replaced (marked `data-sk-option="<id>"`). On the board (`app/drafts.js`) each is a row; Keep emits
+`"draft-keep"` draft; `app.drafts = { refresh, flush, list, rows, pending }`; proto.js asks `app.proto.draftOps(frame,
+sk, page, payload)` for a draft frame's ops. The CLI:
 
 ```
 site-kit studio comments [--open] [--claude]        site-kit studio reply <id> "<text>"   site-kit studio done <id>

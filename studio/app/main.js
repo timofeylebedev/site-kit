@@ -11,6 +11,7 @@ import "./tokens.js";                                                    // the 
 import { initComponents } from "./components.js";
 import { initComments } from "./comments.js";
 import "./real.js";                                               // make it real: the pill's menu, the dialog, «Check now» (registers itself)
+import { initDrafts } from "./drafts.js";
 
 const $ = (s) => document.querySelector(s);
 
@@ -267,6 +268,7 @@ async function start() {
   drawProto();
   initComponents();                                                 // the components page: every component, live instances
   initComments();                                                   // comments on the canvas: the C tool, pins, the panel
+  initDrafts();                                                     // Claude's drafts, options and new pages: rows of the board
   if (![...document.querySelectorAll("#left-body > .pane")].length) document.body.classList.add("no-left");
   on("left-added", () => document.body.classList.remove("no-left"));
 
