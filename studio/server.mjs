@@ -219,9 +219,14 @@ export function createServer(cfg, { baseUrl = () => null, log = () => {} } = {})
         res.writeHead(200, { "content-type": "image/jpeg", "cache-control": "no-store" }); res.end(png); return;
       }
       if (req.method !== "POST") return json(res, 404, { error: "no such endpoint" });
+      // writes come only from the studio's own page: JSON (a form or a no-cors fetch cannot send that type without a
+      // preflight the server never answers), and from this host when the browser says where it comes from
+      const origin = req.headers.origin;
+      if (origin && origin !== "null") { let host = null; try { host = new URL(origin).host; } catch {} if (host !== req.headers.host) return json(res, 403, { error: "writes come only from the studio's own page" }); }
+      if (!/^application\/json\b/i.test(req.headers["content-type"] || "")) return json(res, 415, { error: "send JSON (content-type: application/json)" });
       const body = await readBody(req);
       if (path === "scale") {
-        const edits = (body.edits || []).filter((e) => Array.isArray(e.path) && e.path.every((k) => typeof k === "string" || Number.isInteger(k)));
+        const edits = (body.edits || []).filter((e) => Array.isArray(e.path) && e.path.length && e.path.every((k) => typeof k === "string" || Number.isInteger(k)) && Number.isFinite(e.value));
         if (!edits.length) return json(res, 400, { error: "no edits" });
         const r = await serial(async () => {
           let text = read(S.scale);

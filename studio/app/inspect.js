@@ -178,12 +178,14 @@ function inspectNow(frame, el) {
     if (from && !t.from) t.from = from;
   };
   for (const r of rules) if (r.active && !r.pseudo) for (const d of r.decls) if (!d.over) for (const m of d.v.matchAll(VAR)) note(m[1], d.p);
-  // inherited properties: the rule of an ancestor that sets them, when the element sets none
+  // inherited properties: the rule of an ancestor that sets them, when the element sets none (or says inherit)
   const inherited = [];
+  const inherits = (v) => /^\s*(inherit|unset)\s*(!important)?\s*$/i.test(v);
   for (const p of INHERITED) {
-    if (rules.some((r) => r.active && !r.pseudo && r.decls.some((d) => d.p === p && !d.over))) continue;
+    if (rules.some((r) => r.active && !r.pseudo && r.decls.some((d) => d.p === p && !d.over && !inherits(d.v)))) continue;
     for (let n = el.parentElement; n && n.nodeType === 1; n = n.parentElement) {
       const d = matchedRules(n).filter((r) => r.active && !r.pseudo).flatMap((r) => r.decls.filter((x) => x.p === p && !x.over).map((x) => ({ ...x, rule: r })))[0];
+      if (d && inherits(d.v)) continue;                              // this ancestor passes it on from its own parent
       if (d) {
         for (const m of d.v.matchAll(VAR)) note(m[1], p, d.rule.selector);
         // the ancestor's rule goes into the list too: it is what sets this property here

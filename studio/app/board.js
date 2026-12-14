@@ -5,7 +5,9 @@
 import { on, emit, app, toast } from "./state.js";
 
 const GAP = 72, ROW_GAP = 420, SCRUB_GAP = 160;
-const MIN_LIVE_PX = 56;          // a frame narrower than this on screen stays a snapshot
+const MIN_LIVE_PX = 56;          // a frame narrower than this on screen stays a snapshot…
+const MIN_LIVE_SMALL = 16;       // …unless every frame in view fits the budget: then all of them from this width are live
+                                 // (a fitted board of three pages: its phones follow a drag as the rest do)
 const BUDGET = 36;               // live frames at most
 const LOADING_AT_ONCE = 4;       // frames loading at the same time (the dev server stays quick)
 const SLEEP_AFTER = 4000;        // a frame out of view this long goes to sleep
@@ -129,9 +131,10 @@ export function createBoard(canvas, world, labels) {
   function checkLoaded() {
     if (loadDone) return;
     const want = frames.filter((f) => f.wantLive);
-    if (want.length && want.every((f) => f.state === "live")) {
+    // loaded when every frame that should be live is; a board seen so small that none should be is loaded as it is
+    if (want.length ? want.every((f) => f.state === "live") : frames.length > 0) {
       loadDone = true;
-      app.metrics.boardLoad = { ms: Math.round(performance.now() - loadT0), frames: want.length, slowest: Math.max(...want.map((f) => f.loadMs || 0)) };
+      app.metrics.boardLoad = { ms: Math.round(performance.now() - loadT0), frames: want.length, slowest: Math.max(0, ...want.map((f) => f.loadMs || 0)) };
       emit("board-loaded", app.metrics.boardLoad);
     }
   }
@@ -177,7 +180,8 @@ export function createBoard(canvas, world, labels) {
     win.addEventListener("keydown", (e) => { if (!typing(e) || e.key === "Escape") app.keys.down(e, true); }, true);
     win.addEventListener("keyup", (e) => app.keys.up(e, true), true);
     win.addEventListener("wheel", (e) => { if (e.ctrlKey || e.metaKey) { e.preventDefault(); const r = f.el.getBoundingClientRect(); wheelZoom(e.deltaY, e.deltaMode, r.left + e.clientX * view.k, r.top + e.clientY * view.k); } }, { passive: false });
-    win.addEventListener("scroll", () => drawHighlights(f), { passive: true });
+    // any scroll inside the page (the window, or a box the page scrolls in, as qq does in Safari 26+): capture sees all
+    doc.addEventListener("scroll", () => drawHighlights(f), { passive: true, capture: true });
     win.addEventListener("blur", () => app.keys.blur());
     // tell the dev server this page is a studio frame (studio/app/frame.js): the studio patches its stylesheet itself
     if (!doc.querySelector("script[data-studio-frame]")) { const sc = doc.createElement("script"); sc.type = "module"; sc.src = `${app.route}app/frame.js`; sc.dataset.studioFrame = ""; doc.head.appendChild(sc); }
@@ -212,7 +216,15 @@ export function createBoard(canvas, world, labels) {
       const win = f.win();
       if (!win) return;                                            // a sleeping frame: the canvas pans
       e.preventDefault(); e.stopPropagation();
-      win.scrollBy({ left: e.deltaX * (e.deltaMode === 1 ? 16 : 1), top: e.deltaY * (e.deltaMode === 1 ? 16 : 1), behavior: "instant" });
+      // scroll what the page itself would: the nearest box under the pointer that scrolls that way, else the window
+      const dx = e.deltaX * (e.deltaMode === 1 ? 16 : 1), dy = e.deltaY * (e.deltaMode === 1 ? 16 : 1);
+      const r = f.el.getBoundingClientRect(), doc = f.doc();
+      let n = doc && doc.elementFromPoint((e.clientX - r.left) / view.k, (e.clientY - r.top) / view.k);
+      for (; n && n !== doc.documentElement && n !== doc.body; n = n.parentElement) {
+        const cs = win.getComputedStyle(n), ok = (o) => o === "auto" || o === "scroll" || o === "overlay";
+        if ((dy && ok(cs.overflowY) && n.scrollHeight > n.clientHeight + 1) || (dx && ok(cs.overflowX) && n.scrollWidth > n.clientWidth + 1)) break;
+      }
+      (n && n !== doc.documentElement && n !== doc.body ? n : win).scrollBy({ left: dx, top: dy, behavior: "instant" });
     }, { passive: false });
   }
   function setHover(f, el) {
@@ -260,15 +272,18 @@ export function createBoard(canvas, world, labels) {
     if (f.hidden) { f.lab.style.display = "none"; return; }
     const s = toScreen(f);
     const roomy = ROW_GAP * view.k >= 44;                           // room for a size label under the row's title
-    const show = s.w > 46 && roomy;
+    // without that room (a fitted board) the size sits on the frame's corner, as short as the frame needs
+    const show = roomy ? s.w > 46 : s.w > 22 && ROW_GAP * view.k >= 22;
     f.lab.style.display = show ? "" : "none";
     if (!show) return;
     const dot = f.state === "live" ? "live" : f.state === "loading" ? "loading" : "";
     const nav = f.state === "live" && f.path !== f.page ? ` <i>→ /${esc(f.path)}</i>` : "";
-    f.lab.className = "lab" + (selection && selection.frameId === f.id ? " on" : "");
-    f.lab.innerHTML = `<span class="dot ${dot}"></span>${f.kind === "scrub" ? "<i>any</i> " : ""}<span>${f.w} × ${f.h}</span>${nav}`;
-    f.lab.style.transform = `translate(${Math.round(s.x)}px, ${Math.round(s.y - 18)}px)`;
-    f.lab.style.width = Math.round(s.w) + "px";
+    f.lab.className = "lab" + (roomy ? "" : " in") + (selection && selection.frameId === f.id ? " on" : "");
+    const size = roomy || s.w > 72 ? `${f.w} × ${f.h}` : `${f.w}`;
+    f.lab.innerHTML = roomy ? `<span class="dot ${dot}"></span>${f.kind === "scrub" ? "<i>any</i> " : ""}<span>${size}</span>${nav}` : `<span>${f.kind === "scrub" ? "any" : size}</span>`;
+    f.lab.style.transform = roomy ? `translate(${Math.round(s.x)}px, ${Math.round(s.y - 18)}px)` : `translate(${Math.round(s.x + 2)}px, ${Math.round(s.y + 2)}px)`;
+    f.lab.style.width = roomy ? Math.round(s.w) + "px" : "";
+    f.lab.style.maxWidth = roomy ? "" : Math.max(0, Math.round(s.w - 4)) + "px";
   }
   function drawRows() {
     for (const [page, rl] of rowLabs) {
@@ -295,7 +310,8 @@ export function createBoard(canvas, world, labels) {
     apply();
   }
   function wheelZoom(dy, mode, cx, cy) {
-    const d = clamp(dy * (mode === 1 ? 16 : 1), -60, 60);
+    // a trackpad sends many small steps (kept as they are); a mouse wheel one big step a notch: ×1.29 at most
+    const d = clamp(dy * (mode === 1 ? 16 : 1), -24, 24);
     zoomAt(view.k * Math.exp(-d * 0.0105), cx, cy);
   }
   function zoomToFrames(list, pad = 56) {
@@ -362,13 +378,14 @@ export function createBoard(canvas, world, labels) {
   function schedule() { if (tick) return; tick = requestAnimationFrame(() => { tick = 0; decide(); }); }
   function decide() {
     const c = canvas.getBoundingClientRect(), now = performance.now(), m = 240;
-    const cands = [];
+    const cands = [], small = [];
     for (const f of frames) {
       if (f.hidden) { f.visible = false; f.wantLive = false; continue; }
       const s = toScreen(f);
       f.visible = s.x < c.width + m && s.x + s.w > -m && s.y < c.height + m && s.y + s.h > -m;
-      if (f.visible) { f.lastSeen = now; if (s.w >= MIN_LIVE_PX) cands.push(f); }
+      if (f.visible) { f.lastSeen = now; if (s.w >= MIN_LIVE_PX) cands.push(f); else if (s.w >= MIN_LIVE_SMALL) small.push(f); }
     }
+    if (cands.length + small.length <= BUDGET) cands.push(...small);
     const mx = c.width / 2, my = c.height / 2;
     cands.sort((a, b) => dist(a, mx, my) - dist(b, mx, my));
     const want = new Set(cands.slice(0, BUDGET));

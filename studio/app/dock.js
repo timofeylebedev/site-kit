@@ -202,7 +202,7 @@ export function createDock(body, board) {
     const W = 236, L = 10, R = W - 10, H0 = 200, H1 = 1600, X = (v) => L + (clamp(v, H0, H1) - H0) / (H1 - H0) * (R - L);
     const bar = (v, c, id, label) => `<g class="h-hd" data-h="${id}" tabindex="0" role="slider" aria-label="${label}" aria-valuenow="${v}"><line x1="${X(v)}" x2="${X(v)}" y1="14" y2="40" stroke="${c}" stroke-width="2"/><circle cx="${X(v)}" cy="27" r="6" fill="var(--panel)" stroke="${c}" stroke-width="2"/><text x="${X(v)}" y="10" fill="var(--muted)" text-anchor="middle">${v}</text></g>`;
     host.innerHTML = `<svg viewBox="0 0 ${W} 64" aria-label="Height range"><line x1="${L}" x2="${R}" y1="27" y2="27" stroke="var(--line-2)" stroke-width="2"/><line x1="${X(r.height.from)}" x2="${X(r.height.to)}" y1="27" y2="27" stroke="var(--accent)" stroke-width="3"/>
-      <g><line x1="${X(screen.h)}" x2="${X(screen.h)}" y1="18" y2="36" stroke="var(--fg)" stroke-width="1.5" stroke-dasharray="2 2"/><text x="${X(screen.h)}" y="56" fill="var(--fg)" text-anchor="middle">${screen.h}</text></g>
+      <g class="h-sc" tabindex="0" role="slider" aria-label="The screen's height (the «any screen» frames)" aria-valuenow="${screen.h}"><line x1="${X(screen.h)}" x2="${X(screen.h)}" y1="18" y2="36" stroke="var(--fg)" stroke-width="1.5" stroke-dasharray="2 2"/><text x="${X(screen.h)}" y="56" fill="var(--fg)" text-anchor="middle">${screen.h}</text><rect x="${X(screen.h) - 6}" y="14" width="12" height="46" fill="transparent" style="cursor: ew-resize"/></g>
       ${bar(r.height.from, "var(--muted)", "from", "Shortest: counts as the narrowest")}${bar(r.height.to, "var(--muted)", "to", "Tallest: counts as the widest")}
       <text x="${L}" y="60" fill="var(--faint)">200</text><text x="${R}" y="60" fill="var(--faint)" text-anchor="end">1600</text></svg>
       <p class="note" style="margin:0">${r.height.from} tall counts as ${r.from} wide, ${r.height.to} tall as ${r.to}.</p>`;
@@ -210,63 +210,18 @@ export function createDock(body, board) {
   // the strip is drawn anew on every change, so its pointer and keys are heard on its host, which stays
   {
     const host = $("#dk-h"), W = 236, L = 10, R = W - 10, H0 = 200, H1 = 1600;
-    const toV = (e) => { const b = host.querySelector("svg").getBoundingClientRect(); const x = (e.clientX - b.left) * (W / b.width); return Math.round((H0 + (clamp(x, L, R) - L) / (R - L) * (H1 - H0)) / 10) * 10; };
+    const toV = (e, step = 10) => { const b = host.querySelector("svg").getBoundingClientRect(); const x = (e.clientX - b.left) * (W / b.width); return Math.round((H0 + (clamp(x, L, R) - L) / (R - L) * (H1 - H0)) / step) * step; };
     let drag = null;
     const set = (id, v, phase) => { const nh = { ...draft.range.height }; nh[id] = id === "from" ? clamp(v, 200, nh.to - 40) : clamp(v, nh.from + 40, 1600); setRange({ from: draft.range.from, to: draft.range.to, height: nh }, phase); };
-    host.addEventListener("pointerdown", (e) => { const g = e.target.closest(".h-hd"); if (!g) return; drag = g.dataset.h; host.setPointerCapture(e.pointerId); e.preventDefault(); });
-    host.addEventListener("pointermove", (e) => { if (drag) set(drag, toV(e), "move"); });
-    const end = () => { if (drag) { const d = drag; drag = null; set(d, draft.range.height[d], "end"); } };
+    // the ends of the range (written on release), and the screen's own height (the «any screen» frames, never written)
+    host.addEventListener("pointerdown", (e) => { const g = e.target.closest(".h-hd, .h-sc"); if (!g) return; drag = g.classList.contains("h-sc") ? "screen" : g.dataset.h; host.setPointerCapture(e.pointerId); e.preventDefault(); });
+    host.addEventListener("pointermove", (e) => { if (drag === "screen") setScreen(screen.w, toV(e, 1)); else if (drag) set(drag, toV(e), "move"); });
+    const end = () => { if (drag === "screen") { drag = null; return; } if (drag) { const d = drag; drag = null; set(d, draft.range.height[d], "end"); } };
     host.addEventListener("pointerup", end); host.addEventListener("pointercancel", end);
-    host.addEventListener("keydown", (e) => { const g = e.target.closest(".h-hd"); if (!g || !["ArrowLeft", "ArrowRight"].includes(e.key)) return; e.preventDefault(); set(g.dataset.h, draft.range.height[g.dataset.h] + (e.key === "ArrowRight" ? 1 : -1) * (e.shiftKey ? 50 : 10), "key"); setTimeout(() => host.querySelector(`[data-h="${g.dataset.h}"]`)?.focus(), 0); });
+    host.addEventListener("keydown", (e) => {
+      if (e.target.closest(".h-sc") && ["ArrowLeft", "ArrowRight"].includes(e.key)) { e.preventDefault(); setScreen(screen.w, screen.h + (e.key === "ArrowRight" ? 1 : -1) * (e.shiftKey ? 50 : 10)); setTimeout(() => host.querySelector(".h-sc")?.focus(), 0); return; }
+      const g = e.target.closest(".h-hd"); if (!g || !["ArrowLeft", "ArrowRight"].includes(e.key)) return; e.preventDefault(); set(g.dataset.h, draft.range.height[g.dataset.h] + (e.key === "ArrowRight" ? 1 : -1) * (e.shiftKey ? 50 : 10), "key"); setTimeout(() => host.querySelector(`[data-h="${g.dataset.h}"]`)?.focus(), 0); });
   }
-  function onBound(b, x, phase) {
-    if (phase === "start") return;
-    const r = draft.range;
-    const next = { from: r.from, to: r.to, height: r.height ? { ...r.height } : null };
-    const v = Math.round(x / 10) * 10;
-    if (b.key === "from") next.from = clamp(v, 160, next.to - 100); else next.to = clamp(v, next.from + 100, 3840);
-    setRange(next, phase);
-  }
-  function setRange(next, phase) {
-    if (!(next.from < next.to) || (next.height && !(next.height.from < next.height.to))) { toast("The range's ends must be in order (narrowest < widest, shortest < tallest)", { kind: "err", ms: 3000 }); drawHead(); return; }
-    draft.range.from = next.from; draft.range.to = next.to;
-    if (next.height && draft.range.height) { draft.range.height.from = next.height.from; draft.range.height.to = next.height.to; }
-    previewDraft(); redraw();
-    if (phase === "end" || phase === "key") {
-      clearTimeout(keyTimer);
-      keyTimer = setTimeout(() => commitDraft(`range ${next.from}–${next.to}${next.height ? `, height ${next.height.from}–${next.height.to}` : ""}`), phase === "key" ? 450 : 0);
-    }
-  }
-  function setScreen(w, h, phase) {
-    if (!Number.isFinite(w) || !Number.isFinite(h)) return drawHead();
-    screen.w = Math.round(clamp(w, 280, 2560)); screen.h = Math.round(clamp(h, 320, 1440));
-    store.set("scrub", screen);
-    board.setScrub(screen.w, screen.h);
-    if (chart) chart._set({ marker: screen.w });
-    drawHead(); drawHStrip();
-  }
-
-  // the height range: a strip of heights 200 … 1600 with the two ends and the screen's height
-  function drawHStrip() {
-    const host = $("#dk-h"), r = draft.range;
-    if (!r.height) { host.innerHTML = `<p class="note">The scale does not follow the screen's height (no range.height).</p>`; return; }
-    const W = 236, L = 10, R = W - 10, H0 = 200, H1 = 1600, X = (v) => L + (clamp(v, H0, H1) - H0) / (H1 - H0) * (R - L);
-    const bar = (v, c, id, label) => `<g class="h-hd" data-h="${id}" tabindex="0" role="slider" aria-label="${label}" aria-valuenow="${v}"><line x1="${X(v)}" x2="${X(v)}" y1="14" y2="40" stroke="${c}" stroke-width="2"/><circle cx="${X(v)}" cy="27" r="6" fill="var(--panel)" stroke="${c}" stroke-width="2"/><text x="${X(v)}" y="10" fill="var(--muted)" text-anchor="middle">${v}</text></g>`;
-    host.innerHTML = `<svg viewBox="0 0 ${W} 64" aria-label="Height range"><line x1="${L}" x2="${R}" y1="27" y2="27" stroke="var(--line-2)" stroke-width="2"/><line x1="${X(r.height.from)}" x2="${X(r.height.to)}" y1="27" y2="27" stroke="var(--accent)" stroke-width="3"/>
-      <g><line x1="${X(screen.h)}" x2="${X(screen.h)}" y1="18" y2="36" stroke="var(--fg)" stroke-width="1.5" stroke-dasharray="2 2"/><text x="${X(screen.h)}" y="56" fill="var(--fg)" text-anchor="middle">${screen.h}</text></g>
-      ${bar(r.height.from, "var(--muted)", "from", "Shortest: counts as the narrowest")}${bar(r.height.to, "var(--muted)", "to", "Tallest: counts as the widest")}
-      <text x="${L}" y="60" fill="var(--faint)">200</text><text x="${R}" y="60" fill="var(--faint)" text-anchor="end">1600</text></svg>
-      <p class="note" style="margin:0">${r.height.from} tall counts as ${r.from} wide, ${r.height.to} tall as ${r.to}.</p>`;
-    const svg = host.querySelector("svg");
-    const toV = (e) => { const b = svg.getBoundingClientRect(); const x = (e.clientX - b.left) * (W / b.width); return Math.round((H0 + (clamp(x, L, R) - L) / (R - L) * (H1 - H0)) / 10) * 10; };
-    let drag = null;
-    const set = (id, v, phase) => { const nh = { ...draft.range.height }; nh[id] = id === "from" ? clamp(v, 200, nh.to - 40) : clamp(v, nh.from + 40, 1600); setRange({ from: draft.range.from, to: draft.range.to, height: nh }, phase); };
-    svg.addEventListener("pointerdown", (e) => { const g = e.target.closest(".h-hd"); if (!g) return; drag = g.dataset.h; svg.setPointerCapture(e.pointerId); e.preventDefault(); });
-    svg.addEventListener("pointermove", (e) => { if (drag) set(drag, toV(e), "move"); });
-    svg.addEventListener("pointerup", (e) => { if (drag) { const d = drag; drag = null; set(d, draft.range.height[d], "end"); } });
-    svg.addEventListener("keydown", (e) => { const g = e.target.closest(".h-hd"); if (!g || !["ArrowLeft", "ArrowRight"].includes(e.key)) return; e.preventDefault(); set(g.dataset.h, draft.range.height[g.dataset.h] + (e.key === "ArrowRight" ? 1 : -1) * (e.shiftKey ? 50 : 10), "key"); setTimeout(() => host.querySelector(`[data-h="${g.dataset.h}"]`)?.focus(), 0); });
-  }
-
   // ── writing: the edits the draft holds, as numbers at paths of the scale file ──
   function editsOf() {
     const was = app.state.scale, out = [];

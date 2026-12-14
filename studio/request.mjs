@@ -5,7 +5,7 @@
 //   request.md     the same in words, for a person or an agent reading it first
 //   shots/<page>--<w>x<h>.png   the selected element in every frame of the board
 // What an agent does with it: studio/README.md, «For an agent: picking up requests».
-import { mkdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { scaleOf } from "../scale/scale.js";
 
@@ -21,7 +21,8 @@ export async function writeRequest(cfg, S, shooter, body, { scale, column, uses 
   const sel = body.selection || null;
   const now = new Date();
   const stamp = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}-${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}`;
-  const id = `${stamp}-${slugOf(latin(note))}`;                          // ids stay ASCII: a Russian note is transliterated
+  let id = `${stamp}-${slugOf(latin(note))}`;                            // ids stay ASCII: a Russian note is transliterated
+  for (let n = 2; existsSync(resolve(cfg.root, S.requests, id)); n++) id = `${stamp}-${slugOf(latin(note))}-${n}`;   // two in a second
   const dir = resolve(cfg.root, S.requests, id);
   mkdirSync(join(dir, "shots"), { recursive: true });
   const pages = (body.board?.pages || []).filter((p) => S.pages.some((x) => x.path === p));
@@ -61,7 +62,7 @@ export async function writeRequest(cfg, S, shooter, body, { scale, column, uses 
     board: { name: body.board?.name || null, pages, sizes: sizes.map((z) => ({ w: z.w, h: z.h })) },
     files: { scale: S.scale, colours: S.colours, tokens: S.tokens ? [].concat(S.tokens).join(" ") : null },
     shots,
-    check: `npx site-kit studio shoot${body.board?.id ? " " + body.board.id : ""}${sel?.kind || sel?.selector ? ` --selector '${(sel.kind || sel.selector).replace(/'/g, "\\'")}'` : ""}`,
+    check: `npx site-kit studio shoot${body.board?.id ? " " + body.board.id : ""}${sel?.kind || sel?.selector ? ` --selector '${(sel.kind || sel.selector).replace(/'/g, "'\\''")}'` : ""}`,
   };
   writeFileSync(join(dir, "request.json"), JSON.stringify(req, null, 2) + "\n");
   const tok = tokens.map((t) => {

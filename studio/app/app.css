@@ -100,6 +100,7 @@ body.live .canvas.space .frame .hit, body.live .canvas.panning .frame .hit { poi
 .lab .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--faint); align-self: center; }
 .lab .dot.live { background: var(--ok); }
 .lab .dot.loading { background: var(--accent); }
+.lab.in { font-size: 10px; line-height: 13px; padding: 0 4px; border-radius: 3px; background: rgb(20 21 23 / .72); color: #e8e8ea; }
 .lab.row { font-size: 12px; line-height: 16px; color: var(--fg); gap: 8px; overflow: visible; }
 .lab.row b { font-weight: 600; }
 .lab.row.side { font-size: 11px; line-height: 16px; }

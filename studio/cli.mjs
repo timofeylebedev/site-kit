@@ -9,7 +9,8 @@
 // The dev server: --url, else a running one found at the usual addresses (it answers the studio's api/state), else
 // one started here for the run (the site's own Vite, with its own vite.config; run the site's predev step first if
 // its pages are generated, as qq's are: `npm run predev`).
-import { mkdirSync, writeFileSync, rmSync, existsSync } from "node:fs";
+import { mkdirSync, writeFileSync, rmSync, existsSync, readFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
 import { join, resolve } from "node:path";
 import { createRequire } from "node:module";
 import { options, NeedError } from "../lib/config.mjs";
@@ -36,6 +37,12 @@ async function startVite(root) {
   let vite;
   try { vite = await import(req.resolve("vite")); } catch { throw new NeedError(`${SLUG} shoot: no running dev server and no vite in the site; pass --url`); }
   // the site's own config decides the root (qq serves src/); a root given here would override it
+  // a site whose pages are generated before the dev server (qq's predev) gets them generated, as `npm run dev` would
+  let pkg = {}; try { pkg = JSON.parse(readFileSync(join(root, "package.json"), "utf8")); } catch {}
+  if (pkg.scripts?.predev) {
+    const r = spawnSync("npm", ["run", "--silent", "predev"], { cwd: root, stdio: ["ignore", "ignore", "inherit"], shell: process.platform === "win32" });
+    if (r.status !== 0) throw new Error(`the site's predev step failed (npm run predev, exit ${r.status})`);
+  }
   const configFile = ["vite.config.js", "vite.config.mjs", "vite.config.ts", "vite.config.mts"].map((f) => join(root, f)).find((f) => existsSync(f));
   const server = await vite.createServer({ ...(configFile ? { configFile } : { root }), logLevel: "error", server: { port: 0, strictPort: false, open: false } });
   await server.listen();

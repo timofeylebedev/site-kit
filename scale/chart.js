@@ -241,6 +241,7 @@ function zchart(o) {
     if (ptrs.size === 1 && hd && o.onHandle) {
       const h = findHandle(hd.dataset.h); if (!h) return;
       drag = { handle: h.id, id: e.pointerId }; svg.setPointerCapture(e.pointerId); plot.classList.add("editing");
+      focus(h.key);                                                     // the role being dragged, not the one hovered last
       e.preventDefault(); hideTip(); o.onHandle(h, h.y, "start"); return;
     }
     if (ptrs.size === 1 && bd && o.onBound) {

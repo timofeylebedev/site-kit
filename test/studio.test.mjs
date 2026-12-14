@@ -113,10 +113,10 @@ writeFileSync("src/styles/tokens.gen.css", "/* generated */\\n:root {\\n" + line
   const srv = http.createServer((req, res) => api.handle(req, res, req.url.split("?")[0].replace(/^\/api\//, "")));
   await new Promise((ok) => srv.listen(0, "127.0.0.1", ok));
   const base = `http://127.0.0.1:${srv.address().port}/api/`;
-  const post = async (path, body = {}) => (await fetch(base + path, { method: "POST", body: JSON.stringify(body) })).json();
+  const post = async (path, body = {}) => (await fetch(base + path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) })).json();
   const get = async (path) => (await fetch(base + path)).json();
   const read = (p) => readFileSync(join(root, p), "utf8");
-  return { root, cfg, api, post, get, read, close: () => { srv.close(); api.close(); } };
+  return { root, cfg, api, post, get, read, base, close: () => { srv.close(); api.close(); } };
 }
 
 test("settings and boards: the working name in one place, pages without a status, a board's own pages and screens", async () => {
@@ -257,4 +257,17 @@ test("request: the id is the date and the note in ASCII, a Russian note translit
   assert.match(await id("Заголовки карточек мельче пачек"), /^\d{4}-\d\d-\d\d-\d{6}-zagolovki-kartochek-melche-pachek$/);
   assert.match(await id("Make the titles bigger!"), /-make-the-titles-bigger$/);
   assert.match(await id("???"), /-request$/);
+});
+
+test("server: writes only from the studio's own page, as JSON, with numbers", async () => {
+  const s = await site();
+  try {
+    const before = s.read("design/scale.json");
+    const raw = (headers, body) => fetch(s.base + "scale", { method: "POST", headers, body: JSON.stringify(body) });
+    const edit = { edits: [{ path: ["type", "roles", "type/body", "px", 1], value: 20 }] };
+    assert.equal((await raw({ "content-type": "text/plain" }, edit)).status, 415);
+    assert.equal((await raw({ "content-type": "application/json", origin: "https://evil.example" }, edit)).status, 403);
+    assert.equal((await raw({ "content-type": "application/json" }, { edits: [{ path: ["type", "roles", "type/body", "px", 1], value: "20; x" }] })).status, 400);
+    assert.equal(s.read("design/scale.json"), before);
+  } finally { s.close(); }
 });
