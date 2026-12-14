@@ -56,7 +56,7 @@ export default function real(ctx) {
       if (!/^[\w.-]{1,120}$/.test(id) || id.startsWith(".")) return ctx.json(res, 400, { ok: false, error: "name the comment: { comment: \"<id>\" }" });
       const r = await check(S, id, { store: store(), shooter: ctx.shooter, componentPages: componentPages(), comments: comments(), drafts: drafts() });
       if (r.ok) ctx.protoChanged?.();
-      ctx.send({ type: "real-check", comment: id, ok: r.ok, gen: ctx.gen?.() });
+      ctx.send({ type: "real-check", comment: id, ok: !!r.ok, made: r.ok ? (r.removed?.length || 0) + (r.discarded?.length || 0) : 0, gen: ctx.gen?.() });   // made: for the page's one toast
       return ctx.json(res, r.error ? 400 : 200, r);
     }),
   };
