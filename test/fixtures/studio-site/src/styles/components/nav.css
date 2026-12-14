@@ -1,0 +1,9 @@
+/* The navbar: the brand and the links. */
+.nav { border-bottom: 1px solid var(--line); }
+.nav__row { display: flex; align-items: center; justify-content: space-between; gap: var(--gap); padding-block: calc(var(--gap) / 1.5); }
+.nav__brand { font: 700 var(--type-control) / 1 ui-monospace, monospace; text-transform: uppercase; text-decoration: none; }
+.nav__links { display: flex; gap: var(--gap); }
+.nav__link { text-decoration: none; color: var(--g-soft); }
+.nav__link--here { color: var(--g-fg); }
+.foot { padding-block: var(--section-y); }
+.foot__note { color: var(--g-soft); }

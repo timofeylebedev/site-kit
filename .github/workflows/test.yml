@@ -1,5 +1,8 @@
-# The kit's own tests on every push and pull request (npm test: no browser). The peer dependencies a site would
-# bring are installed here without saving, at the versions Flow Medium uses.
+# The kit's own tests on every push and pull request: first those that need no browser (npm test), then every test
+# again with a browser (SITE_KIT_BROWSER=1): the review page, the runtime helpers, the audit's settle and the studio
+# driven in Chromium on its test site (test/studio-harness.mjs, test/fixtures/studio-site). The peer dependencies a
+# site would bring are installed here without saving (Vite too: the studio runs in the site's own dev server), and
+# Playwright's Chromium with the system libraries it needs.
 name: Test
 
 on:
@@ -17,10 +20,17 @@ concurrency:
 jobs:
   test:
     runs-on: ubuntu-24.04
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - run: npm install --no-save --no-package-lock parse5@^8 entities sharp@^0.35 svgo@^4 axe-core@^4.14 playwright@^1.56 rolldown
+      - run: npm install --no-save --no-package-lock parse5@^8 entities sharp@^0.35 svgo@^4 axe-core@^4.14 playwright@^1.56 rolldown vite@^8
       - run: npm test
+      - run: npx playwright install --with-deps chromium
+      # every test file, the browser ones included (they skip without SITE_KIT_BROWSER); two files at a time, so no
+      # more than two Chromiums run at once
+      - run: node --test --test-concurrency=2 test/*.test.mjs
+        env:
+          SITE_KIT_BROWSER: "1"
