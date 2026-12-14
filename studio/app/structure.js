@@ -176,14 +176,10 @@ function pasteTo(target, page, doc) {
   const copied = (clip.items || []).filter((c) => c.page === page).map((c) => find(doc, c.anchor)).filter(Boolean);
   const nextTo = copied.some((c) => c === el || c.parentElement === el.parentElement);
   if (enterable(el) && !nextTo) return { into: el, to: (pg) => ({ parent: anchorOf(el, pg), before: null }) };
-  return {
-    into: el.parentElement,
-    to: (pg) => {
-      let n = el.nextElementSibling;
-      while (n && /^(script|style|template|link)$/.test(n.localName)) n = n.nextElementSibling;
-      return { parent: anchorOf(el.parentElement, pg), before: n ? anchorOf(n, pg) : null };
-    },
-  };
+  // the element after the target now: every pasted element goes before it, so they land in their order
+  let n = el.nextElementSibling;
+  while (n && /^(script|style|template|link)$/.test(n.localName)) n = n.nextElementSibling;
+  return { into: el.parentElement, to: (pg) => ({ parent: anchorOf(el.parentElement, pg), before: n ? anchorOf(n, pg) : null }) };
 }
 function paste() {
   if (!clip || !clip.items.length) { toast("Nothing copied yet: select elements and press ⌘C", { ms: 1800 }); return true; }
