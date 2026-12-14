@@ -5,10 +5,11 @@
 // stand-in applier honours ?sk-proto-skip.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, writeFileSync, mkdirSync, readFileSync, existsSync, readdirSync } from "node:fs";
+import { mkdtempSync, writeFileSync, mkdirSync, readFileSync, existsSync, readdirSync, symlinkSync, realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import http from "node:http";
+const KIT = resolve(import.meta.dirname, "..");
 import { loadConfig } from "../lib/config.mjs";
 import { settingsOf } from "../studio/settings.mjs";
 import { createServer } from "../studio/server.mjs";
@@ -51,6 +52,10 @@ function fakeStore(ops) {
 
 async function site({ refuse = 100 } = {}) {
   const root = mkdtempSync(join(tmpdir(), "kit-real-"));
+  // the site's Playwright is the kit's (the check in Chromium): CI installs it into the kit only
+  const nm = join(root, "node_modules"), kitNm = join(KIT, "node_modules");
+  mkdirSync(nm);
+  for (const e of ["playwright", "playwright-core"]) if (existsSync(join(kitNm, e))) symlinkSync(realpathSync(join(kitNm, e)), join(nm, e), "dir");
   for (const d of ["design", "src/styles", "src/templates", "src/data", "design/prototype/drafts/opt-1", "design/prototype/drafts/opt-2"]) mkdirSync(join(root, d), { recursive: true });
   writeFileSync(join(root, "design/scale.json"), SCALE);
   writeFileSync(join(root, "design/colors.json"), COLOURS);
