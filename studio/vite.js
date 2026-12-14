@@ -53,6 +53,7 @@ export function studio(options = {}) {
       server.watcher.add(api.watched());
       server.watcher.on("change", (f) => api.onFile(f));
       server.watcher.on("add", (f) => api.onFile(f));
+      server.watcher.on("unlink", (f) => api.onFile(f));                    // a draft discarded by the CLI: the board hears it
       server.httpServer?.once("close", () => api.close());
       server.middlewares.use(async (req, res, next) => {
         const url = req.url || "";
