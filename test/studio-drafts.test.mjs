@@ -13,6 +13,8 @@ import { draftsStore, select, normPage, slugOf, dress, serve, findNode, anchorOf
 import { createServer } from "../studio/server.mjs";
 import { run } from "../studio/commands/drafts.mjs";
 import { parse } from "parse5";
+import { settingsOf } from "../studio/settings.mjs";
+import protoRoutes, { targetPage } from "../studio/routes/proto.mjs";
 
 const sk = (file, line, k) => ` data-sk="src/templates/${file}:${line}:1" data-sk-k="${k}"`;
 const LAYOUT = (main, title = "Home — Test") => `<!doctype html>
@@ -165,6 +167,35 @@ test("drafts: a draft's page takes its base page's ops too, but not those inside
     assert.deepEqual([pl.page, pl.ops.map((x) => x.id), pl.base, pl.section, pl.without], [`draft:${opt.id}`, ["o-card", "o-mine"], "", true, ["o-title", "o-move"]]);
     assert.deepEqual((await srv.payload("")).ops.map((x) => x.id), ["o-card", "o-title", "o-move"], "the page itself: unchanged");
   } finally { srv.close(); }
+});
+
+test("drafts: a selector on a draft's page is found at the draft's own address; only the site's pages and drafts that exist", async () => {
+  const root = site(), cfg = await loadConfig(root), S = settingsOf(cfg);
+  const s = draftsStore(cfg, { viteRoot: join(root, "src") });
+  const d = s.createOption("catalog/", null, "Calm");
+  // the translation: draft:<id> → its page and ?sk-draft=<id>; a listed page as it is; anything else refused
+  assert.deepEqual(targetPage(S, `draft:${d.id}`, (id) => s.get(id)), { path: "catalog/", query: "sk-draft=catalog-calm" });
+  assert.deepEqual(targetPage(S, "catalog/", () => null), { path: "catalog/", query: "" });
+  assert.deepEqual(targetPage(S, "", () => null), { path: "", query: "" });
+  for (const bad of ["https://example.com/", "//example.com/", "http:x", "nope/", "../", "/catalog/"]) assert.throws(() => targetPage(S, bad, () => null), /no page/, bad);
+  assert.throws(() => targetPage(S, "draft:nope", (id) => s.get(id)), /no draft «nope»/);
+  // through the route (POST proto/ops), with a stand-in browser that says where it was asked to open
+  const calls = [], added = [];
+  const ctx = {
+    S, cfg, json: (res, code, body) => ({ code, body }), tokens: () => null, protoChanged() {}, pgen: () => 1, history: () => [],
+    store: { add: (ops) => { added.push(...ops); return { ok: true, ops }; } },
+    shooter: { evaluate: async (path, w, h, script, o = {}) => { calls.push({ path, query: o.query, page: /anchorOf\(el, ("[^"]*")\)/.exec(script)?.[1] }); return [{ page: "draft:catalog-calm", k: "catalog|h1|0", n: 0 }]; }, why: () => null, lastError: () => null },
+  };
+  const R = protoRoutes(ctx);
+  const ok = await R["POST proto/ops"]({}, {}, { body: { add: [{ kind: "text", target: { page: `draft:${d.id}`, selector: "h1" }, text: "Новое" }] } });
+  assert.equal(ok.code, 200, JSON.stringify(ok.body));
+  assert.deepEqual(calls, [{ path: "catalog/", query: "sk-draft=catalog-calm", page: '"draft:catalog-calm"' }], "the draft's page and ?sk-draft, the anchor still on draft:<id>");
+  assert.equal(added[0].target.page, "draft:catalog-calm");
+  for (const page of ["https://example.com/", "draft:nope", "gone/"]) {
+    const r = await R["POST proto/ops"]({}, {}, { body: { add: [{ kind: "text", target: { page, selector: "h1" }, text: "x" }] } });
+    assert.equal(r.code, 400, page); assert.match(r.body.message, /no (page|draft)/);
+  }
+  assert.equal(calls.length, 1, "a refused page never opens a browser");
 });
 
 test("drafts: what cannot be made says why", async () => {

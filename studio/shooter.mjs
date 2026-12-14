@@ -122,8 +122,8 @@ export function createShooter(cfg, { baseUrl = () => null, log = () => {}, max =
     /** open a page at w × h (with `query` added to its address) and run fn(page) on it; null when it cannot */
     withPage,
     /** run a script (its text: a function body's value) in a page of the dev server at w × h, and return its value */
-    async evaluate(path, w, h, script, { base } = {}) {
-      return withPage(path, w, h, (page) => page.evaluate(script), { base });
+    async evaluate(path, w, h, script, { base, query } = {}) {
+      return withPage(path, w, h, (page) => page.evaluate(script), { base, query });
     },
     async close() { const b = browser; browser = null; if (b) await b.close().catch(() => {}); },
   };
