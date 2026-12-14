@@ -39,18 +39,21 @@ export const enterable = (el) => !!el && !VOID.has(el.localName) && childrenOf(e
  * The elements a marquee takes in a document: every shown element whose box lies inside the rectangle (in the
  * document's viewport coordinates, { left, top, right, bottom }) and whose parent's box does not, in document order.
  * So a marquee round three cards takes the three cards, not their titles and prices, and not the grid (Figma takes the
- * topmost layers inside it the same way). A box that clips its children and misses the rectangle is not looked into.
+ * topmost layers inside it the same way). With `view` (the part of the page a frame shows), an element is judged by
+ * the part of it in view, and one wholly out of view is never taken: a card taller than the screen is taken by a
+ * marquee round what the frame shows of it. A box that clips its children and misses the rectangle is not looked into.
  */
-export function marqueePick(doc, rect) {
+export function marqueePick(doc, rect, view = null) {
   const out = [], pad = 0.5;
-  const inside = (r) => r.left >= rect.left - pad && r.right <= rect.right + pad && r.top >= rect.top - pad && r.bottom <= rect.bottom + pad;
+  const clip = (r) => (view ? { left: Math.max(r.left, view.left), top: Math.max(r.top, view.top), right: Math.min(r.right, view.right), bottom: Math.min(r.bottom, view.bottom) } : r);
+  const inside = (r) => r.right > r.left && r.bottom > r.top && r.left >= rect.left - pad && r.right <= rect.right + pad && r.top >= rect.top - pad && r.bottom <= rect.bottom + pad;
   const meets = (r) => r.left < rect.right && r.right > rect.left && r.top < rect.bottom && r.bottom > rect.top;
   const walk = (el) => {
     for (const c of el.children) {
       if (skipped(c)) continue;
       const r = c.getBoundingClientRect();
       const sized = r.width > 0 && r.height > 0;
-      if (sized && inside(r) && shown(c)) { out.push(c); continue; }
+      if (sized && inside(clip(r)) && shown(c)) { out.push(c); continue; }
       if (c.localName === "svg") continue;
       // its children may stand outside it (positioned, overflowing, display: contents): look inside unless it clips
       if (!sized || meets(r) || !clips(c)) walk(c);

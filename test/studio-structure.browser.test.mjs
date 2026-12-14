@@ -156,6 +156,8 @@ describe("structure ops in the applier, and the canvas's rules", { skip: !on && 
         three: C.marqueePick(document, around(cards.slice(0, 3))).map(name),
         insideOne: C.marqueePick(document, around([cards[0].querySelector("h3"), cards[0].querySelector("p")], 1)).map(name),
         nothing: C.marqueePick(document, { left: 0, top: 0, right: 5, bottom: 5 }).length,
+        // a frame that shows only the top half of the first row: the cards are judged by what it shows of them
+        halfInView: (() => { const r = around(cards.slice(0, 3)), view = { left: 0, top: 0, right: 900, bottom: c0.top + 50 }; return [C.marqueePick(document, { ...r, bottom: view.bottom + 10 }, view).map(name), C.marqueePick(document, { ...r, bottom: view.bottom + 10 }).map(name)]; })(),
         gridFlow: C.flowOf(document.querySelector(".grid")),
         listFlow: C.flowOf(document.querySelector(".list")),
         rightOfCard0: (() => { const d = C.dropAt(document, c0.right - 10, c0.top + c0.height / 2, []); return { parent: name(d.parent), before: name(d.before), axis: d.line.axis, x: Math.round(d.line.x) }; })(),
@@ -172,6 +174,7 @@ describe("structure ops in the applier, and the canvas's rules", { skip: !on && 
     assert.deepEqual(r.three, ["slug=kenya", "slug=ethiopia", "slug=brazil"], "the cards, not their insides, not the grid");
     assert.deepEqual(r.insideOne, ["card__name", "card__note"]);
     assert.equal(r.nothing, 0);
+    assert.deepEqual(r.halfInView, [["slug=kenya", "slug=ethiopia", "slug=brazil"], ["card__name", "card__name", "card__name"]], "round the part in view: the cards; without a view, half a card is not inside (its titles are)");
     assert.deepEqual(r.gridFlow, { axis: "x", rev: false }, "a grid that wraps is a row");
     assert.deepEqual(r.listFlow, { axis: "y", rev: false });
     assert.deepEqual(r.rightOfCard0, { parent: "grid", before: "slug=ethiopia", axis: "x", x: 215 }, "the line in the middle of the gap");

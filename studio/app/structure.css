@@ -7,6 +7,8 @@
 /* what it would take: in each frame it crosses */
 .hl.sk-mq { border: calc(1px / var(--k, 1)) solid var(--accent); background: rgb(13 153 255 / .06); }
 body.sk-marqueeing .hl.hover { display: none; }
+/* a drag on the canvas never selects the panels' text */
+body.sk-marqueeing, body.sk-dragging { -webkit-user-select: none; user-select: none; }
 
 /* a drag: the ghosts of the dragged elements follow the pointer; the original stays until the drop */
 body.sk-dragging, body.sk-dragging * { cursor: grabbing !important; }

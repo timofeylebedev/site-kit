@@ -229,6 +229,7 @@ function startMarquee(e, frame0) {
   const x0 = e.clientX, y0 = e.clientY, add = e.shiftKey;
   let moved = false, raf = 0, last = e, hits = [];
   document.body.classList.add("sk-marqueeing");
+  try { getSelection().removeAllRanges(); } catch {}
   const rectNow = () => ({ left: Math.min(x0, last.clientX), top: Math.min(y0, last.clientY), right: Math.max(x0, last.clientX), bottom: Math.max(y0, last.clientY) });
   const compute = () => {
     raf = 0;
@@ -242,9 +243,10 @@ function startMarquee(e, frame0) {
       const fr = f.el.getBoundingClientRect();
       if (r.right <= fr.left || r.left >= fr.right || r.bottom <= fr.top || r.top >= fr.bottom) continue;
       const doc = f.doc(); if (!doc) continue;
-      // the rectangle in the frame's page, clipped to what the frame shows (a box half out of view is not inside)
-      const local = { left: Math.max(0, (r.left - fr.left) / k), top: Math.max(0, (r.top - fr.top) / k), right: Math.min(f.w, (r.right - fr.left) / k), bottom: Math.min(f.h, (r.bottom - fr.top) / k) };
-      for (const el of marqueePick(doc, local)) { hits.push([f, el]); drawIn(f, "sk-mq", el.getBoundingClientRect()); }
+      // the rectangle in the frame's page; what it takes is judged by what the frame shows of each element (a card
+      // taller than the screen is taken by a marquee round the part of it in view)
+      const local = { left: (r.left - fr.left) / k, top: (r.top - fr.top) / k, right: (r.right - fr.left) / k, bottom: (r.bottom - fr.top) / k };
+      for (const el of marqueePick(doc, local, { left: 0, top: 0, right: f.w, bottom: f.h })) { hits.push([f, el]); drawIn(f, "sk-mq", el.getBoundingClientRect()); }
     }
   };
   const move = (ev) => {

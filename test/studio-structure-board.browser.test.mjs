@@ -115,7 +115,7 @@ describe("structure on the board", { skip }, () => {
     assert.deepEqual(s.changed(), []);
   });
 
-  test("a drag on the empty canvas draws a marquee and takes the topmost elements of the frames inside it; a click there clears", async () => {
+  test("a drag on the empty canvas draws a marquee and takes the topmost elements of the frame inside it; a click there clears", async () => {
     // the whole 390 home frame in view, the empty canvas around it
     const box = await s.page.evaluate(() => {
       const b = window.__studio.board, f = b.frames().find((f) => f.page === "" && f.w === 390 && f.kind === "board");
@@ -127,7 +127,9 @@ describe("structure on the board", { skip }, () => {
     const empty = { x: box.left - 40, y: box.top - 30 };
     assert.ok(await s.page.evaluate(([x, y]) => { const t = document.elementFromPoint(x, y); return t.id === "canvas" || t.id === "world" || t.classList.contains("labels"); }, [empty.x, empty.y]), "the start is the empty canvas");
     await s.drag(empty, { x: box.right + 20, y: box.bottom + 20 });
-    const sel = await s.waitSelection((x) => x.length > 1);
+    // the whole frame in the marquee: the page's topmost boxes in view (here its <main>), not their insides
+    const sel = await s.waitSelection((x) => x.length > 0);
+    assert.ok(sel.some((x) => x.tag === "main"), JSON.stringify(sel.map((x) => x.tag)));
     assert.ok(sel.every((x) => x.frameId === "board::390x844"), "only the frame inside the marquee");
     const nested = await s.page.evaluate(() => { const els = window.__studio.app.sel.items.map((i) => i.el); return els.some((a) => els.some((b) => a !== b && a.contains(b))); });
     assert.equal(nested, false, "no element of the selection holds another");
