@@ -3,6 +3,7 @@ import { app, api, on, emit, toast, store, esc } from "./state.js";
 import { createBoard } from "./board.js";
 import { createDock } from "./dock.js";
 import { initPanel } from "./panel.js";
+import { registerDesign } from "./design.js";
 import { openSend } from "./claude.js";
 import { shell } from "./shell.js";
 import { sel } from "./selection.js";
@@ -51,6 +52,7 @@ async function start() {
 
   // ── the dock and the panel ──
   const dock = createDock($("#dock-body"), board);
+  registerDesign();                                                 // the Design tab (app/design.js), first on the right
   shell.right("inspect", { title: "Inspect", order: 20, mount: (el) => initPanel(el, dock.editors) });
   openBoard(store.get("board", app.state.board || "default"));
 

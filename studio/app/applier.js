@@ -124,8 +124,12 @@
     for (const sh of doc.styleSheets) { if (sh.ownerNode && (sh.ownerNode.hasAttribute("data-sk-proto") || sh.ownerNode.hasAttribute("data-sk-tokens") || sh.ownerNode.hasAttribute("data-sk-preview"))) continue; try { walk(sh.cssRules, []); } catch {} }
     return out;
   }
+  // a patched rule is put back whole, as its text was: a longhand written through a shorthand with var() (qq's
+  // .btn: font: 700 var(--type-control) / 1 …) reads as "" one by one, and removing it would break the shorthand
+  function keep(list, rule) { if (!list.some((u) => u.rule === rule)) list.push({ rule, css: rule.style.cssText }); }
+  function restore(list) { for (const u of list.reverse()) { try { u.rule.style.cssText = u.css; } catch {} } }
   function styleComponents(ops) {
-    for (const u of compUndo.reverse()) { try { if (u.value) u.rule.style.setProperty(u.prop, u.value, u.priority); else u.rule.style.removeProperty(u.prop); } catch {} }
+    restore(compUndo);
     compUndo = [];
     let missing = 0;
     for (const op of ops) {
@@ -133,7 +137,7 @@
       const rules = rulesFor(op.rule.selector, op.rule.at || []);
       if (!rules.length) { missing++; continue; }
       for (const r of rules) for (const [p, v] of Object.entries(op.props || {})) {
-        compUndo.push({ rule: r, prop: p, value: r.style.getPropertyValue(p), priority: r.style.getPropertyPriority(p) });
+        keep(compUndo, r);
         r.style.setProperty(p, v.value, r.style.getPropertyPriority(p));
       }
     }
@@ -152,6 +156,7 @@
     applied = applied.slice(0, same);
     for (const op of struct.slice(same)) applied.push({ id: op.id, sig: sigOf(op), undo: applyOne(op) });
     sheetEl("data-sk-proto").textContent = styleElements(ops);
+    restore(previewUndo); previewUndo = [];                              // the preview's text sits on top: off first, on again below
     const missing = styleComponents(ops);
     sheetEl("data-sk-tokens").textContent = payload.tokensCss || "";
     if (previewSpec) preview(previewSpec);
@@ -169,14 +174,14 @@
         for (const a of op.targets || []) { const el = find(doc, a); if (el) el.setAttribute("data-sk-pv", ((el.getAttribute("data-sk-pv") || "") + " p" + i).trim()); }
         css.push(`[data-sk-pv~="p${i}"] { ${decl(op.props)} }`);
       } else if (op.kind === "style" && op.scope === "component") {
-        for (const r of rulesFor(op.rule.selector, op.rule.at || [])) for (const [p, v] of Object.entries(op.props || {})) { previewUndo.push({ rule: r, prop: p, value: r.style.getPropertyValue(p), priority: r.style.getPropertyPriority(p) }); r.style.setProperty(p, v.value); }
+        for (const r of rulesFor(op.rule.selector, op.rule.at || [])) for (const [p, v] of Object.entries(op.props || {})) { keep(previewUndo, r); r.style.setProperty(p, v.value); }
       }
     });
     sheetEl("data-sk-preview").textContent = css.join("\n");
     for (const [n, v] of Object.entries(spec.vars || {})) { doc.documentElement.style.setProperty(n, v); previewVars.push(n); }
   }
   function endPreview(keepSpec) {
-    for (const u of previewUndo.reverse()) { try { if (u.value) u.rule.style.setProperty(u.prop, u.value, u.priority); else u.rule.style.removeProperty(u.prop); } catch {} }
+    restore(previewUndo);
     previewUndo = [];
     for (const n of previewVars) doc.documentElement.style.removeProperty(n);
     previewVars = [];
@@ -204,6 +209,6 @@
   import("/@vite/client").then(({ createHotContext }) => {
     const hot = createHotContext("/__site-kit-proto");
     hot.on("site-kit:proto", (data) => { if (!data || data.gen !== payload.gen) refetch(); });
-    hot.on("vite:afterUpdate", () => styleComponents((payload.ops || []).filter((o) => !skip.has(o.id))));
+    hot.on("vite:afterUpdate", () => { restore(previewUndo); previewUndo = []; styleComponents((payload.ops || []).filter((o) => !skip.has(o.id))); if (previewSpec) preview(previewSpec); });
   }).catch(() => {});
 })();
