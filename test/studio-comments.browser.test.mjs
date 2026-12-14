@@ -19,7 +19,8 @@ describe("comments on the canvas", { skip }, () => {
   const comment = (cid) => JSON.parse(readFileSync(join(s.root, "design/comments", cid + ".json"), "utf8"));
   const cli = (...args) => spawnSync(process.execPath, [join(KIT, "bin/site-kit.mjs"), "studio", ...args], { cwd: s.root, encoding: "utf8", env: { ...process.env, SITE_KIT_ROOT: s.root } });
   const pins = (cid) => s.page.evaluate((cid) => window.__studio.board.frames().filter((f) => f.hl.querySelector(`.cpin[data-id="${cid}"]`)).map((f) => f.id).sort(), cid);
-  before(async () => { s = await openStudio(); }, { timeout: 90000 });
+  // Layers is the left panel shown first (the lowest order); these tests read the Comments panel, so they show it
+  before(async () => { s = await openStudio(); await s.page.click('#left-tabs [data-id="comments"]'); }, { timeout: 90000 });
   after(async () => { await s?.close(); });
 
   test("C, a click on an element, a note: a comment for Claude pinned to that element in every frame of its page", async () => {

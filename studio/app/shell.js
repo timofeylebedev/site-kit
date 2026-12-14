@@ -33,7 +33,9 @@ function tabs(map, strip, body, storeKey, onShow) {
     if (!el.parentNode) body.appendChild(el);
     map.set(id, { id, el, mounted: false, ...spec });
     draw();
-    if (!current || (wanted === id && current !== wanted)) show(id, false);
+    // the tab chosen last time; until there is one, the lowest order (Layers before Comments, Design before Inspect)
+    const ord = (x) => x?.order ?? 50;
+    if (!current || (wanted === id && current !== wanted) || (!map.has(wanted) && current !== wanted && ord(map.get(id)) < ord(map.get(current)))) show(id, false);
     return map.get(id);
   };
   strip.addEventListener("click", (e) => { const b = e.target.closest("button[data-id]"); if (b) show(b.dataset.id); });

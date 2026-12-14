@@ -220,6 +220,7 @@ app.dock        // dock.js: the scale's chart under the board; events "dock-draf
 app.comments    // comments.js: { list(), focus(id), … }; posts api/comments/update; a thread's element says data-id
 app.drafts      // drafts.js: { refresh, flush, list, rows, pending }; event "draft-keep"
 app.structure   // structure.js: { move(frame, els, to, { duplicate }), duplicate, remove, copy, cut, paste, dropAt, clipboard }
+app.layers      // layers.js (tree logic in layers-tree.js, no DOM globals): { rows, search, buildAll, expandAll, collapseAll, stats, frame, refresh }
 app.real        // real.js: { menu, open, check, close, state() → { menu, stage, comment, kept, waiting } }
 app.metrics     // timings: boardLoad, makeReal, lastStructure, lastMarquee, …
 events: "component-target" { selector, file, line, at } (the Components page's rule, for the Design tab),
