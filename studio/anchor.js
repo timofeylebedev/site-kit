@@ -86,7 +86,9 @@ export function anchorOf(el, page = "") {
 /** the element an anchor names in a document, or null */
 export function find(doc, a) {
   if (!a || !doc) return null;
-  if (a.p) { try { const el = doc.querySelector(`[${ATTR.made}="${esc(doc, a.p)}"]`); if (el) return el; } catch {} }
+  // an element an op made is that op's, or nothing: when its op is not applied (undone, taken away), no look-alike may
+  // stand in for it (a delete of a copy would take the original)
+  if (a.p) { try { return doc.querySelector(`[${ATTR.made}="${esc(doc, a.p)}"]`); } catch { return null; } }
   if (a.k) {
     const c = candidates(doc, a.k, a.items || []);
     if (c[a.n || 0]) return c[a.n || 0];

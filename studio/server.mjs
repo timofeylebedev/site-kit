@@ -142,7 +142,9 @@ export function createServer(cfg, options = {}) {
   // at-rule as the source writes it, the page has it resolved, so the applier needs both
   let customMedia = null;
   const customMediaNow = () => (customMedia ??= customMediaOf(cssFiles()));
-  const payload = async (page) => ({ gen: pgen, page, ops: store.forPage(page), tokensCss: (await tokensCss()).css || "", customMedia: customMediaNow() });
+  // a draft's page (draft:<id>) also takes its base page's ops: studio/drafts.mjs draftOps (CONTRACTS.md §8)
+  const opsOf = async (page) => (page.startsWith("draft:") ? (await import("./drafts.mjs")).draftOps(cfg, page, store.read().ops) : { ops: store.forPage(page) });
+  const payload = async (page) => ({ gen: pgen, page, ...(await opsOf(page)), tokensCss: (await tokensCss()).css || "", customMedia: customMediaNow() });
   const touchesTokens = (e) => !!e && e.files.some((f) => f.file === S.scale || f.file === S.colours);
   const history = () => ({ undo: journal.done.at(-1)?.label || null, redo: journal.undone.at(-1)?.label || null, done: journal.done.length, undone: journal.undone.length,
     undoTokens: touchesTokens(journal.done.at(-1)), redoTokens: touchesTokens(journal.undone.at(-1)) });
@@ -274,8 +276,17 @@ export function createServer(cfg, options = {}) {
       if (path === "boards") return json(res, 200, boards());
       if (path === "snap") {
         const w = +q("w"), h = +q("h"), page = q("page") || "";
-        if (!(w > 100 && w < 5000 && h > 100 && h < 5000) || !S.pages.some((p) => p.path === page)) return json(res, 400, { error: "no such frame" });
-        const png = await shooter.snap(page, w, h, gen);
+        if (!(w > 100 && w < 5000 && h > 100 && h < 5000)) return json(res, 400, { error: "no such frame" });
+        // a draft's frame (draft:<id>): its page with ?sk-draft=<id>, the picture kept until its files change
+        let path = page, query = "", stamp = gen;
+        if (page.startsWith("draft:")) {
+          const { draftsStore } = await import("./drafts.mjs"), st = draftsStore(cfg), d = st.get(page.slice(6));
+          if (!d) return json(res, 400, { error: "no such draft" });
+          path = d.page; query = `sk-draft=${d.id}`;
+          const f = join(st.dir, d.id);
+          stamp = `${gen}.${pgen}.` + readdirSync(f).map((x) => { try { return statSync(join(f, x)).mtimeMs; } catch { return 0; } }).join(".");
+        } else if (!S.pages.some((p) => p.path === page)) return json(res, 400, { error: "no such frame" });
+        const png = await shooter.snap(path, w, h, stamp, query);
         if (!png) return json(res, 503, { error: shooter.explain() || "no browser", command: shooter.problem()?.command || null });
         res.writeHead(200, { "content-type": "image/jpeg", "cache-control": "no-store" }); res.end(png); return;
       }

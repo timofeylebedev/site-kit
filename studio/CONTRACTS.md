@@ -95,7 +95,12 @@ without it; `?sk-proto-skip=o-1,o-2` without those ops (how «make it real» che
 
 ```js
 Payload = { gen, page, ops: [Op…],     // element and structure ops of this page, component ops, in order
-            tokensCss: ":root{--type-h2:…}" }   // the declarations the token ops change (§5), appended last
+            tokensCss: ":root{--type-h2:…}",    // the declarations the token ops change (§5), appended last
+            customMedia: { "--mouse": "(hover: hover) and (pointer: fine)" },   // the styles' @custom-media: a
+                                                // component op names its at-rule as written; the page has it resolved
+            base?, section?, without? }         // a draft's page (draft:<id>): its base page's ops come too (base),
+                                                // but a section option's (section: true) leave out the ids in
+                                                // `without`, those landing inside its own markup (data-sk-option)
 ```
 
 `applier.js` resolves anchors with `anchor.js`; element styles go into one `<style data-sk-proto>` as
@@ -103,7 +108,11 @@ Payload = { gen, page, ops: [Op…],     // element and structure ops of this pa
 stylesheet (so `@container` overrides still win, as they would in the code); structure ops change the DOM and keep an
 undo for each, so removing an op takes it back without a reload. It listens on Vite's socket for `site-kit:proto` and
 fetches `api/proto/page?page=` again. In the page it exposes `window.__skProto = { apply(payload), preview(ops),
-endPreview(), applied() }`: the studio calls it in its frames for instant feedback while a value is scrubbed.
+endPreview(), applied(), payload(), anchorOf, find }`: the studio calls it in its frames for instant feedback while a
+value is scrubbed. A served page that a source-mapped page writer produced carries `data-sk…` attributes; the
+plugin's build half (`buildGuard`) fails any build whose HTML has them. An anchor with `p` (an element an op made)
+resolves only to that element or to nothing, never to a look-alike, so a change meant for a copy never lands on the
+original once the copy's op is gone.
 
 ## 5. Tokens: checked on a copy
 
@@ -151,8 +160,11 @@ design/prototype/drafts/<id>/draft.json
                             + index.html (a whole page) or section.html (a section of `page`), and style.css
 ```
 
-A draft is served at `/__studio/draft/<id>/` through Vite's `transformIndexHtml`, with `<base href="/<page>">` so the
-site's relative addresses work. A section option is its base page with the section's element replaced. The CLI:
+A draft is served at its page's own address, `/<page>?sk-draft=<id>` (`/__studio/draft/<id>/` redirects there),
+through Vite's `transformIndexHtml`, so the site's relative addresses work. A section option is its base page with the
+section's element replaced (marked `data-sk-option="<id>"`). On the board (`app/drafts.js`) each is a row; Keep emits
+`"draft-keep"` draft; `app.drafts = { refresh, flush, list, rows, pending }`; proto.js asks `app.proto.draftOps(frame,
+sk, page, payload)` for a draft frame's ops. The CLI:
 
 ```
 site-kit studio comments [--open] [--claude]        site-kit studio reply <id> "<text>"   site-kit studio done <id>
@@ -199,6 +211,24 @@ board.zoomToFrames([frame]) · board.reveal()
 events: "pick" { frame, el, add }, "canvas-hover" { frame, el } | null, "row-click" { row, event }, "frame-live" frame,
         "view-shown" id, "server" (every SSE event of api/events, e.g. { type: "comments", id }), "proto-menu" button (the top bar's prototype pill), "left-added"
 ```
+
+The parts' own handles, for tests and for each other:
+
+```js
+app.tokens      // tokens.js: the scale and colours as the prototype has them; panel.js and dock.js read it
+app.dock        // dock.js: the scale's chart under the board; events "dock-draft", "dock-screen", "tokens-refused"
+app.comments    // comments.js: { list(), focus(id), … }; posts api/comments/update; a thread's element says data-id
+app.drafts      // drafts.js: { refresh, flush, list, rows, pending }; event "draft-keep"
+app.structure   // structure.js: { move(frame, els, to, { duplicate }), duplicate, remove, copy, cut, paste, dropAt, clipboard }
+app.real        // real.js: { menu, open, check, close, state() → { menu, stage, comment, kept, waiting } }
+app.metrics     // timings: boardLoad, makeReal, lastStructure, lastMarquee, …
+events: "component-target" { selector, file, line, at } (the Components page's rule, for the Design tab),
+        "real-check" { comment, ok, made } (a check passed or not, from the page or the CLI)
+```
+
+«Make it real» posts `real/start` twice (the token ids first, then the rest), so the dialog shows true steps and a
+refused token build stops before a request is made; `real/plan?ids=` re-reads the plan for the ticked ids. An op
+written by the studio itself (a check, a make-real) says `by: "Studio"`.
 
 The top bar has `#comment-btn` (comments part: the C tool) and `#proto-btn` (make it real: its menu). ⇧C opens Send to
 Claude. Styles: each part's own `app/<part>.css`, loaded with `shell.sheet`, on the shared variables of `app.css`
