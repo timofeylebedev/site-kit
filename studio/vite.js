@@ -77,19 +77,22 @@ export function studio(options = {}) {
       server.watcher.add(api.watched());
       server.watcher.on("change", (f) => api.onFile(f));
       server.watcher.on("add", (f) => api.onFile(f));
+      server.watcher.on("unlink", (f) => api.onFile(f));                    // a draft discarded by the CLI: the board hears it
       server.httpServer?.once("close", () => api.close());
       server.middlewares.use(async (req, res, next) => {
         const url = req.url || "";
         if (url === ROUTE.slice(0, -1)) { res.writeHead(302, { location: ROUTE }); res.end(); return; }
-        if (!url.startsWith(ROUTE)) return next();
+        // a draft, an option or a new page at its page's own address, /<page>?sk-draft=<id> (CONTRACTS.md §7)
+        const atPage = !url.startsWith(ROUTE) && /[?&]sk-draft=/.test(url);
+        if (!url.startsWith(ROUTE) && !atPage) return next();
         if (!base) setBase();
-        const path = decodeURIComponent(url.slice(ROUTE.length).split("?")[0]);
-        if (path.startsWith("api/")) return api.handle(req, res, path.slice(4));
+        const path = atPage ? null : decodeURIComponent(url.slice(ROUTE.length).split("?")[0]);
+        if (path?.startsWith("api/")) return api.handle(req, res, path.slice(4));
         // drafts, options and new pages (CONTRACTS.md §7): studio/drafts.mjs serves them through Vite's own HTML transform
-        if (path.startsWith("draft/")) {
+        if (atPage || path.startsWith("draft/")) {
           let drafts = null;
           try { drafts = await import("./drafts.mjs"); } catch (e) { if (e.code !== "ERR_MODULE_NOT_FOUND") logger.warn(`${NAME}: drafts: ${e.message}`); }
-          if (drafts?.serve) return drafts.serve({ server, api, req, res, path: path.slice(6), cfg });
+          if (drafts?.serve) return drafts.serve({ server, api, req, res, path: atPage ? null : path.slice(6), cfg });
           res.writeHead(404); res.end("no drafts here yet"); return;
         }
         // the applier, as one classic script: anchor.js (its exports dropped) and app/applier.js, in one scope

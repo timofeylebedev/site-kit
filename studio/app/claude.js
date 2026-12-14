@@ -1,5 +1,7 @@
 // «Send to Claude»: a note, the selection (page, selector, classes, tokens, rules, template) and pictures of the
-// selected element in every frame of the board, written by the server as a request folder an agent picks up.
+// selected element in every frame of the board. It is a comment for Claude, pinned to the selected element (POST
+// comments { request: true }), and the server writes the same request folder as before, which the comment names: an
+// agent finds the comment (site-kit studio comments --open --claude), reads the request and answers in the thread.
 import { app, api, esc, r1, toast } from "./state.js";
 
 export function openSend() {
@@ -8,7 +10,7 @@ export function openSend() {
   const b = app.board;
   const frames = b.pagesCount() * b.sizesCount();
   modal.innerHTML = `<div class="dialog" role="dialog" aria-modal="true" aria-labelledby="cl-h">
-    <header><h2 id="cl-h">Send to Claude</h2><p class="sub">Writes a request into <code>${esc(app.state.requests || "design/requests")}/</code> for an agent to pick up, with pictures from every frame of the board.</p></header>
+    <header><h2 id="cl-h">Send to Claude</h2><p class="sub">Leaves a comment for Claude${sel ? " on the selected element" : ""}, with a request in <code>${esc(app.state.requests || "design/requests")}/</code>: the selection and pictures from every frame of the board. Claude answers in the comment's thread.</p></header>
     <div class="body">
       <textarea id="cl-note" placeholder="What should change? (e.g. «The card titles feel too big on phones; bring them closer to the body text.»)" aria-label="Note"></textarea>
       <div class="summary">${sel ? `Selection: <code>${esc(sel.selector)}</code> on <b>${esc(pageTitle(sel.page))}</b> at ${sel.frame.w} × ${sel.frame.h}<br>${n(sel.tokens.filter((t) => t.kind !== "other").length, "token")} · ${n(sel.rules.filter((r) => r.active).length, "rule")} · ${n((sel.template || []).length, "template line")}`
@@ -28,8 +30,14 @@ export function openSend() {
     if (!note.value.trim()) { note.focus(); note.placeholder = "A request needs a note."; return; }
     send.disabled = true; send.innerHTML = `<span class="spin"></span> Taking ${frames} pictures…`;
     const t0 = performance.now();
-    const res = await api("request", {
+    const it = app.selection;
+    const res = await api("comments", {
+      request: true,
       note: note.value.trim(),
+      by: "Tim",
+      page: it?.anchor?.page ?? sel?.page ?? b.pages()[0] ?? "",
+      anchor: it?.anchor || null,
+      frame: sel?.frame || null,
       selection: sel ? {
         page: sel.page, selector: sel.selector, kind: sel.kind || null, tag: sel.tag, text: sel.text, classes: sel.classes, frame: sel.frame,
         tokens: sel.tokens.filter((t) => t.kind !== "other").map((t) => ({ css: t.css, kind: t.kind, role: t.role, colour: t.colour || null, via: t.via || null, prop: t.prop, now: t.now != null ? r1(t.now) : null, value: t.value || null, ends: t.role ? app.scale.roles.find((r) => r.name === t.role)?.px : null })),
@@ -40,9 +48,10 @@ export function openSend() {
     });
     if (!res.ok) { send.disabled = false; send.textContent = "Send"; toast("The request was not written", { kind: "err", detail: res.error || "" }); return; }
     close();
-    const s = ((performance.now() - t0) / 1000).toFixed(1);
-    if (res.failed && !res.shots) toast(`Request written without pictures: ${res.dir}/`, { kind: "err", detail: `No frame could be pictured: ${res.why || "the browser did not start"}. The note and the selection are in the request.` });
-    else toast(`Request written: ${res.dir}/ · ${res.shots} pictures${res.missing ? `, ${res.missing} frames without the element` : ""}${res.failed ? `, ${res.failed} failed (${res.why || "?"})` : ""} · ${s} s`, { ms: 9000 });
+    app.comments?.load();
+    const s = ((performance.now() - t0) / 1000).toFixed(1), rq = res.request || {};
+    if (rq.failed && !rq.shots) toast(`Comment for Claude, without pictures: ${rq.dir}/`, { kind: "err", detail: `No frame could be pictured: ${rq.why || "the browser did not start"}. The note and the selection are in the request.${res.command ? `\n\n${res.command}` : ""}`, copy: res.command || "" });
+    else toast(`Comment for Claude · request ${rq.dir}/ · ${rq.shots} pictures${rq.missing ? `, ${rq.missing} frames without the element` : ""}${rq.failed ? `, ${rq.failed} failed (${rq.why || "?"})` : ""} · ${s} s`, { ms: 9000 });
   }
   send.onclick = go;
 }

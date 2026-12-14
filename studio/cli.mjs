@@ -1,4 +1,4 @@
-// site-kit studio shoot [board] [--selector <css>] [--url <dev server>] [--out <dir>] [--dpr <n>] [--full]
+// site-kit studio shoot [board] [--selector <css>] [--page <path|draft:id>] [--url <dev server>] [--out <dir>] [--dpr <n>] [--full]
 //
 // Every frame of a board as a PNG, the way the studio shows it: each page at each of the board's screens, in a
 // headless Chromium, from the site's dev server. With --selector, the picture is of that element in every frame
@@ -17,7 +17,7 @@ import { options, NeedError } from "../lib/config.mjs";
 import { settingsOf, boardsOf, boardOf, ROUTE, SLUG } from "./settings.mjs";
 import { createShooter } from "./shooter.mjs";
 
-const USAGE = `site-kit ${SLUG} shoot [board] [--selector <css>] [--url <dev server>] [--out <dir>] [--dpr <n>] [--full]
+const USAGE = `site-kit ${SLUG} shoot [board] [--selector <css>] [--page <path|draft:id>] [--url <dev server>] [--out <dir>] [--dpr <n>] [--full]
   every frame of a board (design/boards/<board>.json; default: the adapter's studio.board) as PNGs`;
 
 const slugOf = (page) => (page.replace(/\/$/, "").replace(/[^a-z0-9]+/gi, "-") || "home").toLowerCase();
@@ -90,7 +90,7 @@ async function sheetOf(root, shots, file, { elements = false, dpr = 1 } = {}) {
 // the other commands live in studio/commands/<file>.mjs, each `export async function run(sub, args, cfg) → exit code`
 // (CONTRACTS.md §7): comments, drafts and options, «make it real», the prototype
 export const COMMANDS = { comments: "comments", reply: "comments", done: "comments", resolve: "comments", comment: "comments",
-  option: "drafts", options: "drafts", draft: "drafts", page: "drafts", keep: "drafts", discard: "drafts",
+  option: "drafts", options: "drafts", draft: "drafts", page: "drafts", keep: "drafts", discard: "drafts", need: "drafts",
   real: "real", proto: "proto", style: "proto", token: "proto", text: "proto" };
 
 export async function run(args, cfg) {
@@ -101,13 +101,15 @@ export async function run(args, cfg) {
     return mod.run(sub, rest, cfg);
   }
   if (sub !== "shoot") { console.log(USAGE); return sub && sub !== "help" ? 2 : 0; }
-  const opt = options(rest, ["selector", "url", "out", "dpr"]);
+  const opt = options(rest, ["selector", "url", "out", "dpr", "page"]);
   const S = settingsOf(cfg);
   const id = rest[0] && !rest[0].startsWith("--") ? rest[0] : S.board;
   const all = boardsOf(S);
   if (!all[id]) { console.error(`${SLUG} shoot: no board «${id}» (${Object.keys(all).join(", ")}; ${S.boards}/)`); return 2; }
   if (all[id].error) { console.error(`${SLUG} shoot: ${S.boards}/${id}.json: ${all[id].error}`); return 2; }
   const board = boardOf(S, all[id]);
+  // --page a[,b]: these pages instead of the board's; draft:<id> is a draft, an option or a new page (CONTRACTS.md §7)
+  if (typeof opt("page") === "string") board.pages = opt("page").split(",").map((p) => p.trim()).map((p) => (p.startsWith("draft:") ? `${ROUTE.slice(1)}draft/${p.slice(6)}/` : p === "home" ? "" : p.replace(/^\/+/, "")));
   if (!board.pages.length || !board.sizes.length) { console.error(`${SLUG} shoot: the board «${id}» has no pages or no screens the adapter knows`); return 2; }
   const selector = typeof opt("selector") === "string" ? opt("selector") : null;
   const dpr = Math.max(0.25, Math.min(3, parseFloat(opt("dpr", "1")) || 1));
