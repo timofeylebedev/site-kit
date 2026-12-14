@@ -226,8 +226,11 @@ export function elementsOf(html, parse5, page = "") {
       const items = item ? [...ctx.items, { ptr: item, ik: attrOf(el, "data-sk-ik") || null }] : ctx.items;
       const same = (ctx.tags.get(tag) || 0) + 1; ctx.tags.set(tag, same);
       const path = ctx.path ? `${ctx.path} > ${tag}:nth-of-type(${same})` : tag;
-      const hiddenHere = el.attrs.some((a) => a.name === "hidden" || a.name === "inert" || a.name === "data-off") || (tag === "dialog" && !el.attrs.some((a) => a.name === "open"));
-      const st = { hidden: ctx.hidden || hiddenHere, template: ctx.template };
+      const has = (name) => el.attrs.some((a) => a.name === name);
+      const hiddenHere = has("hidden") || has("inert") || has("data-off") || (tag === "dialog" && !has("open"));
+      // the inside of a closed <details> is not drawn, its <summary> is (qq's filter menus)
+      const shut = ctx.shut && tag !== "summary";
+      const st = { hidden: ctx.hidden || hiddenHere || shut, template: ctx.template };
       const cls = attrOf(el, "class");
       const k = attrOf(el, "data-sk-k") || null;
       // n as anchor.js counts it in the browser: among every element with this key and these items, with a class or
@@ -239,7 +242,7 @@ export function elementsOf(html, parse5, page = "") {
         out.push({ el, classes, anchor: { page: ctx.page, k, src: attrOf(el, "data-sk") || null, items, n, p: null, path, tag, classes: classes.filter((c) => !STATE_CLASS.test(c)), text: textOf(el) }, ...st });
       }
       if (tag === "template" && el.content) go(el.content, { page, items, path: null, tags: new Map(), hidden: true, template: true });
-      else go(el, { page, items, path, tags: new Map(), hidden: st.hidden, template: st.template });
+      else go(el, { page, items, path, tags: new Map(), hidden: st.hidden, template: st.template, shut: tag === "details" && !has("open") });
     }
   };
   const body = doc.childNodes.find((n) => n.tagName === "html")?.childNodes.find((n) => n.tagName === "body");
@@ -391,7 +394,8 @@ export async function harvest(S, options = {}) {
         found++;
         // who wrote it: the instance's own source map (exact, catches classes with values put in them)
         if (x.anchor.k && x.anchor.src) {
-          const file = x.anchor.src.replace(/:\d+:\d+$/, ""), fn = x.anchor.k.split("|")[0];
+          // the key is "<file>|<function>|<tag and classes>|<place>" (CONTRACTS.md §1): the function is third from the end
+          const file = x.anchor.src.replace(/:\d+:\d+$/, ""), fn = x.anchor.k.split("|").at(-3) || null;
           const key = file + "|" + fn;
           const w = b.writers.get(key) || { file, fn, src: x.anchor.src, count: 0 };
           w.count++; b.writers.set(key, w);
@@ -421,8 +425,11 @@ export async function harvest(S, options = {}) {
   const scriptFiles = scriptDirs.flatMap((d) => walk(root, d, (f) => /\.(m?js|ts)$/.test(f))).filter((f) => !inside(f, S.templates));
   const scriptText = scriptFiles.map((f) => ({ file: f, lines: read(f).split("\n") }));
   for (const b of blocks.values()) {
-    const re = new RegExp(`(^|[^\\w-])${b.name.replace(/[-]/g, "\\-")}(__[\\w-]+|--[\\w-]+)?(?![\\w-])`);
-    for (const s of scriptText) s.lines.forEach((l, i) => { if (re.test(l)) b.script.push({ file: s.file, line: i + 1, writes: /class(Name|List\.(add|toggle))?\s*[=(]|class=/.test(l) }); });
+    const name = `${b.name.replace(/[-]/g, "\\-")}(__[\\w-]+|--[\\w-]+)?(?![\\w-])`;
+    const re = new RegExp(`(^|[^\\w-])${name}`);
+    // it writes the class when the class is inside what is written: class="… card …", className = "card", classList.add("card")
+    const writes = new RegExp(`(class\\s*=\\s*\\\\?["'\`]|className\\s*[+]?=\\s*["'\`]|classList\\.(add|toggle|replace)\\(\\s*["'\`])[^"'\`]*?(?<![\\w-])${name}`);
+    for (const s of scriptText) s.lines.forEach((l, i) => { if (re.test(l)) b.script.push({ file: s.file, line: i + 1, writes: writes.test(l) }); });
   }
 
   // 6. the result, plain JSON

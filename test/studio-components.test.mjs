@@ -52,25 +52,25 @@ export const btn = (t) => \`<a class="btn">\${t}</a>\`;
 export const tchart = () => \`<div class="tchart"><span class="tchart__bar"></span></div>\`;
 export const lotImage = (p) => p.slug;
 `,
-    "src/scripts/bag.js": `export function draw(list) {\n  root.innerHTML = list.map((l) => \`<li class="bag__line">\${l}</li>\`).join("");\n  root.className = "bag";\n}\nconst q = document.querySelector(".card");\n`,
+    "src/scripts/bag.js": `export function draw(list) {\n  root.innerHTML = list.map((l) => \`<li class="bag__line">\${l}</li>\`).join("");\n  root.className = "bag";\n  root.classList.toggle("is-open");\n}\nconst q = document.querySelector(".card");\n`,
     // the pages as the page writer writes them in development (studio/srcmap): every element says where it is written
     "src/index.html": `<!doctype html><html><head><title>x</title></head><body>
 <main>
-  <section class="hero" data-sk="src/templates/home.mjs:3:5" data-sk-k="hero|section.hero|0">
-    <a class="btn btn--light" href="#" data-sk="src/templates/home.mjs:4:7" data-sk-k="hero|a.btn.btn--light|0">Каталог</a>
-    <a class="btn" href="#" aria-pressed="true" data-sk="src/templates/components.mjs:7:26" data-sk-k="btn|a.btn|0">Ещё</a>
+  <section class="hero" data-sk="src/templates/home.mjs:3:5" data-sk-k="src/templates/home.mjs|hero|section.hero|0">
+    <a class="btn btn--light" href="#" data-sk="src/templates/home.mjs:4:7" data-sk-k="src/templates/home.mjs|hero|a.btn.btn--light|0">Каталог</a>
+    <a class="btn" href="#" aria-pressed="true" data-sk="src/templates/components.mjs:7:26" data-sk-k="src/templates/components.mjs|btn|a.btn|0">Ещё</a>
   </section>
   <ul>
-    <li data-sk-item="src/data/products.json#/products/0" data-sk-ik="slug=a"><article class="card card--light card--third" data-sk="src/templates/components.mjs:4:10" data-sk-k="card|article|0"><h3 class="card__title" data-sk="src/templates/components.mjs:4:60" data-sk-k="card|h3.card__title|0">A</h3></article></li>
-    <li data-sk-item="src/data/products.json#/products/1" data-sk-ik="slug=b"><article class="card card--dark card--third" data-sk="src/templates/components.mjs:4:10" data-sk-k="card|article|0"><h3 class="card__title" data-sk="src/templates/components.mjs:4:60" data-sk-k="card|h3.card__title|0">B</h3></article></li>
+    <li data-sk-item="src/data/products.json#/products/0" data-sk-ik="slug=a"><article class="card card--light card--third" data-sk="src/templates/components.mjs:4:10" data-sk-k="src/templates/components.mjs|card|article|0"><h3 class="card__title" data-sk="src/templates/components.mjs:4:60" data-sk-k="src/templates/components.mjs|card|h3.card__title|0">A</h3></article></li>
+    <li data-sk-item="src/data/products.json#/products/1" data-sk-ik="slug=b"><article class="card card--dark card--third" data-sk="src/templates/components.mjs:4:10" data-sk-k="src/templates/components.mjs|card|article|0"><h3 class="card__title" data-sk="src/templates/components.mjs:4:60" data-sk-k="src/templates/components.mjs|card|h3.card__title|0">B</h3></article></li>
   </ul>
-  <article class="card card--light card--third" data-sk="src/templates/components.mjs:4:10" data-sk-k="card|article|0"><h3 class="card__title">C</h3></article>
-  <article class="card card--light card--third" hidden data-sk="src/templates/components.mjs:4:10" data-sk-k="card|article|0"><h3 class="card__title">D</h3></article>
+  <article class="card card--light card--third" data-sk="src/templates/components.mjs:4:10" data-sk-k="src/templates/components.mjs|card|article|0"><h3 class="card__title">C</h3></article>
+  <article class="card card--light card--third" hidden data-sk="src/templates/components.mjs:4:10" data-sk-k="src/templates/components.mjs|card|article|0"><h3 class="card__title">D</h3></article>
   <nav><button class="pager__dot" aria-current="true">1</button><button class="pager__dot">2</button></nav>
-  <template data-bag-line><article class="card card--light card--half" data-sk="src/templates/components.mjs:4:10" data-sk-k="card|article|0"></article></template>
+  <template data-bag-line><article class="card card--light card--half" data-sk="src/templates/components.mjs:4:10" data-sk-k="src/templates/components.mjs|card|article|0"></article></template>
 </main></body></html>`,
-    "src/about/index.html": `<!doctype html><html><head></head><body><div class="tchart" data-sk="src/templates/components.mjs:9:30" data-sk-k="tchart|div.tchart|0"><span class="tchart__bar"></span></div><a class="btn" data-sk="src/templates/components.mjs:7:26" data-sk-k="btn|a.btn|0">Go</a></body></html>`,
-    "src/extra/index.html": `<!doctype html><html><head></head><body><article class="card card--dark card--half" data-sk="src/templates/components.mjs:4:10" data-sk-k="card|article|0"></article></body></html>`,
+    "src/about/index.html": `<!doctype html><html><head></head><body><div class="tchart" data-sk="src/templates/components.mjs:9:30" data-sk-k="src/templates/components.mjs|tchart|div.tchart|0"><span class="tchart__bar"></span></div><a class="btn" data-sk="src/templates/components.mjs:7:26" data-sk-k="src/templates/components.mjs|btn|a.btn|0">Go</a></body></html>`,
+    "src/extra/index.html": `<!doctype html><html><head></head><body><article class="card card--dark card--half" data-sk="src/templates/components.mjs:4:10" data-sk-k="src/templates/components.mjs|card|article|0"></article></body></html>`,
     "dist/index.html": `<!doctype html><html><body><a class="btn">built</a></body></html>`,
   });
   const cfg = { root, paths: { styles: "src/styles", scripts: "src/scripts" }, checks: { pages: [{ path: "", title: "Home" }, { path: "about/", title: "About" }, { path: "no-such", status: 404 }] } };
@@ -107,7 +107,7 @@ test("components: blocks, rules, elements, modifiers, states, writers, instances
   assert.deepEqual(btn.states.map((s) => s.state).sort(), [":focus-visible", ":hover", "[aria-pressed=true]"]);
   const pressed = btn.states.find((s) => s.state === "[aria-pressed=true]");
   assert.equal(pressed.count, 1, "the state attribute is in the markup once");
-  assert.equal(pressed.example.anchor.k, "btn|a.btn|0");
+  assert.equal(pressed.example.anchor.k, "src/templates/components.mjs|btn|a.btn|0");
   assert.equal(btn.modifiers.find((m) => m.name === "btn--light").count, 1);
   assert.equal(btn.count, 2 + 1, "two on the home page, one on about; the built dist/ page is not a page");
   assert.equal(btn.onBoard, 3);
@@ -145,7 +145,7 @@ test("components: blocks, rules, elements, modifiers, states, writers, instances
   assert.equal(ex.page, "");
   assert.equal(ex.hidden, false, "a visible one first");
   assert.deepEqual(ex.anchor.items, [{ ptr: "src/data/products.json#/products/0", ik: "slug=a" }]);
-  assert.equal(ex.anchor.k, "card|article|0");
+  assert.equal(ex.anchor.k, "src/templates/components.mjs|card|article|0");
   assert.equal(ex.anchor.n, 0);
   assert.equal(ex.anchor.src, "src/templates/components.mjs:4:10");
   assert.equal(ex.anchor.page, "");
@@ -185,7 +185,8 @@ test("components: the parser finds nested functions and classes put together", a
 
 test("components: n counts as anchor.js does: every element with the key, a class or not, never a <template>'s", () => {
   const html = `<!doctype html><body><svg data-sk-k="i|svg|0"></svg><template><svg class="x" data-sk-k="i|svg|0"></svg></template><svg class="i-on" data-sk-k="i|svg|0"></svg>
-    <ul><li data-sk-item="d.json#/l/0" data-sk-ik="slug=a"><svg class="y" data-sk-k="i|svg|0"></svg></li></ul><p aria-label="Привет" class="z"></p></body>`;
+    <ul><li data-sk-item="d.json#/l/0" data-sk-ik="slug=a"><svg class="y" data-sk-k="i|svg|0"></svg></li></ul><p aria-label="Привет" class="z"></p>
+    <details><summary class="s">Сортировка</summary><div class="d"></div></details><details open><div class="o"></div></details></body>`;
   const els = elementsOf(html, parse5, "p/");
   const on = els.find((x) => x.classes.includes("i-on"));
   assert.equal(on.anchor.n, 1, "after the svg with no class");
@@ -194,6 +195,7 @@ test("components: n counts as anchor.js does: every element with the key, a clas
   assert.equal(els.find((x) => x.classes.includes("x")).template, true);
   assert.equal(els.find((x) => x.classes.includes("y")).anchor.n, 0, "its own items: its own count");
   assert.equal(els.find((x) => x.classes.includes("z")).anchor.text, "Привет", "the aria-label when it has no text");
+  assert.deepEqual(["s", "d", "o"].map((c) => els.find((x) => x.classes.includes(c)).hidden), [false, true, false], "a closed <details> hides all but its summary");
 });
 
 test("components: the route keeps the harvest until a file it reads changes", async () => {
@@ -229,6 +231,9 @@ test("components on qq: every example's anchor finds an element of its block", {
   const r = await harvest(S, { scripts: [].concat(cfg.paths.scripts || []) });
   assert.ok(r.components.length > 20, "qq has many components");
   for (const name of ["card", "btn", "nav", "footer"]) assert.ok(r.components.some((c) => c.name === name && c.count > 0), `${name} is used`);
+  const card = r.components.find((c) => c.name === "card");
+  assert.deepEqual(card.writers.map((w) => [w.file, w.fn]), [["src/templates/components.mjs", "card"]], "who writes a card: the function, from the instances' keys");
+  for (const c of r.components) for (const w of c.writers) assert.ok(w.fn && !w.fn.includes("/"), `${c.name}: a writer is a function, not ${w.fn}`);
   const { chromium } = await import("playwright");
   const browser = await chromium.launch({ executablePath: process.env.PLAYWRIGHT_CHROMIUM || undefined, args: ["--use-gl=swiftshader", "--enable-unsafe-swiftshader"] });
   const anchorJs = readFileSync(join(import.meta.dirname, "../studio/anchor.js"), "utf8").replace(/^export\s+(?=(const|function|let)\b)/gm, "");
