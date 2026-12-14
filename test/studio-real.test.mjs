@@ -512,3 +512,9 @@ test("real: check in Chromium — loads with and without the ops, computed value
     console.log(`  real in Chromium: request + two checks, ${((Date.now() - t0) / 1000).toFixed(1)} s (8 + 8 loads, cloud machine)`);
   } finally { await shooter.close(); srv.close(); }
 });
+
+test("real: a component op names a stylesheet of the site, never another file", async () => {
+  const { cssPath } = await import("../studio/proto/real.mjs");
+  assert.deepEqual(["src/styles/a.css", "../x.css", "/etc/p.css", "a/../b.css", "package.json"].map(cssPath), [true, false, false, false, false]);
+});
+

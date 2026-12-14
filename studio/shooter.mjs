@@ -47,6 +47,7 @@ export function createShooter(cfg, { baseUrl = () => null, log = () => {}, max =
   const urlOf = (base, page, query = "") => {
     const q = cfg.studio?.query != null ? cfg.studio.query : cfg.checks?.query || "";
     const u = new URL(page + q, base);
+    if (u.origin !== new URL(base).origin) throw new Error(`${page} is not a page of this site`);   // a page an op names, never another host
     for (const [k, v] of new URLSearchParams(query)) u.searchParams.set(k, v);   // the caller's own (?sk-proto-skip=…)
     return u.href;
   };

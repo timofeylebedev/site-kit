@@ -268,9 +268,13 @@ export function declsAt(text, line) {
   return out;
 }
 
+/** a stylesheet in the site, as an op may name one: relative, no «..», ending in .css */
+export const cssPath = (f) => typeof f === "string" && /^[\w@.-][\w@./-]*\.css$/.test(f) && !f.split("/").includes("..");
+
 /** a rule's place today (its file:line moves when lines are added above it) and its declarations */
 function ruleNow(R, rule) {
   if (!rule?.file) return { file: null, line: null, decls: new Map(), stale: true };
+  if (!cssPath(rule.file)) return { file: rule.file, line: rule.line, decls: new Map(), stale: true, missing: true };   // never read a file an op names outside the styles
   const text = R.read(rule.file);
   if (text == null) return { file: rule.file, line: rule.line, decls: new Map(), stale: true, missing: true };
   const hit = locate(indexCss({ [rule.file]: text }), rule.selector, rule.at || [])[0];

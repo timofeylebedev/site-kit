@@ -41,6 +41,7 @@ export function invalid(op) {
     if (!SCOPES.has(op.scope)) return `unknown scope ${op.scope}`;
     if (op.scope === "element" && !(Array.isArray(op.targets) && op.targets.length)) return "an element style needs targets";
     if (op.scope === "component" && !op.rule?.selector) return "a component style needs its rule's selector";
+    if (op.scope === "component" && op.rule.file != null && !(typeof op.rule.file === "string" && /^[\w@.-][\w@./-]*\.css$/.test(op.rule.file) && !op.rule.file.split("/").includes(".."))) return "a component style's rule is in a stylesheet of the site (a relative .css path)";
     if (op.scope === "token" && !op.token?.kind) return "a token change needs its token";
     // a token is named (a role, a colour, the range), never a file and a path: the studio writes only the scale and
     // the colours files, where the name says
