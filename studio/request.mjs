@@ -9,7 +9,9 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { scaleOf } from "../scale/scale.js";
 
-const slugOf = (s) => String(s || "").toLowerCase().replace(/[^a-z0-9а-яё]+/gi, "-").replace(/^-+|-+$/g, "").slice(0, 40) || "request";
+const slugOf = (s) => String(s || "").toLowerCase().replace(/[^a-z0-9]+/gi, "-").replace(/^-+|-+$/g, "").slice(0, 40) || "request";
+const RU = { а: "a", б: "b", в: "v", г: "g", д: "d", е: "e", ё: "e", ж: "zh", з: "z", и: "i", й: "y", к: "k", л: "l", м: "m", н: "n", о: "o", п: "p", р: "r", с: "s", т: "t", у: "u", ф: "f", х: "kh", ц: "ts", ч: "ch", ш: "sh", щ: "shch", ъ: "", ы: "y", ь: "", э: "e", ю: "yu", я: "ya" };
+const latin = (s) => String(s || "").toLowerCase().replace(/[а-яё]/g, (c) => RU[c] ?? "");
 const pageSlug = (p) => (p || "home").replace(/\/$/, "").replace(/\//g, "-") || "home";
 const pad = (n) => String(n).padStart(2, "0");
 
@@ -19,8 +21,7 @@ export async function writeRequest(cfg, S, shooter, body, { scale, column, uses 
   const sel = body.selection || null;
   const now = new Date();
   const stamp = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}-${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}`;
-  const translit = note.replace(/[а-яё]/gi, "");                          // ids stay ASCII; a Russian note gives its date only
-  const id = `${stamp}-${slugOf(translit) === "request" || !translit.trim() ? "request" : slugOf(translit)}`;
+  const id = `${stamp}-${slugOf(latin(note))}`;                          // ids stay ASCII: a Russian note is transliterated
   const dir = resolve(cfg.root, S.requests, id);
   mkdirSync(join(dir, "shots"), { recursive: true });
   const pages = (body.board?.pages || []).filter((p) => S.pages.some((x) => x.path === p));

@@ -247,3 +247,14 @@ test("request: a token's value at every screen (held by its height marked) and t
   const json = JSON.parse(readFileSync(join(root, "r", r.id, "request.json"), "utf8"));
   assert.equal(json.selection.tokens[0].usedBy.length, 2);
 });
+
+test("request: the id is the date and the note in ASCII, a Russian note transliterated", async () => {
+  const { writeRequest } = await import("../studio/request.mjs");
+  const root = mkdtempSync(join(tmpdir(), "sk-rq-"));
+  const S = { requests: "r", pages: [{ path: "", title: "H" }], sizes: [{ w: 320, h: 568 }], scale: "s.json", slug: "studio" };
+  const shooter = { element: async () => null, why: () => "no browser", lastError: () => null };
+  const id = async (note) => (await writeRequest({ root }, S, shooter, { note, board: { pages: [""] } }, {})).id;
+  assert.match(await id("Заголовки карточек мельче пачек"), /^\d{4}-\d\d-\d\d-\d{6}-zagolovki-kartochek-melche-pachek$/);
+  assert.match(await id("Make the titles bigger!"), /-make-the-titles-bigger$/);
+  assert.match(await id("???"), /-request$/);
+});
