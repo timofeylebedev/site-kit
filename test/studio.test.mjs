@@ -220,6 +220,32 @@ test("the plugin: development only, so a site's production build never sees it",
   assert.equal(p.transform, undefined); assert.equal(p.generateBundle, undefined); assert.equal(p.renderChunk, undefined);
 });
 
+test("the plugin: a malformed address under the studio is answered 400, never thrown inside the dev server", async () => {
+  const s = await site();
+  s.close();
+  const { studio } = await import("../studio/vite.js");
+  const [p] = studio({ root: s.root });
+  let mw = null, onClose = null;
+  const warns = [];
+  const server = {
+    config: { logger: { warn: (m) => warns.push(m), info() {} } },
+    httpServer: { once: (ev, fn) => { if (ev === "close") onClose = fn; } },
+    ws: { on() {}, send() {}, clients: new Set() }, watcher: { add() {}, on() {} },
+    middlewares: { use: (fn) => { mw = fn; } }, resolvedUrls: { local: ["http://localhost:5173/"] },
+  };
+  await p.configureServer(server);
+  try {
+    assert.equal(typeof mw, "function", warns.join("; "));
+    const answer = (url) => new Promise((ok, fail) => {
+      const res = { code: null, writeHead(c) { this.code = c; return this; }, end() { ok(this.code); }, setHeader() {} };
+      Promise.resolve(mw({ url, method: "GET", headers: {} }, res, () => ok("next"))).catch(fail);
+    });
+    assert.equal(await answer(`${ROUTE}%`), 400);
+    assert.equal(await answer(`${ROUTE}draft/%E0%A4%A`), 400);
+    assert.equal(await answer("/about/"), "next", "the site's own pages pass by");
+  } finally { onClose?.(); }
+});
+
 test("the plugin: the CSS update that tabs outside the studio still get after a patched edit", async () => {
   const { cssUpdates } = await import("../studio/vite.js");
   const page = { url: "/main.js", type: "js", importers: new Set() };

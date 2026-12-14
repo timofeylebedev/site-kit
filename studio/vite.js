@@ -86,7 +86,9 @@ export function studio(options = {}) {
         const atPage = !url.startsWith(ROUTE) && /[?&]sk-draft=/.test(url);
         if (!url.startsWith(ROUTE) && !atPage) return next();
         if (!base) setBase();
-        const path = atPage ? null : decodeURIComponent(url.slice(ROUTE.length).split("?")[0]);
+        // a malformed escape (/__studio/%) throws here, inside an async middleware: answered, never thrown
+        let path = null;
+        if (!atPage) try { path = decodeURIComponent(url.slice(ROUTE.length).split("?")[0]); } catch { res.writeHead(400, { "content-type": "text/plain; charset=utf-8" }); res.end("a malformed address"); return; }
         if (path?.startsWith("api/")) return api.handle(req, res, path.slice(4));
         // drafts, options and new pages (CONTRACTS.md §7): studio/drafts.mjs serves them through Vite's own HTML transform
         if (atPage || path.startsWith("draft/")) {
