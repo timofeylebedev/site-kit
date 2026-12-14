@@ -216,10 +216,8 @@ export function rolePath(scale, name) {
 /** a token op as edits of primitive values: [{ file, path, from, to }] (a role: its two ends; a colour: its value) */
 export function tokenEdits(S, op, R) {
   const t = op.token || {};
-  if (Array.isArray(t.path) && t.value !== undefined) {
-    const file = t.file || S.scale;
-    return [{ file, path: t.path, from: getIn(R.json(file), t.path), to: t.value }];
-  }
+  // an op already in a prototype that names a file or a path (store.mjs invalid() refuses them now) reads nothing
+  if ("file" in t || "path" in t) throw new Error("a token is named by its kind and name, not by a file or a path");
   if (t.kind === "role") {
     const scale = R.json(S.scale), path = rolePath(scale, t.name);
     if (!path) throw new Error(`no role ${t.name} in ${S.scale}`);

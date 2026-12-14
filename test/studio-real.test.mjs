@@ -15,9 +15,10 @@ import { settingsOf } from "../studio/settings.mjs";
 import { createServer } from "../studio/server.mjs";
 import { createShooter } from "../studio/shooter.mjs";
 import { commentsStore } from "../studio/comments.mjs";
+import { invalid } from "../studio/proto/store.mjs";
 import {
   plan, writeTokens, request, check, compare, masks, probesOf, pagesOf, keyOf, itemOf, srcOf, nameOf, declsAt, rolePath,
-  resolveIn, checkSizes, anchorScript, keptOptions, shooterSnap, sameChildren,
+  resolveIn, checkSizes, anchorScript, keptOptions, shooterSnap, sameChildren, tokenEdits,
 } from "../studio/proto/real.mjs";
 
 const SCALE = `{
@@ -130,6 +131,21 @@ test("real: plan — tokens, components, elements (refreshed from today's source
   const made = await plan(s.S, [{ id: "o-9", kind: "style", scope: "element", targets: [{ ...note, p: "o-8:0" }], props: { color: { value: "red", off: true } } }]);
   assert.match(made.items[0].notes[0], /made by o-8, which is not picked/);
   assert.match(made.items[0].code, /off the system/);
+});
+
+test("real: a token op names its token, never a file or a path: refused when made, and read nowhere when already there", async () => {
+  const s = await site();
+  const bad = { id: "o-t", kind: "style", scope: "token", token: { kind: "role", name: "type/h1", file: "../../../package.json", path: ["name"], value: "x" } };
+  assert.match(invalid(bad), /not by a file or a path/);
+  assert.match(invalid({ ...bad, token: { kind: "colour", name: "ink", value: "#000000", path: ["colors", "ink"] } }), /not by a file or a path/);
+  assert.equal(invalid({ ...bad, token: { kind: "role", name: "type/h1", px: [28, 56] } }), null, "a named token is still fine");
+  const R = { json: () => { throw new Error("read"); } };
+  assert.throws(() => tokenEdits(s.S, bad, R), /not by a file or a path/);
+  // the plan (GET real/plan) of a prototype that holds one: a line that says why, and no file read outside the site's own
+  const reads = [];
+  const P = await plan(s.S, [bad], { read: (f) => { reads.push(f); return readFileSync(join(s.root, f), "utf8"); } });
+  assert.match(P.items[0].error, /not by a file or a path/);
+  assert.ok(!reads.some((f) => f.includes("package.json")), reads.join(", "));
 });
 
 test("real: writeTokens — written as text and built; refused → nothing changes and the ops stay", async () => {
