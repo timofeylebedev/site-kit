@@ -43,6 +43,10 @@ const L = {
   stats: { nodes: 0, buildMs: 0, drawMs: 0, fullMs: 0 },
 };
 const board = () => app.board;
+/** an element of the page the tree's frame shows now (a reloaded frame's old elements still say isConnected) */
+const here = (el) => !!el && el.isConnected && !!L.frame && el.ownerDocument === L.frame.doc();
+/** the tree is of the frame's current document */
+const fresh = () => !!L.root && here(L.root.el);
 const openSet = () => { const id = curRow(); if (!L.openBy.has(id)) L.openBy.set(id, new Set()); return L.openBy.get(id); };
 const curRow = () => { const rows = board()?.rows() || []; return rows.some((r) => r.id === L.rowId) ? L.rowId : rows[0]?.id ?? null; };
 const pageKeyOf = (f) => board().pageKey(f);
@@ -96,7 +100,7 @@ function pickFrame() {
   return sized || live[0] || null;
 }
 function setFrame(f, { force = false } = {}) {
-  if (f === L.frame && !force && L.root && L.root.el.isConnected) return false;
+  if (f === L.frame && !force && fresh()) return false;
   if (!f || !L.frame || f.rowId !== L.frame.rowId) { L.vis = new Map(); L.visWas = new Map(); }   // another page: its own marks
   L.frame = f;
   rebuild();
@@ -172,7 +176,7 @@ const countBuilt = () => { let n = 0; const walk = (x) => { if (!x.kids) return;
 /** refresh: the right frame (it may have slept or gone), and the tree read again */
 function refresh() {
   const f = pickFrame();
-  if (f !== L.frame || !L.root || !L.root.el.isConnected) setFrame(f, { force: true });
+  if (f !== L.frame || !fresh()) setFrame(f, { force: true });
   else rebuild();
 }
 
@@ -435,12 +439,12 @@ function sameByPath(el, doc) {
 function hoverRow(n) {
   if (!n) { board()?.hoverAnchors([]); return; }
   const els = n.group ? n.members.slice(0, 60) : [n.el];
-  try { board().hoverAnchors(els.filter((e) => e.isConnected).map(anchorFor)); } catch (e) { console.error(e); }
+  try { board().hoverAnchors(els.filter(here).map(anchorFor)); } catch (e) { console.error(e); }
 }
 
 function selectRow(n, { add = false } = {}) {
   if (!n || !L.frame) return;
-  const els = (n.group ? n.members : [n.el]).filter((e) => e.isConnected);
+  const els = (n.group ? n.members : [n.el]).filter(here);
   if (!els.length) { refresh(); return; }
   L.cursor = n.key;
   if (add) for (const el of els) app.sel.toggle([L.frame, el]);
@@ -500,7 +504,7 @@ async function finishDrop() {
   const op = { kind: "structure", op: "move", target: anchorOf(el, page), to: { parent: anchorOf(drop.parent, page), before: drop.before ? anchorOf(drop.before, page) : null } };
   if (drop.mode === "into") openSet().add(node.parent && drop.parent === node.parent.el ? node.parent.key : keyOfEl(drop.parent));
   await app.proto.edit(op, { label: `${nameOf(el)} moved ${words}` });
-  if (el.isConnected && L.frame) app.sel.set([[L.frame, el]]);
+  if (here(el)) app.sel.set([[L.frame, el]]);
 }
 const keyOfEl = (el) => { const c = L.root && pathTo(L.root, el, L.index); return c ? c[c.length - 1].key : ""; };
 
@@ -606,7 +610,7 @@ function mount(pane) {
     d.y = e.clientY;
     if (!d.moving) {
       if (Math.hypot(e.clientX - d.x, e.clientY - d.y0) < 4) return;
-      if (d.node.group || !d.node.el?.isConnected) return;     // a group moves as its members, one by one
+      if (d.node.group || !here(d.node.el)) return;            // a group moves as its members, one by one
       d.moving = true; L.pane.classList.add("dragging"); hoverRow(null);
       d.raf = requestAnimationFrame(autoscroll);
     }
@@ -630,7 +634,7 @@ function mount(pane) {
   on("selection", onSelection);
   on("canvas-hover", onCanvasHover);
   on("frame-live", (f) => {
-    if (f === L.frame || !L.frame || !L.root?.el.isConnected || (L.frame.kind === "scrub" && f.rowId === L.frame.rowId)) { schedule(30); return; }
+    if (f === L.frame || !L.frame || !fresh() || (L.frame.kind === "scrub" && f.rowId === L.frame.rowId)) { schedule(30); return; }
     if (f.rowId === L.frame.rowId) { forgetVis(); L.others.delete(f.id); redraw(); }   // a new screen to compare with
   });
   on("proto", () => schedule(60));
@@ -646,11 +650,11 @@ app.layers = {
   frame: () => L.frame,
   stats: () => ({ ...L.stats }),
   refresh,
-  search(q) { L.q.value = q; L.query = q; L.scroller.scrollTop = 0; layout(); return L.rows.length; },
+  search(q) { if (!L.list) return 0; L.q.value = q; L.query = q; L.scroller.scrollTop = 0; layout(); return L.rows.length; },
   /** every node built (what a search does): its time in ms */
   buildAll() { const t0 = performance.now(); rebuild(); const n = L.root ? allBelow(L.root, L.index).length : 0; L.stats.fullMs = Math.round((performance.now() - t0) * 10) / 10; return { nodes: n, ms: L.stats.fullMs }; },
-  expandAll() { if (!L.root) return 0; for (const n of allBelow(L.root, L.index)) if (hasKids(n)) openSet().add(n.key); layout(); return L.rows.length; },
-  collapseAll() { openSet().clear(); layout(); },
+  expandAll() { if (!L.list || !L.root) return 0; for (const n of allBelow(L.root, L.index)) if (hasKids(n)) openSet().add(n.key); layout(); return L.rows.length; },
+  collapseAll() { if (!L.list) return; openSet().clear(); layout(); },
   rowOf: (el) => { const c = L.root && pathTo(L.root, el, L.index); return c ? L.rows.indexOf(c[c.length - 1]) : -1; },
 };
 
