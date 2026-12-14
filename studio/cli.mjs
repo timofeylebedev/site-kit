@@ -22,7 +22,7 @@ const USAGE = `site-kit ${SLUG} shoot [board] [--selector <css>] [--url <dev ser
 
 const slugOf = (page) => (page.replace(/\/$/, "").replace(/[^a-z0-9]+/gi, "-") || "home").toLowerCase();
 
-async function findServer(urls) {
+export async function findServer(urls) {
   for (const u of urls) {
     try {
       const r = await fetch(new URL(ROUTE + "api/state", u), { signal: AbortSignal.timeout(1500) });
@@ -32,7 +32,7 @@ async function findServer(urls) {
   return null;
 }
 
-async function startVite(root) {
+export async function startVite(root) {
   const req = createRequire(join(root, "package.json"));
   let vite;
   try { vite = await import(req.resolve("vite")); } catch { throw new NeedError(`${SLUG} shoot: no running dev server and no vite in the site; pass --url`); }
@@ -91,7 +91,7 @@ async function sheetOf(root, shots, file, { elements = false, dpr = 1 } = {}) {
 // (CONTRACTS.md §7): comments, drafts and options, «make it real», the prototype
 export const COMMANDS = { comments: "comments", reply: "comments", done: "comments", resolve: "comments", comment: "comments",
   option: "drafts", options: "drafts", draft: "drafts", page: "drafts", keep: "drafts", discard: "drafts",
-  real: "real", proto: "proto" };
+  real: "real", proto: "proto", style: "proto", token: "proto", text: "proto" };
 
 export async function run(args, cfg) {
   const [sub, ...rest] = args;

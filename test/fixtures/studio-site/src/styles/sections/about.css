@@ -1,0 +1,11 @@
+/* The about page: a heading, a text, facts in cells divided by hairlines. */
+.about { padding-block: var(--section-y); }
+.about__title { font: 700 var(--type-h2) / var(--lh-heading) ui-monospace, monospace; text-transform: uppercase; letter-spacing: var(--track-mono); }
+.about__text { margin-top: var(--gap); max-width: 40em; color: var(--g-soft); }
+.facts { display: grid; grid-template-columns: repeat(3, 1fr); margin-top: var(--section-y); border-top: 1px solid var(--line); }
+.fact { padding: var(--block-pad) 0; }
+.fact + .fact { border-left: 1px solid var(--line); padding-left: var(--block-pad); }
+.fact__label { color: var(--g-soft); }
+.fact__value { font-size: var(--type-h2); font-weight: 700; }
+.about__actions { margin-top: var(--section-y); }
+.about__note { margin-top: var(--gap); color: var(--g-soft); }
