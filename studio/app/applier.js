@@ -28,7 +28,9 @@
   let applied = [];                         // [{ id, sig, undo }] structure and text ops, in order
   let compUndo = [];                        // component patches: [{ rule, prop, value, priority }] as they were
   let previewSpec = null;
-  const sigOf = (op) => JSON.stringify(op);
+  // what an op does, not when or by whom: the server adds `at` and `by` to an op the studio applied a moment before, and
+  // that echo must not take the op back and do it again (a duplicated element would be a new node, the selection stale)
+  const sigOf = (op) => JSON.stringify(op, function (k, v) { return this === op && (k === "at" || k === "by" || k === "label") ? undefined : v; });
   const sheetEl = (attr) => { let el = doc.querySelector(`style[${attr}]`); if (!el) { el = doc.createElement("style"); el.setAttribute(attr, ""); (doc.head || doc.documentElement).appendChild(el); } return el; };
 
   // ── structure: each op does its change and returns how to take it back ──
@@ -97,11 +99,24 @@
   // a selector as the browser prints it and as it is written, made alike (spaces, quotes)
   const norm = (s) => String(s || "").replace(/\s*([>+~,])\s*/g, "$1").replace(/["']/g, "").replace(/\s+/g, " ").trim();
   const normAt = (s) => String(s || "").replace(/^@(media|container|supports)\s*/, "").replace(/\s+/g, " ").replace(/\(\s*/g, "(").replace(/\s*\)/g, ")").trim();
+  // an at-rule as the source writes it against the one the page has: a custom media query, «(--mouse)», reaches the
+  // page already resolved by the CSS build, so it is resolved through the payload's map first; failing that (a name
+  // the map does not know, or «not (--x)» that the build turned round), each name stands for any condition
+  function atMatches(pageAt, opAt) {
+    const a = normAt(pageAt), cm = (payload && payload.customMedia) || {};
+    const b = normAt(String(opAt || "").replace(/\((--[\w-]+)\)/g, (m, name) => (cm[name] ? (/^\(.*\)$/.test(cm[name].trim()) ? cm[name].trim() : "(" + cm[name].trim() + ")") : m)));
+    if (a === b || a.replace(/[()]/g, "") === b.replace(/[()]/g, "")) return true;
+    const raw = normAt(opAt);
+    if (!/\(--[\w-]+\)/.test(raw)) return false;
+    if (!/\bnot\b/.test(raw) && [...raw.matchAll(/\((--[\w-]+)\)/g)].every((m) => cm[m[1]])) return false;
+    const re = new RegExp("^" + raw.replace(/^not\s+/, "").split(/\(--[\w-]+\)/).map((x) => x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join(".+") + "$");
+    return re.test(a);
+  }
   function rulesFor(selector, at = []) {
     const want = norm(selector), out = [];
     const walk = (rules, chain) => {
       for (const r of rules) {
-        if (r.selectorText != null && r.style) { if (norm(r.selectorText) === want && chain.length === at.length && chain.every((c, i) => normAt(c) === normAt(at[i]))) out.push(r); }
+        if (r.selectorText != null && r.style) { if (norm(r.selectorText) === want && chain.length === at.length && chain.every((c, i) => atMatches(c, at[i]))) out.push(r); }
         else if (r.cssRules && (r.conditionText != null || r.media)) walk(r.cssRules, chain.concat((r.constructor.name === "CSSContainerRule" ? "@container " : r.constructor.name === "CSSSupportsRule" ? "@supports " : "@media ") + (r.conditionText || (r.media && r.media.mediaText) || "")));
         else if (r.cssRules) walk(r.cssRules, chain);
       }

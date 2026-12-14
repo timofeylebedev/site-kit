@@ -100,7 +100,14 @@ export async function run(args, cfg) {
     try { mod = await import(`./commands/${COMMANDS[sub]}.mjs`); } catch (e) { if (e.code !== "ERR_MODULE_NOT_FOUND") throw e; console.error(`${SLUG} ${sub}: not here yet`); return 2; }
     return mod.run(sub, rest, cfg);
   }
-  if (sub !== "shoot") { console.log(USAGE); return sub && sub !== "help" ? 2 : 0; }
+  if (sub !== "shoot") {
+    // every command's usage, each from its own module (a module prints its usage for --help)
+    console.log(USAGE + "\n");
+    const firsts = [...new Map(Object.entries(COMMANDS).map(([s, m]) => [m, s])).entries()];
+    for (const [m, s] of firsts) { try { const mod = await import(`./commands/${m}.mjs`); await mod.run(s, ["--help"], cfg); console.log(""); } catch {} }
+    console.log(`For an agent: node_modules/site-kit/${SLUG}/guide/README.md (then comments.md, drafts.md, real.md there)`);
+    return sub && sub !== "help" && sub !== "--help" ? 2 : 0;
+  }
   const opt = options(rest, ["selector", "url", "out", "dpr", "page"]);
   const S = settingsOf(cfg);
   const id = rest[0] && !rest[0].startsWith("--") ? rest[0] : S.board;

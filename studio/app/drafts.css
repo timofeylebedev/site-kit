@@ -1,0 +1,12 @@
+/* Claude's drafts, options and new pages on the board (app/drafts.js): the actions in a row's label, the needs chip,
+   the dimmed options of a section one of which is kept. On app.css's variables (--claude: Claude's work). */
+.lab.row .dr-acts { display: inline-flex; gap: 4px; align-items: center; margin-left: 4px; }
+.lab.row .dr-btn { font: inherit; font-size: 11px; line-height: 16px; padding: 0 7px; border: 1px solid var(--line-2); border-radius: 5px; background: var(--raise); color: var(--fg); cursor: pointer; }
+.lab.row .dr-btn:hover { border-color: var(--claude); }
+.lab.row .dr-btn:focus-visible { outline: 2px solid var(--claude); outline-offset: 1px; }
+.lab.row .dr-kept { font-size: 11px; line-height: 16px; padding: 0 7px; border-radius: 5px; color: #111; background: var(--claude); font-weight: 600; }
+.lab.row .dr-need { font-size: 11px; line-height: 16px; padding: 0 7px; border-radius: 5px; color: #ffd9a8; background: rgba(255, 170, 60, .14); border: 1px solid rgba(255, 170, 60, .45); }
+.lab.row.dr-dim > b, .lab.row.dr-dim > i { opacity: .5; }
+.frame.dr-dim { opacity: .45; transition: opacity .2s; }
+.frame.dr-dim:hover { opacity: .8; }
+.toast .dr-undo { margin: 6px 0 0 8px; }

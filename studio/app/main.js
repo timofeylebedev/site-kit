@@ -11,6 +11,9 @@ import "./tokens.js";                                                    // the 
 import "./layers.js";                                                    // the layers panel (registers on "ready")
 import { initComponents } from "./components.js";
 import { initComments } from "./comments.js";
+import "./real.js";                                               // make it real: the pill's menu, the dialog, «Check now» (registers itself)
+import { initDrafts } from "./drafts.js";
+import "./structure.js";                                                 // selection and structure on the canvas (registers on "ready")
 
 const $ = (s) => document.querySelector(s);
 
@@ -179,7 +182,7 @@ async function start() {
 
   function help() {
     const modal = $("#modal");
-    const keys = [["E", "Switch edit ⇄ live; hold to peek at the other mode"], ["Space + drag", "Pan (also the middle button, or a drag on the empty canvas)"], ["Scroll", "Over a frame: scroll its page · elsewhere: pan"], ["⌘ + scroll / pinch", "Zoom about the pointer"], ["⇧1 · ⇧2 · ⇧0", "Fit the board · zoom to the selection · 100%"], ["⌘+ · ⌘−", "Zoom in · out"], ["Click (edit)", "Select an element; the same element is marked in every frame"], ["⇧-click", "Add an element to the selection, or take it away"], ["Esc · ↵ · ⇥ · ⇧⇥", "Select the parent · the first child · the next · the previous sibling"], ["⌘Z · ⇧⌘Z", "Undo · redo every change of the studio (the prototype, the scale, the colours)"], ["↑ ↓ on a chart handle", "Move a role's end along the ladder (⇧: three steps)"], ["S", "Show or hide the scale"], ["B", "Boards"], ["⇧C", "Send to Claude"], ["?", "This list"], ...shell.keys().filter(([c]) => !/^(escape|enter|shift\+enter|tab|shift\+tab)$/.test(c)).map(([c, h]) => [c.replace("mod+", "⌘").replace("alt+", "⌥").replace("shift+", "⇧").toUpperCase(), h])];
+    const keys = [["E", "Switch edit ⇄ live; hold to peek at the other mode"], ["Space + drag", "Pan (also the middle button, or two fingers on a trackpad)"], ["Drag on the empty canvas · ⌘-drag in a frame", "Select the elements inside a box (⇧ adds)"], ["Scroll", "Over a frame: scroll its page · elsewhere: pan"], ["⌘ + scroll / pinch", "Zoom about the pointer"], ["⇧1 · ⇧2 · ⇧0", "Fit the board · zoom to the selection · 100%"], ["⌘+ · ⌘−", "Zoom in · out"], ["Click (edit)", "Select an element; the same element is marked in every frame"], ["⇧-click", "Add an element to the selection, or take it away"], ["Esc · ↵ · ⇥ · ⇧⇥", "Select the parent · the first child · the next · the previous sibling"], ["⌘Z · ⇧⌘Z", "Undo · redo every change of the studio (the prototype, the scale, the colours)"], ["↑ ↓ on a chart handle", "Move a role's end along the ladder (⇧: three steps)"], ["S", "Show or hide the scale"], ["B", "Boards"], ["⇧C", "Send to Claude"], ["?", "This list"], ...shell.keys().filter(([c]) => !/^(escape|enter|shift\+enter|tab|shift\+tab)$/.test(c)).map(([c, h]) => [c.replace("mod+", "⌘").replace("alt+", "⌥").replace("shift+", "⇧").toUpperCase(), h])];
     modal.innerHTML = `<div class="dialog" role="dialog" aria-modal="true" aria-label="Shortcuts"><header><h2>Shortcuts</h2></header><div class="keys">${keys.map(([k, v]) => `<span><kbd>${esc(k)}</kbd></span><span>${esc(v)}</span>`).join("")}</div><footer><button type="button" class="btn primary" id="hk">Done</button></footer></div>`;
     modal.hidden = false;
     const close = () => { modal.hidden = true; modal.innerHTML = ""; removeEventListener("keydown", k, true); };
@@ -256,7 +259,8 @@ async function start() {
 
   // ── the prototype: the pill counts what is changed but not in the code; its menu is the parts' (make it real) ──
   const drawProto = () => {
-    const n = proto.ops.length, b = $("#proto-btn");
+    // the ops and the kept options (an option alone must still have a way to be made real: real.js's menu)
+    const n = proto.ops.length + (app.real?.state?.()?.kept || 0), b = $("#proto-btn");
     b.hidden = !n; $("#proto-n").textContent = `Prototype · ${n}`;
     b.title = `The prototype: ${n} change${n === 1 ? "" : "s"} made in the studio or by Claude, not yet in the code`;
   };
@@ -266,6 +270,7 @@ async function start() {
   drawProto();
   initComponents();                                                 // the components page: every component, live instances
   initComments();                                                   // comments on the canvas: the C tool, pins, the panel
+  initDrafts();                                                     // Claude's drafts, options and new pages: rows of the board
   if (![...document.querySelectorAll("#left-body > .pane")].length) document.body.classList.add("no-left");
   on("left-added", () => document.body.classList.remove("no-left"));
 

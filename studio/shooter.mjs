@@ -77,14 +77,14 @@ export function createShooter(cfg, { baseUrl = () => null, log = () => {}, max =
     explain: () => (problem ? explain(problem) : why),
     lastError: () => lastError,
     /** the first screen of a frame, half size, as JPEG (cached by the server's generation of the look) */
-    async snap(path, w, h, gen) {
-      const key = `${path}|${w}x${h}|${gen}`;
+    async snap(path, w, h, gen, query = "") {
+      const at = `${path}?${query}|${w}x${h}|`, key = at + gen;
       if (cache.has(key)) return cache.get(key);
-      const p = withPage(path, w, h, (page) => page.screenshot({ type: "jpeg", quality: 72, scale: "device" }), { dpr: 0.5 });
+      const p = withPage(path, w, h, (page) => page.screenshot({ type: "jpeg", quality: 72, scale: "device" }), { dpr: 0.5, query });
       cache.set(key, p);
       const out = await p;
       if (!out) cache.delete(key);
-      for (const k of cache.keys()) if (k.startsWith(`${path}|${w}x${h}|`) && k !== key) cache.delete(k);
+      for (const k of cache.keys()) if (k.startsWith(at) && k !== key) cache.delete(k);
       return out;
     },
     /** a picture of the first element matching `selector` at w × h (PNG), with a margin around it; or of the screen */

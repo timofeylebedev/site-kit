@@ -110,7 +110,7 @@ test("drafts: an option of a section is its outer HTML only; served, the page is
   const sec = read(root, "design/prototype/drafts/home-hero-b/section.html");
   assert.ok(sec.startsWith('<section class="hero"') && sec.trimEnd().endsWith("</section>"));
   assert.ok(LAYOUT(HOME_MAIN).includes(sec.trimEnd()), "the very bytes of the page");
-  assert.equal(s.html("home-hero-b").html, LAYOUT(HOME_MAIN), "untouched: the original, byte for byte");
+  assert.equal(s.html("home-hero-b").html, LAYOUT(HOME_MAIN).replace('<section class="hero"', '<section data-sk-option="home-hero-b" class="hero"'), "untouched: the original, byte for byte, but for the mark on the option's own markup");
   // edited: only that section changes; the page around it is read fresh (a change to the base page shows too)
   writeFileSync(join(root, "design/prototype/drafts/home-hero-b/section.html"), sec.replace("Кофе свежей обжарки", "Новое"));
   writeFileSync(join(root, "src/index.html"), LAYOUT(HOME_MAIN).replace("Скидка", "Скидка −10%"));
@@ -127,7 +127,44 @@ test("drafts: an option of a section is its outer HTML only; served, the page is
   // the section gone from the page: the option is still shown, at the end of <main>, and says so
   writeFileSync(join(root, "src/index.html"), LAYOUT(HOME_MAIN.replace(/<section class="hero"[^]*?<\/section>/, "")));
   const gone = s.html("home-hero-b");
-  assert.equal(gone.missing, true); assert.match(gone.html, /no longer in home -->\n<section class="hero"[^]*<\/main>/);
+  assert.equal(gone.missing, true); assert.match(gone.html, /no longer in home -->\n<section data-sk-option="home-hero-b" class="hero"[^]*<\/main>/);
+});
+
+test("drafts: a draft's page takes its base page's ops too, but not those inside a section option's own markup", async () => {
+  const root = site(), cfg = await loadConfig(root);
+  const s = draftsStore(cfg, { viteRoot: join(root, "src") });
+  const doc = parse(LAYOUT(HOME_MAIN), { sourceCodeLocationInfo: true });
+  const at = (sel, page = "") => anchorOfNode(doc, select(doc, sel)[0], page);
+  const opt = s.createOption("", ".hero"), whole = s.createDraft(""), pg = s.createPage("gifts", "Gifts");
+  const style = (id, a) => ({ id, kind: "style", scope: "element", targets: [a], props: { color: { value: "red" } } });
+  const ops = [
+    style("o-card", at("p.card")),                                                  // home, outside the hero
+    style("o-title", at("h1.hero__title")),                                         // home, inside the hero
+    { id: "o-move", kind: "structure", op: "move", target: at("p.card"), to: { parent: at("ul.hero__links"), before: null } },   // into the hero
+    style("o-mine", { ...at("h1.hero__title"), page: `draft:${opt.id}` }),           // made in the option itself
+    style("o-catalog", { tag: "h1", page: "catalog/" }),                                // another page
+    { id: "o-comp", kind: "style", scope: "component", rule: { selector: ".btn" }, props: {} },
+    { id: "o-tok", kind: "style", scope: "token", token: { kind: "colour", name: "lavender", value: "#000" } },
+  ];
+  const { draftOps } = await import("../studio/drafts.mjs");
+  const o = draftOps(cfg, `draft:${opt.id}`, ops);
+  assert.deepEqual(o.ops.map((x) => x.id), ["o-card", "o-mine", "o-comp"], "the base page's ops outside the hero, its own, every component op, in order");
+  assert.deepEqual([o.base, o.section, o.without], ["", true, ["o-title", "o-move"]]);
+  const w = draftOps(cfg, `draft:${whole.id}`, ops);
+  assert.deepEqual(w.ops.map((x) => x.id), ["o-card", "o-title", "o-move", "o-comp"], "a draft of the whole page: all of its base page's");
+  assert.deepEqual([w.base, w.section, w.without], ["", false, []]);
+  const p = draftOps(cfg, `draft:${pg.id}`, ops);
+  assert.deepEqual(p, { ops: [ops[5]] }, "a new page has no base page");
+  assert.deepEqual(draftOps(cfg, "draft:no-such", ops), { ops: [ops[5]] });
+  // the server's payload is that (the page's applier and its refetch read it)
+  const srv = createServer(cfg, { baseUrl: () => null });
+  try {
+    const { createStore } = await import("../studio/proto/store.mjs");
+    createStore(srv.settings).add(ops.slice(0, 5));
+    const pl = await srv.payload(`draft:${opt.id}`);
+    assert.deepEqual([pl.page, pl.ops.map((x) => x.id), pl.base, pl.section, pl.without], [`draft:${opt.id}`, ["o-card", "o-mine"], "", true, ["o-title", "o-move"]]);
+    assert.deepEqual((await srv.payload("")).ops.map((x) => x.id), ["o-card", "o-title", "o-move"], "the page itself: unchanged");
+  } finally { srv.close(); }
 });
 
 test("drafts: what cannot be made says why", async () => {
