@@ -134,6 +134,8 @@ async function keep(d) {
 }
 function discard(d) {
   if (pending.has(d.id)) return;
+  // a selection in its frames goes with them (an edit made then would land on a page that is no more)
+  if (app.sel && app.sel.items.some((it) => it.frame && it.frame.rowId === "draft:" + d.id)) app.sel.clear();
   // the row goes now; the files when the Undo has had its time (or the studio is closed)
   pending.set(d.id, setTimeout(() => commitDiscard(d.id), DISCARD_MS));
   draw();
@@ -172,6 +174,8 @@ async function markSeen(d) {
   if (r.ok && Array.isArray(r.drafts)) take(r.drafts);
 }
 function watchSeen() {
+  // a studio in a hidden tab (Tim talking to Claude elsewhere) looks at nothing
+  if (document.visibilityState !== "visible") { onScreen.clear(); return; }
   const b = app.board, c = b.canvas.getBoundingClientRect(), now = performance.now();
   for (const d of drafts) {
     if (d.seen || pending.has(d.id)) { onScreen.delete(d.id); continue; }

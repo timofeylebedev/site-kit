@@ -137,6 +137,27 @@ describe("drafts on the board", { skip }, () => {
     assert.equal((await badge()).text, "new page");
   });
 
+  test("needs shows live in the row's label; a click on an unseen row's label marks it seen; a discard takes its selection", async () => {
+    await s.page.evaluate(() => { const b = window.__studio.board; b.view.tx = -1e6; b.view.ty = -1e6; b.apply(); });
+    assert.equal((await s.cli("option", "home", ".hero", "e")).code, 0);
+    await s.until(async () => (await rowIds()).includes("draft:home-hero-e"), { what: "option e's row" });
+    assert.equal((await s.cli("need", "home-hero-e", "a change in .btn for every page")).code, 0);
+    await zoomRow("draft:home-hero-e");
+    await s.until(() => s.page.evaluate(() => document.querySelector('.lab.row[data-row="draft:home-hero-e"] .dr-need')?.textContent), { what: "the needs chip" })
+      .then((t) => assert.equal(t, "needs a change in .btn for every page — waiting"));
+    // seen by a click (before the 1.5 s on screen could do it)
+    await s.page.click('.lab.row[data-row="draft:home-hero-e"] b');
+    await s.until(() => draft("home-hero-e").seen, { timeout: 1200, what: "seen by the click" });
+    // an element selected in its frame, then Discard: the selection goes with the frames
+    await s.until(() => liveRow("draft:home-hero-e"), { timeout: 20000, what: "option e live" });
+    await s.page.evaluate(() => { const st = window.__studio, f = st.board.frames().find((x) => x.rowId === "draft:home-hero-e" && x.w === 1440); st.app.sel.set([[f, f.doc().querySelector(".hero__title")]]); });
+    assert.equal(await s.page.evaluate(() => window.__studio.app.sel.items.length), 1);
+    await click("home-hero-e", "discard");
+    assert.equal(await s.page.evaluate(() => window.__studio.app.sel.items.length), 0, "nothing selected in a discarded option");
+    await s.page.evaluate(() => window.__studio.app.drafts.flush());
+    assert.ok(!existsSync(join(dir(), "home-hero-e")));
+  });
+
   test("the site's code is unchanged, and the page had no errors", async () => {
     assert.deepEqual(s.changed(), []);
     assert.deepEqual(s.errors, []);
