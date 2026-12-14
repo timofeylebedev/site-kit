@@ -208,9 +208,16 @@ export function createServer(cfg, options = {}) {
 
   // ── watching: a scale or colours file changed by someone else (an editor, Claude): build again, tell the page ──
   // the prototype and the comments are outside Vite's root: watched explicitly (agents and the CLI write them)
-  const watched = () => [S.scale, S.colours, S.prototype, S.comments].filter(Boolean).map((f) => abs(f));
+  // their folders are made here, before the watcher is given them: a folder that does not exist when the dev server
+  // starts is never watched (Vite 8's watcher sees neither it nor its files when it appears later)
+  const watched = () => {
+    for (const d of [S.prototype, S.comments]) if (d) try { mkdirSync(abs(d), { recursive: true }); } catch {}
+    return [S.scale, S.colours, S.prototype, S.comments].filter(Boolean).map((f) => abs(f));
+  };
   const onFile = async (file) => {
     const rel = relative(S.root, file);
+    // a comment changes nothing on the page: no new gen (that would retake every sleeping frame's picture), only news
+    if (S.comments && rel.startsWith(S.comments.replace(/\/?$/, "/"))) { const m = /([^/]+)\.json$/.exec(rel); if (m) send({ type: "comments", id: m[1], file: rel }); return; }
     if (S.styles.some((d) => rel.startsWith(d))) cssIndex = null;
     if (S.templates.some((d) => rel.startsWith(d))) tplCache = null;
     if (/\.(css|html|m?js|json)$/.test(rel)) gen++;
