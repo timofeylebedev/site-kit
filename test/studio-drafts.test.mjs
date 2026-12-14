@@ -185,8 +185,13 @@ test("drafts: a draft of a page, a new page from the layout, seen, kept, needs, 
     { id: "o-2", kind: "style", scope: "element", targets: [anc("")], props: {} },
     { id: "o-3", kind: "structure", op: "delete", target: anc(`draft:${o2.id}`) },
   ] }));
+  const { commentsStore } = await import("../studio/comments.mjs");
+  const S = (await import("../studio/settings.mjs")).settingsOf(cfg);
+  const cs = commentsStore(S);
+  const c1 = cs.create({ page: `draft:${o2.id}`, text: "Bigger title", by: "Tim" }), c2 = cs.create({ page: "", text: "On the home page", by: "Tim" });
   const r = s.discard(o2.id);
-  assert.deepEqual(r, { ok: true, id: o2.id, ops: 2 });
+  assert.deepEqual(r, { ok: true, id: o2.id, ops: 2, comments: 1 });
+  assert.equal(cs.get(c1.id), null, "its comments go"); assert.ok(cs.get(c2.id), "others stay");
   assert.equal(existsSync(join(root, "design/prototype/drafts", o2.id)), false);
   assert.deepEqual(JSON.parse(read(root, "design/prototype/prototype.json")).ops.map((o) => o.id), ["o-2"]);
   assert.throws(() => s.discard(o2.id), /no draft/);

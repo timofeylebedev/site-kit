@@ -100,7 +100,7 @@ until Tim has looked at it.
 ```sh
 npx site-kit studio options [page]        # id · kind · page · name · new/seen · kept · needs   (--json for all of it)
 npx site-kit studio keep <id>             # the one Tim chose: the other options of the same section are no longer kept
-npx site-kit studio discard <id> [<id>…]  # the folder goes, and any prototype ops on it: nothing of it is left
+npx site-kit studio discard <id> [<id>…]  # the folder goes, with its prototype ops and comments: nothing of it is left
 ```
 
 Keep and discard are Tim's choices (he makes them on the board); run them only when he asks. Making a kept option

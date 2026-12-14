@@ -5,7 +5,7 @@
 //   GET  api/drafts                      { drafts: [draft.json + files, url, title] }   oldest first
 //   POST api/drafts/seen     { id }      looked at: no longer marked new
 //   POST api/drafts/keep     { id }      the one to make real (the other options of its page or section: not kept)
-//   POST api/drafts/discard  { id }      the folder goes, and the prototype's ops on its page
+//   POST api/drafts/discard  { id }      the folder goes, and the prototype's ops and the comments on its page
 import { draftsStore, ID } from "../drafts.mjs";
 
 export default function (ctx) {
@@ -17,7 +17,7 @@ export default function (ctx) {
     try { r = fn(store(), id); } catch (e) { return ctx.json(res, 404, { ok: false, error: e.message }); }
     if (r.ops) ctx.protoChanged?.();                                        // a discard took ops off the prototype: the pages hear it
     ctx.send({ type: "drafts", id });
-    return ctx.json(res, 200, { ok: true, draft: r.id && r.kind ? r : null, ...(r.ops != null ? { ops: r.ops } : {}), drafts: store().list() });
+    return ctx.json(res, 200, { ok: true, draft: r.id && r.kind ? r : null, ...(r.ops != null ? { ops: r.ops, comments: r.comments } : {}), drafts: store().list() });
   };
   return {
     "GET drafts": (req, res) => ctx.json(res, 200, { drafts: store().list() }),

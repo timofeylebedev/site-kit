@@ -50,7 +50,7 @@ export async function run(sub, args, cfg) {
   if (flags.help || sub === "help") { console.log(USAGE); return 0; }
   // making needs the pages as the dev server has them: its root (qq: src/, written by the page writer with the map)
   const making = ["option", "draft", "page"].includes(sub);
-  const store = draftsStore(cfg, { viteRoot: making ? await viteRootOf(cfg.root) : null, by: typeof flags.by === "string" ? flags.by : "claude" });
+  const store = draftsStore(cfg, { viteRoot: making ? await viteRootOf(cfg.root, { warn: (m) => console.warn(m) }) : null, by: typeof flags.by === "string" ? flags.by : "claude" });
   const rel = (f) => (f.startsWith(S.root) ? f.slice(S.root.length + 1) : f);
   const fail = (e) => { console.error(`${SLUG} ${sub}: ${e.message}`); return 2; };
 
@@ -113,7 +113,7 @@ export async function run(sub, args, cfg) {
       if (!pos.length) { console.log(USAGE); return 2; }
       for (const id of pos) {
         const r = store[sub](id);
-        console.log(sub === "keep" ? `${SLUG} keep: ${id} is kept (make it real: site-kit ${SLUG} real)` : `${SLUG} discard: ${id} is gone${r.ops ? ` (and ${r.ops} prototype op${r.ops > 1 ? "s" : ""} on it)` : ""}`);
+        console.log(sub === "keep" ? `${SLUG} keep: ${id} is kept (make it real: site-kit ${SLUG} real)` : `${SLUG} discard: ${id} is gone${[r.ops ? `${r.ops} prototype op${r.ops > 1 ? "s" : ""}` : "", r.comments ? `${r.comments} comment${r.comments > 1 ? "s" : ""}` : ""].filter(Boolean).join(" and ").replace(/^(.+)$/, " (and its $1)")}`);
       }
       return 0;
     }

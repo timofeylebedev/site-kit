@@ -24,6 +24,7 @@ import { resolve, join, sep, extname, relative } from "node:path";
 import { settingsOf, ROUTE, SLUG } from "./settings.mjs";
 import { sameItems, STATE_CLASS } from "./anchor.js";
 import { createStore, pagesOf } from "./proto/store.mjs";
+import { commentsStore } from "./comments.mjs";
 
 let parse5 = null;
 try { parse5 = await import("parse5"); } catch {}
@@ -173,7 +174,7 @@ const HTML_TAGS = new Set("main section header footer nav article aside div form
 // ── the site's root, where the dev server has the pages ──
 /** the Vite root of the site when there is no running server: the site's own Vite config, loaded as `serve` (as
  *  the dev server would: qq's then writes its pages with the source map), else src/ when it is there, else the site */
-export async function viteRootOf(siteRoot) {
+export async function viteRootOf(siteRoot, { warn = () => {} } = {}) {
   const configFile = ["vite.config.js", "vite.config.mjs", "vite.config.ts", "vite.config.mts"].map((f) => join(siteRoot, f)).find((f) => existsSync(f));
   if (configFile) {
     try {
@@ -181,7 +182,7 @@ export async function viteRootOf(siteRoot) {
       const vite = await import(createRequire(join(siteRoot, "package.json")).resolve("vite"));
       const r = await vite.loadConfigFromFile({ command: "serve", mode: "development", isPreview: false }, configFile, siteRoot, "silent");
       if (r?.config) return resolve(siteRoot, r.config.root || ".");
-    } catch {}
+    } catch (e) { warn(`${SLUG}: the site's Vite config did not load (${String(e.message).split("\n")[0]}); the pages are read from ${existsSync(join(siteRoot, "src")) ? "src/" : "the site's folder"}`); }
   }
   return existsSync(join(siteRoot, "src")) ? join(siteRoot, "src") : siteRoot;
 }
@@ -341,7 +342,10 @@ export function draftsStore(cfg, { viteRoot = null, by = "claude" } = {}) {
     const proto = createStore(S), page = `draft:${id}`;
     const ids = proto.read().ops.filter((op) => (pagesOf(op) || []).includes(page)).map((op) => op.id);
     if (ids.length) proto.remove(ids, `Discard ${id}`);
-    return { ok: true, id, ops: ids.length };
+    // the comments pinned on it (comments.mjs has no remove: its files, found through it)
+    const cs = commentsStore(S), notes = cs.list({ page });
+    for (const c of notes) rmSync(resolve(S.root, cs.fileOf(c.id)), { force: true });
+    return { ok: true, id, ops: ids.length, comments: notes.length };
   }
 
   /** the HTML a draft is served as, before the site's HTML transform: the page with the section put in, or the copy */
