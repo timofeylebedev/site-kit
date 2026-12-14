@@ -16,7 +16,8 @@
     "./typeset/lint.js": "./typeset/lint.js",
     "./scale": "./scale/scale.js",
     "./scale/*": "./scale/*",
-    "./studio/vite": "./studio/vite.js"
+    "./studio/vite": "./studio/vite.js",
+    "./studio/srcmap/register.mjs": "./studio/srcmap/register.mjs"
   },
   "files": [
     "bin",

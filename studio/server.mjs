@@ -24,6 +24,7 @@ import { diffDecls } from "./patch.mjs";
 import { settingsOf, boardsOf } from "./settings.mjs";
 import { createShooter } from "./shooter.mjs";
 import { writeRequest } from "./request.mjs";
+import { readdir } from "node:fs/promises";
 
 const json = (res, code, body) => { res.writeHead(code, { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" }); res.end(JSON.stringify(body)); };
 const readBody = (req) => new Promise((ok, bad) => { let s = ""; req.on("data", (c) => { s += c; if (s.length > 4e6) bad(new Error("too big")); }); req.on("end", () => { try { ok(s ? JSON.parse(s) : {}); } catch (e) { bad(e); } }); req.on("error", bad); });
@@ -39,7 +40,8 @@ export function buildMessage(out) {
   return msg.join("\n");
 }
 
-export function createServer(cfg, { baseUrl = () => null, log = () => {} } = {}) {
+export function createServer(cfg, options = {}) {
+  const { baseUrl = () => null, log = () => {} } = options;
   const S = settingsOf(cfg);
   const abs = (p) => resolve(S.root, p);
   const files = { scale: S.scale, colours: S.colours };
@@ -184,7 +186,8 @@ export function createServer(cfg, { baseUrl = () => null, log = () => {} } = {})
   const shooter = createShooter(cfg, { baseUrl, log });
 
   // ── watching: a scale or colours file changed by someone else (an editor, Claude): build again, tell the page ──
-  const watched = () => [S.scale, S.colours].filter(Boolean).map((f) => abs(f));
+  // the prototype and the comments are outside Vite's root: watched explicitly (agents and the CLI write them)
+  const watched = () => [S.scale, S.colours, S.prototype, S.comments].filter(Boolean).map((f) => abs(f));
   const onFile = async (file) => {
     const rel = relative(S.root, file);
     if (S.styles.some((d) => rel.startsWith(d))) cssIndex = null;
@@ -196,6 +199,25 @@ export function createServer(cfg, { baseUrl = () => null, log = () => {} } = {})
     own.set(rel, text);
     await serial(async () => { const b = await runTokens(); if (b.ok) { gen++; send({ type: "external", file: rel, ms: b.ms, gen }); } else send({ type: "refused", label: `${rel} (changed on disk)`, message: b.message }); });
   };
+
+  // ── the parts' routes: studio/routes/*.mjs, each `export default (ctx) => ({ "GET comments": handler, … })`
+  //    (CONTRACTS.md §6); a handler is (req, res, { url, q, body }) and answers with ctx.json ──
+  const extra = { ...(options.ctx || {}) };
+  const ctx = { S, cfg, root: S.root, abs, json, readBody, send: (ev) => send(ev), log, read, write, commit, journal, history, shooter: null, bump: () => ++gen, gen: () => gen, extra };
+  let routes = null;
+  const loadRoutes = async () => {
+    if (routes) return routes;
+    const dir = new URL("./routes/", import.meta.url);
+    const out = {};
+    let names = [];
+    try { names = (await readdir(dir)).filter((f) => f.endsWith(".mjs")).sort(); } catch {}
+    for (const f of names) {
+      try { const m = await import(new URL(f, dir)); Object.assign(out, await m.default(ctx)); }
+      catch (e) { log(`${S.slug}: routes/${f}: ${e.stack || e}`); }
+    }
+    return (routes = out);
+  };
+  loadRoutes().catch(() => {});
 
   async function handle(req, res, path) {
     const url = new URL(req.url, "http://x");
@@ -218,6 +240,8 @@ export function createServer(cfg, { baseUrl = () => null, log = () => {} } = {})
         if (!png) return json(res, 503, { error: shooter.why() || "no browser" });
         res.writeHead(200, { "content-type": "image/jpeg", "cache-control": "no-store" }); res.end(png); return;
       }
+      const R = await loadRoutes();
+      if (req.method === "GET" && R["GET " + path]) return await R["GET " + path](req, res, { url, q });
       if (req.method !== "POST") return json(res, 404, { error: "no such endpoint" });
       // writes come only from the studio's own page: JSON (a form or a no-cors fetch cannot send that type without a
       // preflight the server never answers), and from this host when the browser says where it comes from
@@ -225,6 +249,7 @@ export function createServer(cfg, { baseUrl = () => null, log = () => {} } = {})
       if (origin && origin !== "null") { let host = null; try { host = new URL(origin).host; } catch {} if (host !== req.headers.host) return json(res, 403, { error: "writes come only from the studio's own page" }); }
       if (!/^application\/json\b/i.test(req.headers["content-type"] || "")) return json(res, 415, { error: "send JSON (content-type: application/json)" });
       const body = await readBody(req);
+      if (R["POST " + path]) return await R["POST " + path](req, res, { url, q, body });
       if (path === "scale") {
         const edits = (body.edits || []).filter((e) => Array.isArray(e.path) && e.path.length && e.path.every((k) => typeof k === "string" || Number.isInteger(k)) && Number.isFinite(e.value));
         if (!edits.length) return json(res, 400, { error: "no edits" });
@@ -269,7 +294,8 @@ export function createServer(cfg, { baseUrl = () => null, log = () => {} } = {})
     }
   }
 
-  return { settings: S, handle, onFile, hotUpdate, watched, state, runTokens, shooter, close: () => { for (const c of clients) c.end(); shooter.close(); } };
+  ctx.shooter = shooter;
+  return { settings: S, ctx, handle, onFile, hotUpdate, watched, state, runTokens, shooter, close: () => { for (const c of clients) c.end(); shooter.close(); } };
 }
 
 export const MIME = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".mjs": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".svg": "image/svg+xml", ".png": "image/png", ".json": "application/json" };

@@ -87,8 +87,19 @@ async function sheetOf(root, shots, file, { elements = false, dpr = 1 } = {}) {
   return true;
 }
 
+// the other commands live in studio/commands/<file>.mjs, each `export async function run(sub, args, cfg) → exit code`
+// (CONTRACTS.md §7): comments, drafts and options, «make it real», the prototype
+export const COMMANDS = { comments: "comments", reply: "comments", done: "comments", resolve: "comments", comment: "comments",
+  option: "drafts", options: "drafts", draft: "drafts", page: "drafts", keep: "drafts", discard: "drafts",
+  real: "real", proto: "proto" };
+
 export async function run(args, cfg) {
   const [sub, ...rest] = args;
+  if (COMMANDS[sub]) {
+    let mod;
+    try { mod = await import(`./commands/${COMMANDS[sub]}.mjs`); } catch (e) { if (e.code !== "ERR_MODULE_NOT_FOUND") throw e; console.error(`${SLUG} ${sub}: not here yet`); return 2; }
+    return mod.run(sub, rest, cfg);
+  }
   if (sub !== "shoot") { console.log(USAGE); return sub && sub !== "help" ? 2 : 0; }
   const opt = options(rest, ["selector", "url", "out", "dpr"]);
   const S = settingsOf(cfg);
