@@ -1,0 +1,424 @@
+// Claude's work on the canvas (CONTRACTS.md §7): drafts, options and new pages, kept in the prototype's folder
+// (studio.prototype + /drafts, default design/prototype/drafts/<id>/), apart from the site's code, served by the dev
+// server at /__studio/draft/<id>/ and never by the production build.
+//
+//   draft.json     { id, kind: "draft" | "option" | "page", page, section: Anchor | null, name, by, created, seen, kept,
+//                    needs: ["…"], from? }        from: a new page's layout came from this page (its addresses are
+//                                                 relative to it, so it is served with that page's <base>)
+//   index.html     a whole page (a draft, an option of a page, a new page): a copy of the page as the dev server has it
+//   section.html   an option of one section: only that element's outer HTML; served as its base page, read fresh, with
+//                  that element replaced (so the rest of the page stays the site's own)
+//   style.css      the draft's own styles, linked last; scoped to its markup by whoever writes it
+//
+// Files are the interface: an agent edits index.html / section.html / style.css by hand and makes, lists, keeps and
+// discards drafts with the CLI (studio/commands/drafts.mjs); the studio's server watches the folder and tells the
+// board. Nothing here ever writes the site's own templates, styles or data.
+//
+// The HTML is never parsed and written back: parse5 finds where things are (with their offsets in the text) and the
+// original text is cut and spliced at those offsets, so every byte the site's own HTML plugins match (qq: <svg
+// data-icon=…></svg>, <script data-inline src=…>) stays exactly as the page writer wrote it.
+import { readFileSync, writeFileSync, existsSync, mkdirSync, readdirSync, rmSync, statSync, renameSync } from "node:fs";
+import { resolve, join, sep, extname, relative } from "node:path";
+import { settingsOf, ROUTE, SLUG } from "./settings.mjs";
+
+let parse5 = null;
+try { parse5 = await import("parse5"); } catch {}
+
+export const ID = /^[a-z0-9][a-z0-9-]{0,60}$/;
+const KINDS = ["draft", "option", "page"];
+
+// ── names ──
+const RU = { а: "a", б: "b", в: "v", г: "g", д: "d", е: "e", ё: "e", ж: "zh", з: "z", и: "i", й: "y", к: "k", л: "l", м: "m", н: "n", о: "o", п: "p", р: "r", с: "s", т: "t", у: "u", ф: "f", х: "kh", ц: "ts", ч: "ch", ш: "sh", щ: "shch", ъ: "", ы: "y", ь: "", э: "e", ю: "yu", я: "ya" };
+/** a name as part of an id: ASCII (a Russian name transliterated), lowercase words joined by dashes */
+export const slugOf = (s, max = 30) => String(s || "").toLowerCase().replace(/[а-яё]/g, (c) => RU[c] ?? "").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, max).replace(/-+$/, "");
+/** a page's path as in checks.pages ("" for the home page, "catalog/", "coffee/keniya-kisii/"), from what a person types */
+export function normPage(p) {
+  let s = String(p ?? "").trim().replace(/^\/+/, "").replace(/index\.html$/, "");
+  if (["", "home", "index", "."].includes(s.replace(/\/$/, ""))) return "";
+  if (!s.endsWith("/")) s += "/";
+  return s;
+}
+const pageSlug = (page) => slugOf(page.replace(/\/$/, "").replace(/\//g, "-"), 40) || "home";
+
+// ── parse5 helpers ──
+function parse(html) {
+  if (!parse5) throw new Error(`${SLUG}: drafts need parse5 in the site (npm install -D parse5)`);
+  return parse5.parse(html, { sourceCodeLocationInfo: true });
+}
+const isEl = (n) => n && n.tagName && n.nodeName !== "#text" && n.nodeName !== "#comment";
+const attr = (n, name) => n.attrs?.find((a) => a.name === name)?.value ?? null;
+const classesOf = (n) => (attr(n, "class") || "").split(/\s+/).filter(Boolean);
+const childEls = (n) => (n.childNodes || []).filter(isEl);
+function* walk(n) { for (const c of n.childNodes || []) { if (isEl(c)) { yield c; yield* walk(c); } if (c.content) yield* walk(c.content); } }
+function textOf(n) { let s = ""; for (const c of n.childNodes || []) s += c.nodeName === "#text" ? c.value : isEl(c) && !["script", "style"].includes(c.tagName) ? textOf(c) : ""; return s; }
+const findTag = (doc, tag) => { for (const n of walk(doc)) if (n.tagName === tag) return n; return null; };
+const ancestors = (n) => { const out = []; for (let p = n; p && isEl(p); p = p.parentNode) out.unshift(p); return out; };
+
+/** the data items around an element, outermost first (CONTRACTS.md §2) */
+const itemsOf = (n) => ancestors(n).filter((a) => attr(a, "data-sk-item")).map((a) => ({ ptr: attr(a, "data-sk-item"), ik: attr(a, "data-sk-ik") }));
+const itemKey = (items) => items.map((i) => i.ik || i.ptr).join("/");
+const sameItems = (a, b) => a.length === b.length && a.every((x, i) => (x.ik && b[i].ik ? x.ik === b[i].ik : x.ptr === b[i].ptr));
+
+/** a CSS path from <body> down: tag, id or up to three classes, :nth-of-type where a sibling has the same tag */
+export function cssPath(n) {
+  const parts = [];
+  for (const a of ancestors(n)) {
+    if (a.tagName === "html") continue;
+    if (a.tagName === "body") { parts.length = 0; parts.push("body"); continue; }
+    const id = attr(a, "id");
+    if (id && /^[A-Za-z][\w-]*$/.test(id)) { parts.length = 0; parts.push(`${a.tagName}#${id}`); continue; }
+    const cls = classesOf(a).filter((c) => /^[A-Za-z_][\w-]*$/.test(c)).slice(0, 3);
+    let s = a.tagName + cls.map((c) => "." + c).join("");
+    // :nth-of-type only where a sibling would match too (a reader sees section.hero, not section.hero:nth-of-type(1))
+    const sibs = childEls(a.parentNode), same = sibs.filter((c) => c.tagName === a.tagName);
+    if (sibs.filter((c) => c.tagName === a.tagName && cls.every((x) => classesOf(c).includes(x))).length > 1) s += `:nth-of-type(${same.indexOf(a) + 1})`;
+    parts.push(s);
+  }
+  return parts.join(" > ");
+}
+
+/** the anchor of an element of a parsed page (CONTRACTS.md §2), as studio/anchor.js makes it in the browser */
+export function anchorOfNode(doc, n, page) {
+  const k = attr(n, "data-sk-k"), items = itemsOf(n);
+  let idx = 0;
+  if (k) { const key = itemKey(items); for (const m of walk(doc)) { if (m === n) break; if (attr(m, "data-sk-k") === k && itemKey(itemsOf(m)) === key) idx++; } }
+  return { page, k, src: attr(n, "data-sk"), items, n: idx, p: attr(n, "data-sk-p"), path: cssPath(n), tag: n.tagName, classes: classesOf(n), text: textOf(n).replace(/\s+/g, " ").trim().slice(0, 60) };
+}
+
+/** an anchor's element in a parsed page: by p, by k + items + n, by its CSS path, by tag + classes + text */
+export function findNode(doc, a) {
+  if (!a) return null;
+  if (a.p) for (const m of walk(doc)) if (attr(m, "data-sk-p") === a.p) return m;
+  if (a.k) {
+    const items = a.items || [];
+    const hits = [...walk(doc)].filter((m) => attr(m, "data-sk-k") === a.k && sameItems(itemsOf(m), items));
+    if (hits[a.n || 0]) return hits[a.n || 0];
+    if (hits.length === 1) return hits[0];
+  }
+  if (a.path) { const hits = select(doc, a.path); if (hits.length) return hits[0]; }
+  if (a.tag) {
+    const cls = a.classes || [], text = (a.text || "").trim();
+    for (const m of walk(doc)) if (m.tagName === a.tag && cls.every((c) => classesOf(m).includes(c)) && (!text || textOf(m).replace(/\s+/g, " ").trim().startsWith(text))) return m;
+  }
+  return null;
+}
+
+// ── a small selector engine: tag, *, #id, .class, [attr], [attr=v], [attr~=v], :nth-of-type(n), :nth-child(n),
+//    :first-child, :last-child; the descendant and «>» combinators; a list with commas. Enough to name a section. ──
+function parseSelector(sel) {
+  const out = [];
+  for (const one of splitTop(sel, ",")) {
+    const chain = [];                                                       // [{ comb: " " | ">", parts }]
+    let s = one.trim(), comb = " ";
+    const re = /^(\s*>\s*|\s+)|^(\*|[A-Za-z][\w-]*)|^#([\w-]+)|^\.([\w-]+)|^\[\s*([\w:-]+)\s*(?:(~?=)\s*(?:"([^"]*)"|'([^']*)'|([^\]\s]+))\s*)?\]|^:(nth-of-type|nth-child)\(\s*(\d+)\s*\)|^:(first-child|last-child)/;
+    let cur = null;
+    while (s.length) {
+      const m = re.exec(s);
+      if (!m) throw new Error(`can't read the selector «${one.trim()}» at «${s}» (tag, .class, #id, [attr], :nth-of-type(n), «>» and spaces)`);
+      s = s.slice(m[0].length);
+      if (m[1] != null) { if (cur) { chain.push(cur); cur = null; } comb = m[1].includes(">") ? ">" : (comb === ">" ? ">" : " "); continue; }
+      if (!cur) { cur = { comb, parts: [] }; comb = " "; }
+      if (m[2]) cur.parts.push({ tag: m[2].toLowerCase() });
+      else if (m[3]) cur.parts.push({ id: m[3] });
+      else if (m[4]) cur.parts.push({ cls: m[4] });
+      else if (m[5]) cur.parts.push({ attr: m[5].toLowerCase(), op: m[6] || null, value: m[7] ?? m[8] ?? m[9] ?? null });
+      else if (m[10]) cur.parts.push({ nth: m[10], i: +m[11] });
+      else if (m[12]) cur.parts.push({ pos: m[12] });
+    }
+    if (cur) chain.push(cur);
+    if (!chain.length) throw new Error(`an empty selector`);
+    out.push(chain);
+  }
+  return out;
+}
+function splitTop(s, ch) { const out = []; let depth = 0, q = null, cur = ""; for (const c of s) { if (q) { if (c === q) q = null; } else if (c === '"' || c === "'") q = c; else if (c === "[" || c === "(") depth++; else if (c === "]" || c === ")") depth--; else if (c === ch && !depth) { out.push(cur); cur = ""; continue; } cur += c; } out.push(cur); return out.filter((x) => x.trim()); }
+function matchPart(n, p) {
+  if (p.tag) return p.tag === "*" || n.tagName === p.tag;
+  if (p.id) return attr(n, "id") === p.id;
+  if (p.cls) return classesOf(n).includes(p.cls);
+  if (p.attr) { const v = attr(n, p.attr); if (v == null) return false; if (!p.op) return true; return p.op === "=" ? v === p.value : v.split(/\s+/).includes(p.value); }
+  const sibs = childEls(n.parentNode);
+  if (p.nth === "nth-child") return sibs.indexOf(n) + 1 === p.i;
+  if (p.nth === "nth-of-type") return sibs.filter((c) => c.tagName === n.tagName).indexOf(n) + 1 === p.i;
+  if (p.pos === "first-child") return sibs[0] === n;
+  if (p.pos === "last-child") return sibs.at(-1) === n;
+  return false;
+}
+const matchCompound = (n, c) => isEl(n) && c.parts.every((p) => matchPart(n, p));
+function matchChain(n, chain, i = chain.length - 1) {
+  if (!matchCompound(n, chain[i])) return false;
+  if (i === 0) return true;
+  if (chain[i].comb === ">") return isEl(n.parentNode) && matchChain(n.parentNode, chain, i - 1);
+  for (let p = n.parentNode; isEl(p); p = p.parentNode) if (matchChain(p, chain, i - 1)) return true;
+  return false;
+}
+/** the elements a selector matches, in document order */
+export function select(doc, sel) {
+  const chains = parseSelector(sel);
+  return [...walk(doc)].filter((n) => chains.some((c) => matchChain(n, c)));
+}
+/** does a word look like a CSS selector rather than a name? */
+export const looksLikeSelector = (s) => /[.#\[\]>:\s*]/.test(String(s).trim()) || HTML_TAGS.has(String(s).trim().toLowerCase());
+const HTML_TAGS = new Set("main section header footer nav article aside div form ul ol li figure h1 h2 h3 h4 h5 h6 p a button img picture table dl details dialog".split(" "));
+
+// ── the site's root, where the dev server has the pages ──
+/** the Vite root of the site when there is no running server: the site's own Vite config, loaded as `serve` (as
+ *  the dev server would: qq's then writes its pages with the source map), else src/ when it is there, else the site */
+export async function viteRootOf(siteRoot) {
+  const configFile = ["vite.config.js", "vite.config.mjs", "vite.config.ts", "vite.config.mts"].map((f) => join(siteRoot, f)).find((f) => existsSync(f));
+  if (configFile) {
+    try {
+      const { createRequire } = await import("node:module");
+      const vite = await import(createRequire(join(siteRoot, "package.json")).resolve("vite"));
+      const r = await vite.loadConfigFromFile({ command: "serve", mode: "development", isPreview: false }, configFile, siteRoot, "silent");
+      if (r?.config) return resolve(siteRoot, r.config.root || ".");
+    } catch {}
+  }
+  return existsSync(join(siteRoot, "src")) ? join(siteRoot, "src") : siteRoot;
+}
+
+const roots = new Map();                                                   // the site → the root its dev server serves
+/** remember the dev server's root for the site (serve() knows it; the routes and the CLI ask) */
+export const knowRoot = (siteRoot, viteRoot) => roots.set(siteRoot, viteRoot);
+
+// ── the store ──
+let last = 0;
+/** now, never the same twice in a process: drafts made in one go keep their order on the board */
+const stamp = () => { last = Math.max(Date.now(), last + 1); return new Date(last).toISOString(); };
+export function draftsStore(cfg, { viteRoot = null, by = "claude" } = {}) {
+  const S = settingsOf(cfg);
+  const dir = resolve(S.root, S.prototype, "drafts");
+  const rel = (p) => relative(S.root, p).split(sep).join("/");
+  const root = () => viteRoot || roots.get(S.root) || (existsSync(join(S.root, "src")) ? join(S.root, "src") : S.root);
+  const folder = (id) => { if (!ID.test(String(id || ""))) throw new Error(`«${id}» is not a draft's id (lowercase letters, digits and dashes)`); return join(dir, id); };
+  const pageFile = (page) => join(root(), page, "index.html");
+  const titleOf = (page) => S.pages.find((p) => p.path === page)?.title || null;
+
+  function readPage(page) {
+    const file = pageFile(page);
+    if (!existsSync(file)) throw new Error(`no page «${page || "home"}» at ${rel(file)}${S.pages.some((p) => p.path === page) ? " (the dev server writes the pages: start it, or run the site's page writer)" : ` (the site's pages: ${S.pages.map((p) => p.path || "home").join(", ")})`}`);
+    return readFileSync(file, "utf8");
+  }
+  const mapped = (html) => /\sdata-sk-k="/.test(html);
+
+  function read(id) {
+    const f = join(folder(id), "draft.json");
+    if (!existsSync(f)) return null;
+    let d; try { d = JSON.parse(readFileSync(f, "utf8")); } catch { return null; }
+    if (!d || d.id !== id || !KINDS.includes(d.kind)) return null;
+    const files = readdirSync(folder(id)).filter((x) => x !== "draft.json" && !x.endsWith(".tmp")).sort();
+    return { ...d, section: d.section || null, seen: !!d.seen, kept: !!d.kept, needs: Array.isArray(d.needs) ? d.needs : [], files, url: `${ROUTE}draft/${id}/`, title: d.kind === "page" ? d.name : titleOf(d.page) };
+  }
+  const save = (d) => {
+    const { files, url, title, ...rest } = d;
+    const keep = {};                                                        // the contract's order, then anything else
+    for (const k of ["id", "kind", "page", "section", "name", "by", "created", "seen", "kept", "needs", "from"]) if (k in rest) keep[k] = rest[k];
+    Object.assign(keep, rest);
+    const f = join(folder(d.id), "draft.json"), tmp = f + ".tmp";
+    writeFileSync(tmp, JSON.stringify(keep, null, 2) + "\n");                // draft.json last and whole: a folder is a draft once it has one
+    renameSync(tmp, f);
+    return read(d.id);
+  };
+  const free = (base) => { let id = base.slice(0, 61).replace(/-+$/, ""); for (let n = 2; existsSync(join(dir, id)); n++) id = `${base.slice(0, 57).replace(/-+$/, "")}-${n}`; return id; };
+  const make = (id, files, d) => {
+    mkdirSync(join(dir, id), { recursive: true });
+    for (const [name, text] of Object.entries(files)) writeFileSync(join(dir, id, name), text);
+    return save({ id, ...d, by: d.by || by, created: stamp(), seen: false, kept: false, needs: [] });
+  };
+
+  /** every draft, oldest first; a folder without a whole draft.json (being written) is left out */
+  function list() {
+    if (!existsSync(dir)) return [];
+    return readdirSync(dir).filter((f) => ID.test(f) && statSync(join(dir, f)).isDirectory()).map(read).filter(Boolean).sort((a, b) => String(a.created).localeCompare(String(b.created)) || a.id.localeCompare(b.id));
+  }
+
+  /** resolve a section — a CSS selector or an Anchor — in a page's HTML: exactly one element, or an error that lists them */
+  function sectionOf(html, page, section) {
+    const doc = parse(html);
+    let node;
+    if (typeof section === "string") {
+      const hits = select(doc, section).filter((n) => !["html", "head", "body"].includes(n.tagName) && !ancestors(n).some((a) => a.tagName === "head"));
+      if (!hits.length) throw new Error(`no element «${section}» in ${page || "home"}`);
+      if (hits.length > 1) throw new Error(`«${section}» matches ${hits.length} elements in ${page || "home"}; name one:\n${hits.slice(0, 8).map((n) => `  ${cssPath(n)}`).join("\n")}${hits.length > 8 ? "\n  …" : ""}`);
+      node = hits[0];
+    } else {
+      node = findNode(doc, section);
+      if (!node) throw new Error(`the section is not found in ${page || "home"}`);
+    }
+    const loc = node.sourceCodeLocation;
+    if (!loc || loc.endOffset == null) throw new Error(`can't cut «${cssPath(node)}» out of the page`);
+    return { doc, node, anchor: anchorOfNode(doc, node, page), html: html.slice(loc.startOffset, loc.endOffset) };
+  }
+  /** a word for the section in an id: its block name (the first class, without __ and --), else its id or tag */
+  const sectionWord = (node) => slugOf((classesOf(node).find((c) => !/^(section|col)$/.test(c) && !c.includes("--")) || "").split("__")[0] || attr(node, "id") || node.tagName, 20);
+
+  /** an option: of a section (only section.html is kept) or of the whole page (a copy of it) */
+  function createOption(page, section = null, name = null, o = {}) {
+    page = normPage(page);
+    const html = readPage(page);
+    if (!mapped(html)) throw new Error(`${page || "home"} has no source map (no data-sk-k): its HTML was written for a build; start the dev server (it writes the pages with the map) and try again`);
+    let files, sec = null, word = "";
+    if (section) {
+      const s = sectionOf(html, page, section);
+      files = { "section.html": s.html + "\n" };
+      sec = s.anchor; word = sectionWord(s.node);
+    } else files = { "index.html": html };
+    const base = [pageSlug(page), word].filter(Boolean).join("-");
+    let id;
+    if (name) id = free(`${base}-${slugOf(name) || "option"}`);
+    else {                                                                  // the original is «a»: options are b, c, d…
+      let i = 1; while (existsSync(join(dir, `${base}-${String.fromCharCode(97 + i)}`)) && i < 25) i++;
+      id = free(`${base}-${String.fromCharCode(97 + i)}`);
+    }
+    const letter = /-([b-z])$/.exec(id)?.[1];
+    return make(id, files, { kind: "option", page, section: sec, name: name || `Option ${letter ? letter.toUpperCase() : id}`, by: o.by });
+  }
+
+  /** a draft of a whole page: a change to it, shown next to the original */
+  function createDraft(page, name = null, o = {}) {
+    page = normPage(page);
+    const html = readPage(page);
+    if (!mapped(html)) throw new Error(`${page || "home"} has no source map (no data-sk-k): start the dev server and try again`);
+    const id = free(`${pageSlug(page)}-${name ? slugOf(name) || "draft" : "draft"}`);
+    return make(id, { "index.html": html }, { kind: "draft", page, section: null, name: name || `Draft of ${titleOf(page) || page || "home"}`, by: o.by });
+  }
+
+  /** a new page: the site's layout (the home page with its <main> emptied: the head, the navbar and the footer kept) */
+  function createPage(path, title = null, o = {}) {
+    const page = normPage(path);
+    if (!page) throw new Error(`a new page needs a path (e.g. gifts/)`);
+    if (S.pages.some((p) => p.path === page) || existsSync(pageFile(page))) throw new Error(`there is a page at ${page} already; make a draft of it instead (site-kit ${SLUG} draft ${page})`);
+    const from = o.from != null ? normPage(o.from) : "";
+    const html = readPage(from);
+    const doc = parse(html);
+    const main = findTag(doc, "main");
+    if (!main) throw new Error(`${from || "home"} has no <main> to empty`);
+    const loc = main.sourceCodeLocation, st = loc.startTag;
+    const inner = loc.endTag ? [st.endOffset, loc.endTag.startOffset] : [st.endOffset, loc.endOffset];
+    // the <main> tag itself without its page's own class (it names the page it came from); its id and map kept
+    const tag = html.slice(st.startOffset, st.endOffset).replace(/\sclass="[^"]*"/, "");
+    let out = html.slice(0, st.startOffset) + tag + "\n<!-- the new page's sections go here -->\n" + html.slice(inner[1]);
+    const t = title || path;
+    const tt = findTag(parse(out), "title");
+    if (tt?.sourceCodeLocation?.endTag) out = out.slice(0, tt.sourceCodeLocation.startTag.endOffset) + esc(t) + out.slice(tt.sourceCodeLocation.endTag.startOffset);
+    const id = free(`page-${pageSlug(page)}`);
+    return make(id, { "index.html": out }, { kind: "page", page, section: null, name: t, from, by: o.by });
+  }
+
+  function update(id, fn) { const d = read(id); if (!d) throw new Error(`no draft «${id}» (site-kit ${SLUG} options)`); fn(d); return save(d); }
+  /** keep one: it is the one to make real; the other options of the same page or section are no longer kept */
+  function keep(id) {
+    const d = update(id, (x) => { x.kept = true; x.seen = true; });
+    const same = (x) => x.id !== id && x.kind === d.kind && x.page === d.page && (x.section?.k || x.section?.path || null) === (d.section?.k || d.section?.path || null);
+    for (const x of list()) if (x.kept && same(x)) update(x.id, (y) => { y.kept = false; });
+    return read(id);
+  }
+  const seen = (id) => update(id, (x) => { x.seen = true; });
+  /** a shared change the draft would need (a component, a token): it says so and waits for Tim, never makes it */
+  const need = (id, text) => update(id, (x) => { if (text == null) x.needs = []; else if (!x.needs.includes(String(text))) x.needs.push(String(text).slice(0, 300)); });
+
+  /** discard: the folder goes, and the prototype's ops on its page with it (nothing of it is left) */
+  function discard(id) {
+    const f = folder(id);
+    if (!existsSync(f)) throw new Error(`no draft «${id}»`);
+    rmSync(f, { recursive: true, force: true });
+    return { ok: true, id, ops: dropOps(`draft:${id}`) };
+  }
+  function dropOps(page) {
+    const pf = resolve(S.root, S.prototype, "prototype.json");
+    if (!existsSync(pf)) return 0;
+    let p; try { p = JSON.parse(readFileSync(pf, "utf8")); } catch { return 0; }
+    const on = (op) => [op.target, ...(op.targets || []), op.to?.parent, op.from].some((a) => a && a.page === page);
+    const ops = (p.ops || []).filter((op) => !on(op));
+    if (ops.length === (p.ops || []).length) return 0;
+    writeFileSync(pf, JSON.stringify({ ...p, ops }, null, 2) + "\n");
+    return (p.ops || []).length - ops.length;
+  }
+
+  /** the HTML a draft is served as, before the site's HTML transform: the page with the section put in, or the copy */
+  function html(id) {
+    const d = read(id);
+    if (!d) return null;
+    const f = folder(id);
+    if (d.kind === "option" && d.section && existsSync(join(f, "section.html"))) {
+      const base = readPage(d.page), doc = parse(base), node = findNode(doc, d.section);
+      const sec = readFileSync(join(f, "section.html"), "utf8").replace(/\n$/, "");
+      if (!node) {                                                          // the original section is gone: show the option anyway, at the end of <main>
+        const main = findTag(doc, "main"), at = main?.sourceCodeLocation?.endTag?.startOffset ?? base.search(/<\/body>/i);
+        return { draft: d, html: base.slice(0, at) + `<!-- ${SLUG}: the section of this option is no longer in ${d.page || "home"} -->\n` + sec + base.slice(at), missing: true };
+      }
+      const loc = node.sourceCodeLocation;
+      return { draft: d, html: base.slice(0, loc.startOffset) + sec + base.slice(loc.endOffset) };
+    }
+    if (!existsSync(join(f, "index.html"))) return null;
+    return { draft: d, html: readFileSync(join(f, "index.html"), "utf8") };
+  }
+
+  return { dir, list, get: read, createOption, createDraft, createPage, keep, discard, seen, need, html, sectionOf, readPage, root };
+}
+
+const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+const escAttr = (s) => esc(s).replace(/"/g, "&quot;");
+
+/** the draft's own head: <base> right after <head> (before any relative address), the page's name for the prototype,
+ *  and its stylesheet last; the <html> tag says which draft it is, so its styles can be scoped to it */
+export function dress(html, { id, base, page, style }) {
+  const head = /<head(\s[^>]*)?>/i.exec(html);
+  const top = `<base href="${escAttr(base)}"><meta name="sk-page" content="draft:${escAttr(id)}">`;
+  let out = head ? html.slice(0, head.index + head[0].length) + "\n" + top + html.slice(head.index + head[0].length) : top + html;
+  if (style) out = out.replace(/<\/head>/i, `<link rel="stylesheet" href="${escAttr(style)}" data-sk-draft-style>\n</head>`);
+  out = out.replace(/<html(\s|>)/i, `<html data-sk-draft="${escAttr(id)}"$1`);
+  return out;
+}
+
+const MIME = { ".css": "text/css; charset=utf-8", ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp", ".avif": "image/avif", ".svg": "image/svg+xml", ".gif": "image/gif", ".json": "application/json" };
+const watching = new WeakSet();
+
+/** the Vite middleware's part (studio/vite.js): /__studio/draft/<id>/ and the draft's own files */
+export async function serve({ server, req, res, path, cfg }) {
+  const viteRoot = server.config.root;
+  knowRoot(cfg.root, viteRoot);
+  const store = draftsStore(cfg, { viteRoot });
+  if (!watching.has(server)) { watching.add(server); reloadOnChange(server, store, cfg); }
+  const [id, ...rest] = path.split("/");
+  const send = (code, type, body) => { res.writeHead(code, { "content-type": type, "cache-control": "no-store" }); res.end(body); };
+  if (!ID.test(id || "")) return send(404, "text/plain; charset=utf-8", "no such draft");
+  if (!rest.length) { res.writeHead(302, { location: `${ROUTE}draft/${id}/` }); res.end(); return; }
+  const file = rest.join("/");
+  try {
+    if (file && file !== "index.html") {                                    // the draft's own files (its style.css, pictures)
+      const f = resolve(store.dir, id, file);
+      if (!f.startsWith(resolve(store.dir, id) + sep) || !MIME[extname(f)] || !existsSync(f)) return send(404, "text/plain; charset=utf-8", "not found");
+      return send(200, MIME[extname(f)], readFileSync(f));
+    }
+    const r = store.html(id);
+    if (!r) return send(404, "text/html; charset=utf-8", `<!doctype html><meta charset="utf-8"><title>No draft</title><p style="font:14px system-ui;padding:2em">No draft «${esc(id)}» (site-kit ${SLUG} options).</p>`);
+    const d = r.draft;
+    const from = d.kind === "page" ? d.from || "" : d.page;               // a new page has the addresses of the page it came from
+    const base = (server.config.base || "/").replace(/\/?$/, "/") + from;
+    const style = d.files.includes("style.css") ? `${ROUTE}draft/${id}/style.css?v=${Math.round(statSync(join(store.dir, id, "style.css")).mtimeMs)}` : null;
+    let html = dress(r.html, { id, base, page: d.page, style });
+    // the site's own HTML plugins (icons, inlined scripts, the typesetter) and the studio's prototype applier: as for
+    // the page itself, so the url is the page's own file, as Vite's index middleware names it
+    html = await server.transformIndexHtml("/" + from + "index.html", html, req.originalUrl || req.url);
+    return send(200, "text/html; charset=utf-8", html);
+  } catch (e) {
+    server.config.logger.warn(`${SLUG}: draft ${id}: ${e.message}`);
+    return send(500, "text/html; charset=utf-8", `<!doctype html><meta charset="utf-8"><title>Draft</title><pre style="font:13px ui-monospace;padding:2em;white-space:pre-wrap">${esc(e.message)}</pre>`);
+  }
+}
+
+/** a draft's file changed (an agent edited it): its open pages reload. Vite's own reload names files inside its root
+ *  only, and the drafts live outside it; a full reload with the draft's address reloads just the tabs and frames that
+ *  show it (Vite's client compares the path), never the board */
+function reloadOnChange(server, store, cfg) {
+  const prefix = store.dir + sep;
+  const on = (file) => {
+    if (!file.startsWith(prefix)) return;
+    const [id, name] = file.slice(prefix.length).split(sep);
+    if (!ID.test(id) || !name || name === "draft.json" || name.endsWith(".tmp")) return;   // seen, kept: the page is the same
+    server.ws.send({ type: "full-reload", path: `${ROUTE}draft/${id}/index.html` });
+  };
+  server.watcher.on("change", on);
+  server.watcher.on("add", on);
+}
