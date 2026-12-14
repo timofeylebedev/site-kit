@@ -695,7 +695,7 @@ export async function request(S, ops, deps = {}) {
 function valuesMd(req, op) {
   const out = [];
   for (const [page, per] of Object.entries(req.expect?.pages || {})) {
-    for (const [size, m] of Object.entries(per)) {
+    for (const [size, m] of Object.entries(per).sort((a, b) => parseInt(a[0]) - parseInt(b[0]))) {
       m.probes.forEach((p, i) => {
         if (p.op !== op.id) return;
         const b = m.before[i], a = m.after[i];
@@ -896,7 +896,7 @@ export async function check(S, commentId, deps = {}) {
     if (picked.length) {
       const label = `Made real: ${picked.map((o) => o.label || o.id).join(", ")}`.slice(0, 120);
       if (deps.store) await deps.store.remove(picked.map((o) => o.id), label);
-      parts.push(`${plural(picked.length, "change", "changes")} (${picked.map((o) => o.id).join(", ")}): the page with the whole prototype and the page without these ops show the same values on every element they touch${req?.expect ? " (structure: the same children as the prototype showed)" : ""}. They are no longer in the prototype.`);
+      parts.push(`${plural(picked.length, "change", "changes")} (${picked.map((o) => o.id).join(", ")}): the page with the whole prototype and the page without these ops show the same values on every element they touch${req?.expect && picked.some((o) => o.kind === "structure") ? " (structure: the same children as the prototype showed)" : ""}. They are no longer in the prototype.`);
     }
     if (options.length) {
       // the option is the original now: its folder goes (the drafts store, when the server has one)
