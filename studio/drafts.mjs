@@ -249,8 +249,9 @@ export function draftsStore(cfg, { viteRoot = null, by = "claude" } = {}) {
     if (!loc || loc.endOffset == null) throw new Error(`can't cut «${cssPath(node)}» out of the page`);
     return { doc, node, anchor: anchorOfNode(doc, node, page), html: html.slice(loc.startOffset, loc.endOffset) };
   }
-  /** a word for the section in an id: its block name (the first class, without __ and --), else its id or tag */
-  const sectionWord = (node) => slugOf((classesOf(node).find((c) => !/^(section|col)$/.test(c) && !c.includes("--")) || "").split("__")[0] || attr(node, "id") || node.tagName, 20);
+  /** a word for the section in an id: its id (two sections of one block differ by it), else its block name (the first
+   *  class, without __ and --), else its tag */
+  const sectionWord = (node) => slugOf(attr(node, "id") || (classesOf(node).find((c) => !/^(section|col)$/.test(c) && !c.includes("--")) || "").split("__")[0] || node.tagName, 20);
 
   /** an option: of a section (only section.html is kept) or of the whole page (a copy of it) */
   function createOption(page, section = null, name = null, o = {}) {
