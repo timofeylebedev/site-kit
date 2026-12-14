@@ -8,19 +8,18 @@ const views = new Map(), lefts = new Map(), rights = new Map(), keys = [];
 
 /** a tab strip over a body: one pane shown at a time; mounts each pane the first time it is shown */
 function tabs(map, strip, body, storeKey, onShow) {
-  let current = null, auto = false;                 // auto: shown because nothing was chosen, not a choice to keep
+  let current = null;
   const draw = () => {
     const list = [...map.values()].sort((a, b) => (a.order ?? 50) - (b.order ?? 50));
     strip.innerHTML = list.map((p) => `<button type="button" role="tab" data-id="${esc(p.id)}" aria-selected="${p.id === current}"${p.key ? ` title="${esc(p.title)} (${esc(p.key)})"` : ""}>${esc(p.title)}${p.badge ? `<span class="badge">${esc(p.badge)}</span>` : ""}</button>`).join("");
     strip.hidden = list.length < 2 && !strip.dataset.always;
   };
-  const show = (id, { remember = true } = {}) => {
+  const show = (id) => {
     const p = map.get(id); if (!p) return;
-    if (current === id) { if (remember) { auto = false; store.set(storeKey, id); } return; }
+    if (current === id) return;
     const was = map.get(current);
     if (was) { was.el.hidden = true; try { was.hide?.(); } catch (e) { console.error(e); } }
-    current = id; auto = !remember;
-    if (remember) store.set(storeKey, id);
+    current = id; store.set(storeKey, id);
     if (!p.mounted) { p.mounted = true; try { p.mount?.(p.el); } catch (e) { console.error(`studio: ${id}:`, e); p.el.innerHTML = `<p class="mount-err">${esc(id)} did not start: ${esc(e.message)}</p>`; } }
     p.el.hidden = false;
     try { p.show?.(); } catch (e) { console.error(e); }
@@ -32,10 +31,7 @@ function tabs(map, strip, body, storeKey, onShow) {
     if (!el.parentNode) body.appendChild(el);
     map.set(id, { id, el, mounted: false, ...spec });
     draw();
-    // the pane chosen last time; until it comes, the one first in order (whichever part registered first)
-    const stored = store.get(storeKey);
-    if (stored === id) show(id);
-    else if (!current || (auto && (spec.order ?? 50) < (map.get(current).order ?? 50))) show(id, { remember: false });
+    if (!current || store.get(storeKey) === id) show(id);
     return map.get(id);
   };
   strip.addEventListener("click", (e) => { const b = e.target.closest("button[data-id]"); if (b) show(b.dataset.id); });
