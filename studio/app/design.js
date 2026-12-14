@@ -38,6 +38,12 @@ function mount(el) {
   // keys inside the panel are the panel's: Tab moves between fields, Enter and Space press, arrows step. The page's
   // window keys (Tab: next sibling, Enter: first child, Space: pan, Esc: parent) would take them otherwise.
   root.addEventListener("keydown", guardKeys);
+  // the components page loads its instances again after a component edit, and a page loading in one of its frames
+  // can take the focus (qq's pages focus on load): the field being stepped keeps it, so the next ↑ and ⌘Z reach it
+  root.addEventListener("focusout", (e) => {
+    const k = focusKey(e.target);
+    if (k) setTimeout(() => { const a = document.activeElement; if (a && a.tagName === "IFRAME" && a.closest(".cv__clip")) restoreFocus(k); }, 0);
+  });
   on("selection", () => { if (!inComponents()) schedule(); });
   on("proto", () => { if (inComponents()) schedule(); });
   on("scale", schedule); on("colours", schedule); on("external", schedule);
@@ -504,8 +510,7 @@ function hideField(v) {
 
 // ── focus kept across a redraw ──
 
-function focusKey() {
-  const a = document.activeElement;
+function focusKey(a = document.activeElement) {
   if (!root || !a || !root.contains(a)) return null;
   const f = a.closest("[data-f]");
   if (!f) return a.dataset.act ? { act: a.dataset.act } : null;
