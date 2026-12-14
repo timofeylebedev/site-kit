@@ -197,7 +197,7 @@ board.boxFor(frame, el, cls, tag) · board.over (screen-space layer) · frame.hl
 board.hoverAnchors([anchor]) · board.selectedIn(frame) · board.pageKey(frame) · board.live() · board.byId(id)
 board.zoomToFrames([frame]) · board.reveal()
 events: "pick" { frame, el, add }, "canvas-hover" { frame, el } | null, "row-click" { row, event }, "frame-live" frame,
-        "view-shown" id, "proto-menu" button (the top bar's prototype pill), "left-added"
+        "view-shown" id, "server" (every SSE event of api/events, e.g. { type: "comments", id }), "proto-menu" button (the top bar's prototype pill), "left-added"
 ```
 
 The top bar has `#comment-btn` (comments part: the C tool) and `#proto-btn` (make it real: its menu). ⇧C opens Send to

@@ -234,6 +234,7 @@ async function start() {
   const es = new EventSource(app.route + "api/events");
   es.onmessage = async (m) => {
     const ev = JSON.parse(m.data);
+    emit("server", ev);                                               // every part may follow the server's news
     if (ev.type === "proto") { emit("proto-gen", ev.gen); return; }
     if (ev.gen) { app.state.gen = Math.max(app.state.gen, ev.gen); emit("gen", app.state.gen); }
     if (ev.type === "external") {
