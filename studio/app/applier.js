@@ -209,6 +209,6 @@
   import("/@vite/client").then(({ createHotContext }) => {
     const hot = createHotContext("/__site-kit-proto");
     hot.on("site-kit:proto", (data) => { if (!data || data.gen !== payload.gen) refetch(); });
-    hot.on("vite:afterUpdate", () => styleComponents((payload.ops || []).filter((o) => !skip.has(o.id))));
+    hot.on("vite:afterUpdate", () => { restore(previewUndo); previewUndo = []; styleComponents((payload.ops || []).filter((o) => !skip.has(o.id))); if (previewSpec) preview(previewSpec); });
   }).catch(() => {});
 })();
