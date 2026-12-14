@@ -7,6 +7,7 @@ import { openSend } from "./claude.js";
 import { shell } from "./shell.js";
 import { sel } from "./selection.js";
 import { proto } from "./proto.js";
+import "./tokens.js";                                                    // the Tokens view (registers on "ready")
 
 const $ = (s) => document.querySelector(s);
 
