@@ -158,6 +158,16 @@ describe("structure ops in the applier, and the canvas's rules", { skip: !on && 
         nothing: C.marqueePick(document, { left: 0, top: 0, right: 5, bottom: 5 }).length,
         // ⌘-drag from the grid's gap, round the grid's whole first row and more: the cards, never the grid
         fromGrid: C.marqueePick(document, { ...around(cards.slice(0, 3), 30) }, null, document.querySelector(".grid")).map(name),
+        // a frame showing the top of an unpadded list five screens tall: the list is a slice, its items are taken
+        tall: (() => {
+          const list = document.createElement("div"); list.className = "tall"; list.style.cssText = "position:absolute;left:2000px;top:0;width:400px";
+          list.innerHTML = '<div class="t1" style="height:900px"></div><div class="t2" style="height:900px"></div><div class="t3" style="height:900px"></div><div class="t4" style="height:900px"></div><div class="t5" style="height:900px"></div>';
+          document.body.appendChild(list);
+          const view = { left: 2000, top: 0, right: 2900, bottom: 600 };
+          const got = C.marqueePick(document, { left: 1990, top: -10, right: 2410, bottom: 1000 }, view).map(name);
+          list.remove();
+          return got;
+        })(),
         fromTitle: C.marqueePick(document, around(cards.slice(0, 3)), null, cards[0].querySelector("h3")).map(name),
         // a frame that shows only the top half of the first row: the cards are judged by what it shows of them
         halfInView: (() => { const r = around(cards.slice(0, 3)), view = { left: 0, top: 0, right: 900, bottom: c0.top + 50 }; return [C.marqueePick(document, { ...r, bottom: view.bottom + 10 }, view).map(name), C.marqueePick(document, { ...r, bottom: view.bottom + 10 }).map(name)]; })(),
@@ -177,6 +187,7 @@ describe("structure ops in the applier, and the canvas's rules", { skip: !on && 
     assert.deepEqual(r.three, ["slug=kenya", "slug=ethiopia", "slug=brazil"], "the cards, not their insides, not the grid");
     assert.deepEqual(r.insideOne, ["card__name", "card__note"]);
     assert.equal(r.nothing, 0);
+    assert.deepEqual(r.tall, ["t1"], "the list five screens tall is looked into: its first item, the one in view");
     assert.deepEqual(r.fromGrid, ["slug=kenya", "slug=ethiopia", "slug=brazil"], "inside the element the drag started in");
     assert.deepEqual(r.fromTitle, ["slug=kenya", "slug=ethiopia", "slug=brazil"], "a start on an element the marquee covers: inside its parent");
     assert.deepEqual(r.halfInView, [["slug=kenya", "slug=ethiopia", "slug=brazil"], ["card__name", "card__name", "card__name"]], "round the part in view: the cards; without a view, half a card is not inside (its titles are)");

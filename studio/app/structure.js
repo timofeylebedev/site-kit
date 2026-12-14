@@ -191,8 +191,9 @@ function paste() {
   const where = tEl === doc.body ? { into: doc.body, to: (pg) => ({ parent: anchorOf(doc.body, pg), before: null }) } : pasteTo(tEl, page, doc);
   const ops = stage(frame, clip.items.map((c) => (d, pg) => {
     const src = c.page === pg ? find(d, c.anchor) : null;
-    // the same page and the source is still there: a duplicate (it follows the source); else the HTML as it was
-    if (src) return { kind: "structure", op: "duplicate", target: anchorOf(src, pg), to: where.to(pg) };
+    // the same page and the source is still there, as it was copied: a duplicate (it follows the source); else the
+    // HTML as it was (the source was cut or changed since, or its anchor now names a neighbour)
+    if (src && cleanHtml(src) === c.html) return { kind: "structure", op: "duplicate", target: anchorOf(src, pg), to: where.to(pg) };
     return { kind: "structure", op: "insert", html: c.html, to: where.to(pg), from: c.anchor };
   }));
   const styles = ops.flatMap((op) => {

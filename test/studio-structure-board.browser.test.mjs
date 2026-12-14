@@ -115,6 +115,39 @@ describe("structure on the board", { skip }, () => {
     assert.deepEqual(s.changed(), []);
   });
 
+  test("⌘C then ⌘V into a selected container on the same page is a duplicate; ⌘X then ⌘V pastes what was cut; undo", { timeout: 60000 }, async () => {
+    // copy a card (Esc from its name's link: the name, the card), select the grid (Esc again), paste: a copy at the
+    // grid's end that follows its source
+    await s.clickIn(HOME, ".card__link", { index: 2 });
+    await s.waitSelection((x) => x[0]?.classes.includes("card__link"));
+    await s.press("Escape", "Escape");
+    await s.waitSelection((x) => x[0]?.classes[0] === "card");
+    await s.press("Mod+c");
+    await s.press("Escape");
+    await s.waitSelection((x) => x[0]?.classes.includes("list__grid"));
+    await s.press("Mod+v");
+    let ops = await opsAre(1);
+    assert.deepEqual([ops[0].op, ops[0].to.before, ops[0].label], ["duplicate", null, "card pasted into list › grid"]);
+    assert.match(ops[0].to.parent.k, /div\.list__grid/);
+    await frames("", (d) => [...d.querySelectorAll(".list__grid > .card")].map((c) => c.getAttribute("data-sk-ik") + (c.hasAttribute("data-sk-p") ? "*" : "")).slice(-2), [["slug=q-optimistic", "slug=brazil-santa-maria*"]]);
+    // cut the band's text, paste it after the list's title: the source is gone, so the HTML as it was cut
+    await s.clickIn(HOME, ".band__text");
+    await s.waitSelection((x) => x[0]?.classes.includes("band__text"));
+    await s.press("Mod+x");
+    ops = await opsAre(2);
+    assert.equal(ops[1].label, "band › text deleted");
+    await s.clickIn(HOME, ".list__title");
+    await s.waitSelection((x) => x[0]?.classes.includes("list__title"));
+    await s.press("Mod+v");
+    ops = await opsAre(3);
+    assert.deepEqual([ops[2].op, ops[2].label, ops[2].from.page], ["insert", "band › text pasted", ""]);
+    assert.equal(ops[2].html, '<p class="band__text">Roasted on Mondays, sent on Tuesdays.</p>');
+    await frames("", (d) => [[...d.querySelector(".list .col").children].slice(0, 2).map((e) => e.className + (e.hasAttribute("data-sk-p") ? "*" : "")), d.querySelectorAll(".band .band__text").length], [[["list__title", "band__text*"], 0]]);
+    await undo(2, 1, 0);
+    await frames("", (d) => [d.querySelectorAll("[data-sk-p]").length, d.querySelectorAll(".card").length, d.querySelectorAll(".band__text").length], [[0, 6, 1]]);
+    assert.deepEqual(s.changed(), []);
+  });
+
   test("a drag on the empty canvas draws a marquee and takes the topmost elements of the frame inside it; a click there clears", async () => {
     // the whole 390 home frame in view, the empty canvas around it
     const box = await s.page.evaluate(() => {
@@ -127,9 +160,9 @@ describe("structure on the board", { skip }, () => {
     const empty = { x: box.left - 40, y: box.top - 30 };
     assert.ok(await s.page.evaluate(([x, y]) => { const t = document.elementFromPoint(x, y); return t.id === "canvas" || t.id === "world" || t.classList.contains("labels"); }, [empty.x, empty.y]), "the start is the empty canvas");
     await s.drag(empty, { x: box.right + 20, y: box.bottom + 20 });
-    // the whole frame in the marquee: the page's topmost boxes in view (here its <main>), not their insides
+    // the whole frame in the marquee: the page's topmost boxes in view, not their insides (a box much longer than
+    // the screen, as the page's <main>, is looked into)
     const sel = await s.waitSelection((x) => x.length > 0);
-    assert.ok(sel.some((x) => x.tag === "main"), JSON.stringify(sel.map((x) => x.tag)));
     assert.ok(sel.every((x) => x.frameId === "board::390x844"), "only the frame inside the marquee");
     const nested = await s.page.evaluate(() => { const els = window.__studio.app.sel.items.map((i) => i.el); return els.some((a) => els.some((b) => a !== b && a.contains(b))); });
     assert.equal(nested, false, "no element of the selection holds another");
