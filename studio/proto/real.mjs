@@ -522,6 +522,24 @@ export function snapshotInPage({ probes, page }) {
   const find = (a) => { try { return a && A ? A.find(document, a) : null; } catch { return null; } };
   return probes.map((p, i) => {
     if (p.cannot) return { cannot: p.cannot };
+    if (p.kind === "tree") {
+      // an option made real: the section (or the page's main) as elements, their own text and how they are laid out
+      const root = p.anchor ? find(p.anchor) : document.querySelector("main") || document.body;
+      if (!root) return { found: false };
+      const PROPS = ["display", "flex-direction", "grid-template-columns", "font-size", "font-weight", "text-transform", "letter-spacing", "color", "background-color", "padding-top", "padding-right", "padding-bottom", "padding-left", "row-gap", "column-gap", "border-top-width"];
+      const nodes = [];
+      const walk = (el) => {
+        if (nodes.length >= 400) return;
+        const tag = el.tagName.toLowerCase();
+        if (/^(script|style|template|noscript)$/.test(tag)) return;
+        const cs = getComputedStyle(el);
+        const own = [...el.childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent).join(" ").replace(/\s+/g, " ").trim();
+        nodes.push({ sig: sig(el), text: own.slice(0, 80), values: Object.fromEntries(PROPS.map((pr) => [pr, cs.getPropertyValue(pr).trim()])) });
+        if (tag !== "svg") for (const c of el.children) walk(c);
+      };
+      walk(root);
+      return { found: true, nodes };
+    }
     if (p.kind === "component") {
       let els = []; try { els = [...document.querySelectorAll(p.selector)].slice(0, 6); } catch {}
       return { found: els.length, values: els.map((el) => Object.fromEntries(p.props.map((pr) => [pr, val(el, pr)]))) };
@@ -564,7 +582,7 @@ export function checkSizes(S, sizes) {
 /** a snapshot function on the shooter's browser: (page, size, probes, { skip }) → results (null: no browser) */
 export function shooterSnap(S, shooter, { anchorSource, shots } = {}) {
   let script = null;
-  return async (page, z, probes, { skip = null, picture = null } = {}) => {
+  return async (page, z, probes, { skip = null, picture = null, off = false } = {}) => {
     if (!shooter?.withPage) return null;
     if (!script) {
       const src = anchorSource ?? (() => { try { return readFileSync(new URL("../anchor.js", import.meta.url), "utf8"); } catch { return null; } })();
@@ -590,7 +608,7 @@ export function shooterSnap(S, shooter, { anchorSource, shots } = {}) {
         }
       }
       return res;
-    }, { query: skip && skip.length ? `sk-proto-skip=${skip.join(",")}` : "", dpr: 1 });
+    }, { query: off ? "sk-proto=0" : skip && skip.length ? `sk-proto-skip=${skip.join(",")}` : "", dpr: 1 });
   };
 }
 
@@ -791,9 +809,25 @@ export function compare(probes, m, skip, full) {
   return out;
 }
 
+/** Pure: an option's tree (the draft) against the page's own (the code): the first differences, element by element */
+export function compareTree(code, option, max = 12) {
+  const out = [];
+  if (!code?.found) return [{ kind: "missing", why: "the section was not found in the page's code" }];
+  if (!option?.found) return [{ kind: "missing", why: "the section was not found in the option's page" }];
+  const a = code.nodes, b = option.nodes;
+  for (let i = 0; i < Math.max(a.length, b.length) && out.length < max; i++) {
+    const x = a[i], y = b[i];
+    if (!x || !y) { out.push({ kind: "differs", why: `the code has ${a.length} elements, the option ${b.length}${y ? `; the option goes on with ${y.sig}` : `; the code goes on with ${x.sig}`}` }); break; }
+    if (x.sig !== y.sig) { out.push({ kind: "differs", what: `element ${i + 1}`, why: `${x.sig} in the code, ${y.sig} in the option` }); break; }   // the rest would only repeat it
+    if (x.text !== y.text) out.push({ kind: "differs", what: `${y.sig} (element ${i + 1})`, why: `its text is «${short(x.text, 40)}»; the option says «${short(y.text, 40)}»` });
+    for (const k of Object.keys(y.values)) if (x.values[k] !== y.values[k]) out.push({ kind: "differs", what: `${y.sig} (element ${i + 1})`, why: `${k} is ${x.values[k] || "(none)"}; the option shows ${y.values[k] || "(none)"}` });
+  }
+  return out.slice(0, max);
+}
+
 /**
- * Checks Claude's code for a make-real comment. deps: { store, comments, snap | shooter, componentPages, sizes }
- * → { ok, checked: [{ page, size }], diffs: [{ page, size, op, kind, what, why }], removed, comment }
+ * Checks Claude's code for a make-real comment. deps: { store, comments, drafts, snap | shooter, componentPages, sizes }
+ * → { ok, checked: [{ page, size }], diffs: [{ page, size, op, kind, what, why }], removed, discarded, comment }
  */
 export async function check(S, commentId, deps = {}) {
   const comments = deps.comments || commentsStore(S);
@@ -808,8 +842,10 @@ export async function check(S, commentId, deps = {}) {
   const picked = all.filter((o) => ids.includes(o.id));
   const gone = ids.filter((id) => !picked.some((o) => o.id === id));
   const others = all.filter((o) => !ids.includes(o.id));
-  if (!picked.length) {
-    const text = gone.length ? `Nothing left to check: ${gone.join(", ")} ${gone.length === 1 ? "is" : "are"} no longer in the prototype.` : "Nothing to check: the comment names no ops.";
+  // kept options of the request whose folder is still there (a discarded one is done with)
+  const options = (req?.options || []).filter((d) => existsSync(resolve(S.root, S.prototype, "drafts", d.id)));
+  if (!picked.length && !options.length) {
+    const text = gone.length ? `Nothing left to check: ${gone.join(", ")} ${gone.length === 1 ? "is" : "are"} no longer in the prototype.` : "Nothing to check: the comment names no ops and no options.";
     return { ok: false, error: text, removed: [] };
   }
   const blocked = masks(picked, others);
@@ -819,7 +855,8 @@ export async function check(S, commentId, deps = {}) {
   const diffs = [], checked = [];
   let loaded = 0;
   const t0 = Date.now();
-  for (const page of pages) {
+  const noLoad = () => deps.shooter?.why?.() || deps.shooter?.lastError?.() || "the page could not be loaded";
+  if (picked.length) for (const page of pages) {
     await Promise.all(sizes.map(async (z) => {
       const size = `${z.w}x${z.h}`;
       const m = req?.expect?.pages?.[page]?.[size] || null;
@@ -828,28 +865,52 @@ export async function check(S, commentId, deps = {}) {
       if (!probes.length) return;
       const skip = await snap(page, z, probes, { skip: ids });
       const full = await snap(page, z, probes, {});
-      if (!skip || !full) { diffs.push({ page, size, op: null, kind: "cannot", why: deps.shooter?.why?.() || deps.shooter?.lastError?.() || "the page could not be loaded" }); return; }
+      if (!skip || !full) { diffs.push({ page, size, op: null, kind: "cannot", why: noLoad() }); return; }
       loaded += 2;
       const mm = m ? { before: m.before.filter((_, i) => probes.includes(m.probes[i])), after: m.after.filter((_, i) => probes.includes(m.probes[i])) } : null;
       for (const d of compare(probes, mm, skip, full)) diffs.push({ page, size, ...d });
       checked.push({ page, size, probes: probes.length });
     }));
   }
+  // an option made real: the page's own code (without the prototype) shows what the option's page shows
+  for (const d of options) {
+    const probe = [{ op: d.id, kind: "tree", anchor: d.section || null }];
+    await Promise.all(sizes.map(async (z) => {
+      const size = `${z.w}x${z.h}`;
+      const code = await snap(d.page || "", z, probe, { off: true });
+      const opt = await snap(`draft:${d.id}`, z, probe, {});
+      if (!code || !opt) { diffs.push({ page: d.page || "", size, op: d.id, kind: "cannot", why: noLoad() }); return; }
+      loaded += 2;
+      for (const x of compareTree(code[0], opt[0])) diffs.push({ page: d.page || "", size, op: d.id, ...x });
+      checked.push({ page: d.page || "", size, option: d.id });
+    }));
+  }
   for (const b of blocked) diffs.push({ page: null, size: null, op: b.op, kind: "cannot", why: `not checkable while ${b.by} stays in the prototype: it sets ${b.props.join(", ")} on the same ${isComponent(picked.find((o) => o.id === b.op)) ? "rule" : "element"}` });
   const ok = !diffs.length && checked.length > 0;
   const s = ((Date.now() - t0) / 1000).toFixed(1);
   const where = [...new Set(checked.map((x) => `/${x.page}`))].join(", ");
-  let text;
+  const at = sizes.map((z) => `${z.w}×${z.h}`).join(", ");
+  let text, discarded = [];
   if (ok) {
-    const label = `Made real: ${picked.map((o) => o.label || o.id).join(", ")}`.slice(0, 120);
-    if (deps.store) await deps.store.remove(ids, label);
-    text = `Checked: ${plural(picked.length, "change", "changes")} (${ids.join(", ")}) on ${where} at ${sizes.map((z) => `${z.w}×${z.h}`).join(", ")} — ${loaded} loads, the page with the whole prototype and the page without these ops show the same values on every element they touch${req?.expect ? " (structure: the same children as the prototype showed)" : ""}. They are no longer in the prototype.${gone.length ? ` Already gone before: ${gone.join(", ")}.` : ""}`;
-    comments.reply(commentId, { by: "Studio", text, ops: ids });
+    const parts = [];
+    if (picked.length) {
+      const label = `Made real: ${picked.map((o) => o.label || o.id).join(", ")}`.slice(0, 120);
+      if (deps.store) await deps.store.remove(picked.map((o) => o.id), label);
+      parts.push(`${plural(picked.length, "change", "changes")} (${picked.map((o) => o.id).join(", ")}): the page with the whole prototype and the page without these ops show the same values on every element they touch${req?.expect ? " (structure: the same children as the prototype showed)" : ""}. They are no longer in the prototype.`);
+    }
+    if (options.length) {
+      // the option is the original now: its folder goes (the drafts store, when the server has one)
+      for (const d of options) { try { if (deps.drafts?.discard) { deps.drafts.discard(d.id); discarded.push(d.id); } } catch {} }
+      parts.push(`${plural(options.length, "option", "options")} (${options.map((d) => d.id).join(", ")}): the page's own code shows what the option showed, element by element.${discarded.length === options.length ? " The option is discarded: the original is it now." : ` Discard ${options.length === 1 ? "it" : "them"}: site-kit ${S.slug} discard ${options.filter((d) => !discarded.includes(d.id)).map((d) => d.id).join(" ")}.`}`);
+    }
+    text = `Checked on ${where} at ${at} (${loaded} loads, ${s} s): ${parts.join(" ")}${gone.length ? ` Already gone before: ${gone.join(", ")}.` : ""}`;
+    comments.reply(commentId, { by: "Studio", text, ops: picked.length ? picked.map((o) => o.id) : undefined });
     comments.status(commentId, "done");
   } else {
     const lines = diffs.slice(0, 40).map((d) => `- ${d.op || ""}${d.what ? ` ${d.what}` : ""}${d.page != null ? ` on /${d.page}` : ""}${d.size ? ` at ${d.size.replace("x", "×")}` : ""}: ${d.why}`);
-    text = `Not yet: ${plural(new Set(diffs.map((d) => d.op)).size, "change differs or cannot be checked", "changes differ or cannot be checked")} (${loaded} loads, ${s} s). The prototype is left as it is.\n${lines.join("\n")}${diffs.length > 40 ? `\n- … and ${diffs.length - 40} more` : ""}`;
+    const n = new Set(diffs.map((d) => d.op)).size;
+    text = `Not yet: ${plural(n, "change differs or cannot be checked", "changes differ or cannot be checked")} (${loaded} loads, ${s} s). The prototype is left as it is.\n${lines.join("\n")}${diffs.length > 40 ? `\n- … and ${diffs.length - 40} more` : ""}`;
     comments.reply(commentId, { by: "Studio", text });
   }
-  return { ok, checked, diffs, removed: ok ? ids : [], gone, comment: commentId, text, ms: Date.now() - t0 };
+  return { ok, checked, diffs, removed: ok ? picked.map((o) => o.id) : [], discarded, gone, comment: commentId, text, ms: Date.now() - t0 };
 }

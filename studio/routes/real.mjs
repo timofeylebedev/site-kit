@@ -12,6 +12,10 @@ export default function real(ctx) {
   const { S } = ctx;
   const store = () => ctx.extra?.store || ctx.store || null;                // a test may give its own
   const comments = () => ctx.extra?.comments || undefined;
+  // an option made real is discarded through the drafts' store (studio/drafts.mjs), when the kit has it
+  let draftsStore = null;
+  import("../drafts.mjs").then((m) => { if (m.draftsStore) draftsStore = m.draftsStore(ctx.cfg); }).catch(() => {});
+  const drafts = () => ctx.extra?.drafts || draftsStore || undefined;
   const idsOf = (v) => (Array.isArray(v) ? v : String(v || "").split(",")).map((s) => String(s).trim()).filter((s) => /^[\w.:-]{1,80}$/.test(s));
   const pick = async (ids) => {
     const st = store();
@@ -50,7 +54,7 @@ export default function real(ctx) {
     "POST real/check": async (req, res, { body }) => one(async () => {
       const id = String(body.comment || "");
       if (!/^[\w.-]{1,120}$/.test(id) || id.startsWith(".")) return ctx.json(res, 400, { ok: false, error: "name the comment: { comment: \"<id>\" }" });
-      const r = await check(S, id, { store: store(), shooter: ctx.shooter, componentPages: componentPages(), comments: comments() });
+      const r = await check(S, id, { store: store(), shooter: ctx.shooter, componentPages: componentPages(), comments: comments(), drafts: drafts() });
       if (r.ok) ctx.protoChanged?.();
       ctx.send({ type: "real-check", comment: id, ok: r.ok, gen: ctx.gen?.() });
       return ctx.json(res, r.error ? 400 : 200, r);

@@ -280,13 +280,39 @@ test("real: check — measured at the request; the old code fails with what diff
   assert.deepEqual(store.st.ops.map((o) => o.id), ["o-10"], "an op not in the request stays");
   c = JSON.parse(s.read(`design/comments/${r.comment}.json`));
   assert.equal(c.status, "done");
-  assert.match(c.thread.at(-1).text, /^Checked: 4 changes \(o-1, o-2, o-5, o-6\) on \/ at 320×568, 768×1024, 1440×900, 2560×1440/);
+  assert.match(c.thread.at(-1).text, /^Checked on \/ at 320×568, 768×1024, 1440×900, 2560×1440 \(8 loads, [\d.]+ s\): 4 changes \(o-1, o-2, o-5, o-6\)/);
   assert.equal(c.thread.at(-1).by, "Studio");
   assert.deepEqual(JSON.parse(s.read(`${r.dir}/request.json`)).status, "done", "the request follows its comment");
   // again: nothing left
   assert.match((await check(s.S, r.comment, { store, snap })).error, /no longer in the prototype/);
   assert.match((await check(s.S, "c-20261214-2000-nope", { store, snap })).error, /no comment c-20261214-2000-nope/);
   assert.match((await check(s.S, "../x", { store, snap })).error, /not a comment's id/);
+});
+
+test("real: check — a kept option made real: the page's own code shows what the option showed; then it is discarded", async () => {
+  const s = await site();
+  const node = (sig, text, size) => ({ sig, text, values: { "font-size": size, color: "rgb(0, 0, 0)" } });
+  let state = "old";
+  const snap = async (page, z, probes, { off }) => probes.map((p) => {
+    assert.equal(p.kind, "tree");
+    if (page === "draft:opt-1") return { found: true, nodes: [node("main", "", "16px"), node("h1.hero__title", "Новый", "48px")] };
+    assert.equal(off, true, "the page's code without the prototype");
+    return { found: true, nodes: [node("main", "", "16px"), node("h1.hero__title", state === "new" ? "Новый" : "Старый", state === "new" ? "48px" : "40px")] };
+  });
+  const r = await request(s.S, [], { options: keptOptions(s.S), snap });
+  assert.equal(r.ok, true);
+  const discarded = [];
+  const drafts = { discard: (id) => discarded.push(id) };
+  const no = await check(s.S, r.comment, { store: fakeStore([]), snap, drafts, sizes: [{ w: 390, h: 844 }] });
+  assert.equal(no.ok, false);
+  assert.match(no.text, /opt-1 h1\.hero__title \(element 2\) on \/ at 390×844: its text is «Старый»; the option says «Новый»/);
+  assert.match(no.text, /font-size is 40px; the option shows 48px/);
+  assert.deepEqual(discarded, []);
+  state = "new";
+  const yes = await check(s.S, r.comment, { store: fakeStore([]), snap, drafts, sizes: [{ w: 390, h: 844 }] });
+  assert.equal(yes.ok, true, yes.text);
+  assert.deepEqual(discarded, ["opt-1"]);
+  assert.match(yes.text, /1 option \(opt-1\): the page's own code shows what the option showed/);
 });
 
 test("real: check — an op left on the same element blocks the check instead of passing it", async () => {
