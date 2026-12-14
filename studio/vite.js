@@ -13,7 +13,18 @@ import { createServer, mimeOf } from "./server.mjs";
 import { ROUTE, NAME } from "./settings.mjs";
 
 const KIT = resolve(import.meta.dirname, "..");
-const DIRS = { app: resolve(KIT, "studio/app"), scale: resolve(KIT, "scale") };
+const DIRS = { app: resolve(KIT, "studio/app"), scale: resolve(KIT, "scale"), kit: resolve(KIT, "studio") };
+// the kit's own browser modules the page may load from studio/ itself (the rest of that folder is the server's)
+const KIT_MODULES = new Set(["anchor.js", "contrast.js"]);
+
+/** the page a served HTML file is: "/catalog/index.html" → "catalog/"; a draft says so in a meta tag */
+export function pageOf(html, path) {
+  const m = /<meta name="sk-page" content="([^"]*)"/.exec(html);
+  if (m) return m[1];
+  return String(path || "/").split("?")[0].replace(/^\//, "").replace(/(^|\/)index\.html$/, "$1").replace(/\.html$/, "/");
+}
+/** JSON that is safe inside a <script> element */
+const scriptJSON = (v) => JSON.stringify(v).replace(/</g, "\\u003c");
 
 export function studio(options = {}) {
   let api = null, base = null, logger = console;
@@ -39,11 +50,24 @@ export function studio(options = {}) {
       if (updates.length) for (const c of ctx.server.ws.clients) if (!frames.has(c.socket)) c.send({ type: "update", updates });
       return r;
     },
+    // the prototype in every page the dev server serves (CONTRACTS.md §4): its payload and the applier, before </body>,
+    // after the site's own HTML plugins; so the board, a plain tab and `shoot` all see what the prototype makes
+    transformIndexHtml: {
+      order: "post",
+      async handler(html, hctx) {
+        if (!api) return html;
+        const page = pageOf(html, hctx.path || hctx.originalUrl);
+        let data;
+        try { data = await api.payload(page); } catch (e) { logger.warn(`${NAME}: the prototype for /${page}: ${e.message}`); return html; }
+        const tags = `<script id="sk-proto-data" type="application/json">${scriptJSON(data)}</script><script src="${ROUTE}applier.js" data-route="${ROUTE}"></script>`;
+        return /<\/body>/i.test(html) ? html.replace(/<\/body>(?![\s\S]*<\/body>)/i, tags + "</body>") : html + tags;
+      },
+    },
     async configureServer(server) {
       logger = server.config.logger;
       let cfg;
       try { cfg = await ready; } catch (e) { logger.warn(`${NAME}: off (${e.message})`); return; }
-      api = createServer(cfg, { baseUrl: () => base, log: (m) => logger.warn(m) });
+      api = createServer(cfg, { baseUrl: () => base, log: (m) => logger.warn(m), hot: (data) => server.ws.send({ type: "custom", event: "site-kit:proto", data }) });
       const setBase = () => { const u = server.resolvedUrls?.local?.[0]; if (u) base = u.replace(/\/?$/, "/"); };
       server.httpServer?.once("listening", () => setTimeout(() => {
         setBase();
@@ -68,10 +92,17 @@ export function studio(options = {}) {
           if (drafts?.serve) return drafts.serve({ server, api, req, res, path: path.slice(6), cfg });
           res.writeHead(404); res.end("no drafts here yet"); return;
         }
-        // the page and its modules: only files inside studio/app/ and scale/
+        // the applier, as one classic script: anchor.js (its exports dropped) and app/applier.js, in one scope
+        if (path === "applier.js") {
+          const [anchor, applier] = await Promise.all([readFile(resolve(DIRS.kit, "anchor.js"), "utf8"), readFile(resolve(DIRS.app, "applier.js"), "utf8")]);
+          res.writeHead(200, { "content-type": "text/javascript; charset=utf-8", "cache-control": "no-store" });
+          res.end(`(function () {\n${anchor.replace(/^export\s+(?=(const|function|let)\b)/gm, "")}\n${applier}\n})();\n`);
+          return;
+        }
+        // the page and its modules: only files inside studio/app/ and scale/, and the kit's browser modules
         const [dir, ...rest] = path === "" ? ["app", "index.html"] : path.split("/");
         const root = DIRS[dir];
-        const file = root && resolve(root, rest.join("/"));
+        const file = root && (dir !== "kit" || KIT_MODULES.has(rest.join("/"))) && resolve(root, rest.join("/"));
         if (!file || !(file === root || file.startsWith(root + sep))) { res.writeHead(404); res.end("not found"); return; }
         try {
           let body = await readFile(file);

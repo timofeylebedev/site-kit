@@ -211,7 +211,9 @@ test("the plugin: development only, so a site's production build never sees it",
   assert.equal(p.apply, "serve");
   assert.equal(typeof p.configureServer, "function");
   assert.equal(typeof p.handleHotUpdate, "function");
-  assert.equal(p.transform, undefined); assert.equal(p.transformIndexHtml, undefined); assert.equal(p.generateBundle, undefined);
+  // round 2: it adds the prototype to every page the dev server serves; `apply: "serve"` keeps that out of a build too
+  assert.equal(typeof p.transformIndexHtml.handler, "function");
+  assert.equal(p.transform, undefined); assert.equal(p.generateBundle, undefined); assert.equal(p.renderChunk, undefined);
 });
 
 test("the plugin: the CSS update that tabs outside the studio still get after a patched edit", async () => {

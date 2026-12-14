@@ -25,6 +25,7 @@ import { settingsOf, boardsOf } from "./settings.mjs";
 import { createShooter } from "./shooter.mjs";
 import { writeRequest } from "./request.mjs";
 import { readdir } from "node:fs/promises";
+import { createStore } from "./proto/store.mjs";
 
 const json = (res, code, body) => { res.writeHead(code, { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" }); res.end(JSON.stringify(body)); };
 const readBody = (req) => new Promise((ok, bad) => { let s = ""; req.on("data", (c) => { s += c; if (s.length > 4e6) bad(new Error("too big")); }); req.on("end", () => { try { ok(s ? JSON.parse(s) : {}); } catch (e) { bad(e); } }); req.on("error", bad); });
@@ -82,6 +83,13 @@ export function createServer(cfg, options = {}) {
     const changed = changes.filter((c, i) => c.text !== before[i].text);
     if (!changed.length) return { ok: true, ms: 0, unchanged: true };
     for (const c of changed) write(c.file, c.text);
+    // a step of the prototype only (undo, redo): no tokens build; the pages hear of it
+    if (!changed.some((c) => c.file === S.scale || c.file === S.colours)) {
+      gen++;
+      if (record) { journal.done.push({ label, files: changed.map((c) => ({ file: c.file, before: before.find((x) => x.file === c.file).text, after: c.text })) }); journal.undone.length = 0; }
+      if (changed.some((c) => c.file === store.file)) protoChanged();
+      return { ok: true, ms: 0 };
+    }
     const cssBefore = cssFiles();
     let built;
     building = new Promise((ok) => { built = ok; });
@@ -117,6 +125,17 @@ export function createServer(cfg, options = {}) {
     const text = await readNew();
     return text === want ? [] : null;
   };
+  // ── the prototype (CONTRACTS.md §3–§6) ──
+  const recordStep = (label, files) => { journal.done.push({ label, files }); journal.undone.length = 0; for (const f of files) own.set(f.file, f.after); };
+  const store = createStore(S, { record: recordStep });
+  let pgen = 1;                                                             // the prototype's generation
+  let tokens = null;                                                        // studio/proto/tokens.mjs, when there
+  const tokensReady = import("./proto/tokens.mjs").then((m) => { tokens = m.createTokens(S, { log }); }).catch((e) => { if (e.code !== "ERR_MODULE_NOT_FOUND") log(`${S.slug}: tokens check: ${e.message}`); });
+  const tokensCss = async () => { await tokensReady; if (!tokens) return { ok: true, css: "" }; const ops = store.tokenOps(); if (!ops.length) return { ok: true, css: "" }; return tokens.check(ops.map((o) => o.token)); };
+  /** the prototype changed (an edit, an undo, an agent's CLI): the studio's page by SSE, every served page by Vite's socket */
+  const protoChanged = () => { pgen++; gen++; send({ type: "proto", gen: pgen }); try { options.hot?.({ gen: pgen }); } catch {} };
+  /** what a page's applier needs (CONTRACTS.md §4) */
+  const payload = async (page) => ({ gen: pgen, page, ops: store.forPage(page), tokensCss: (await tokensCss()).css || "" });
   const history = () => ({ undo: journal.done.at(-1)?.label || null, redo: journal.undone.at(-1)?.label || null, done: journal.done.length, undone: journal.undone.length });
 
   const step = async (from, to, dir) => {
@@ -193,6 +212,7 @@ export function createServer(cfg, options = {}) {
     if (S.styles.some((d) => rel.startsWith(d))) cssIndex = null;
     if (S.templates.some((d) => rel.startsWith(d))) tplCache = null;
     if (/\.(css|html|m?js|json)$/.test(rel)) gen++;
+    if (rel === store.file) { let t = null; try { t = read(rel); } catch {} if (own.get(rel) !== t) { own.set(rel, t); protoChanged(); } return; }
     if (![S.scale, S.colours].includes(rel)) { if (/\.(css|m?js|json|html)$/.test(rel) && !rel.startsWith(".site-kit")) send({ type: "files", file: rel, gen }); return; }
     let text; try { text = read(rel); } catch { return; }
     if (own.get(rel) === text) return;                                       // our own write
@@ -203,7 +223,7 @@ export function createServer(cfg, options = {}) {
   // ── the parts' routes: studio/routes/*.mjs, each `export default (ctx) => ({ "GET comments": handler, … })`
   //    (CONTRACTS.md §6); a handler is (req, res, { url, q, body }) and answers with ctx.json ──
   const extra = { ...(options.ctx || {}) };
-  const ctx = { S, cfg, root: S.root, abs, json, readBody, send: (ev) => send(ev), log, read, write, commit, journal, history, shooter: null, bump: () => ++gen, gen: () => gen, extra };
+  const ctx = { S, cfg, root: S.root, abs, json, readBody, send: (ev) => send(ev), log, read, write, commit, journal, history, record: recordStep, store, protoChanged, payload, tokensCss, tokens: () => tokens, shooter: null, bump: () => ++gen, gen: () => gen, pgen: () => pgen, extra };
   let routes = null;
   const loadRoutes = async () => {
     if (routes) return routes;
@@ -295,7 +315,7 @@ export function createServer(cfg, options = {}) {
   }
 
   ctx.shooter = shooter;
-  return { settings: S, ctx, handle, onFile, hotUpdate, watched, state, runTokens, shooter, close: () => { for (const c of clients) c.end(); shooter.close(); } };
+  return { settings: S, ctx, payload, store, handle, onFile, hotUpdate, watched, state, runTokens, shooter, close: () => { for (const c of clients) c.end(); shooter.close(); } };
 }
 
 export const MIME = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".mjs": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".svg": "image/svg+xml", ".png": "image/png", ".json": "application/json" };
