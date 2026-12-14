@@ -33,8 +33,8 @@ describe("the Design tab on the test site", { skip }, () => {
   test("a label picked on the board turns lavender: only it, in every frame, as one element op; ⌘Z takes it back", async () => {
     const before = await labels();
     await s.clickIn(HOME, ".hero__label", { index: 2 });
-    await s.waitPanel(/hero › label/);
-    assert.match(await s.panelText(), /In 3 of 3 .*src\/data\/site\.json, item Contacts/, "made from data: said at the top");
+    await s.waitPanel(/hero › label/, { tab: "design" });
+    assert.match(await s.panelText("design"), /In 3 of 3 .*src\/data\/site\.json, item Contacts/, "made from data: said at the top");
     await s.page.click('.dz [data-f="color"] .dz-cbtn');
     await s.page.click('.dz-sw[data-name="lavender"]');
     await waitOps(1);
@@ -62,7 +62,7 @@ describe("the Design tab on the test site", { skip }, () => {
     // the links' row is all children under the pointer: selected as Esc (the parent) would from a link
     await s.clickIn(HOME, ".hero__label", { index: 0 });
     await s.press("Escape", "Escape");
-    await s.waitPanel(/hero › links/);
+    await s.waitPanel(/hero › links/, { tab: "design" });
     const was = await field("gap");
     assert.deepEqual(was, { value: "grid/gap", placeholder: "", token: true, off: false });
     await s.page.focus('.dz [data-f="gap"] input');
@@ -100,7 +100,7 @@ describe("the Design tab on the test site", { skip }, () => {
     await s.clickIn(HOME, ".hero__title");
     await s.clickIn(HOME, ".hero__label", { index: 0, modifiers: ["Shift"] });
     await s.waitSelection((x) => x.length === 2);
-    await s.waitPanel(/2 elements/);
+    await s.waitPanel(/2 elements/, { tab: "design" });
     assert.equal((await field("font-size")).placeholder, "Mixed");
     await s.page.focus('.dz [data-f="font-size"] input');
     await s.page.keyboard.type("type/h2");
@@ -118,15 +118,20 @@ describe("the Design tab on the test site", { skip }, () => {
   test("the panel keeps its keys: Tab moves between fields, Enter opens the palette, Esc closes it", async () => {
     await s.clickIn(HOME, ".hero__label", { index: 1 });
     await s.waitSelection((x) => x.length === 1 && x[0].text === "About");
-    await s.waitPanel(/hero › label/);
+    await s.waitPanel(/hero › label/, { tab: "design" });
     await s.page.focus('.dz [data-f="color"] .dz-cbtn');
     await s.press("Tab");
     assert.equal(await s.page.evaluate(() => document.activeElement.closest("[data-f]")?.dataset.f), "background-color");
     assert.equal((await s.selection()).length, 1, "Tab did not move the selection");
+    const colour = () => s.inFrame(HOME, (doc) => doc.defaultView.getComputedStyle(doc.querySelectorAll(".hero__label")[1]).color);
+    const was = await colour();
     await s.press("Shift+Tab", "Enter");
     await s.page.waitForSelector(".dz-pop .dz-sw");
-    await s.press("ArrowRight", "Escape");
+    await s.press("ArrowRight");
+    assert.notEqual(await colour(), was, "moving onto a swatch previews it in the frames");
+    await s.press("Escape");
     assert.equal(await s.page.evaluate(() => !!document.querySelector(".dz-pop")), false);
+    assert.equal(await colour(), was, "Esc takes the preview back");
     assert.equal((await s.selection())[0].text, "About", "Esc closed the palette, not the selection");
     assert.equal((await ops()).length, 0, "looking is not editing");
     assert.deepEqual(s.errors, []);

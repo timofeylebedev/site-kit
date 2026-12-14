@@ -354,7 +354,7 @@ function draw() {
 
 function empty() {
   return `<div class="dz-empty">
-    <p><b>Nothing selected.</b></p>
+    <p><b>${esc(app.state.site || "")}</b> · nothing selected.</p>
     <p>Click an element on the board to edit it here. ⇧-click adds more; the values they share can be edited together.</p>
     <ul class="hint-list"><li><kbd>↑↓</kbd> next role or ladder step (<kbd>⇧</kbd> three)</li><li><kbd>⌥↓</kbd> the list of roles · drag a label to scrub</li><li><kbd>⇥</kbd> next field · <kbd>Esc</kbd> back to the board</li></ul>
   </div>`;
@@ -378,7 +378,7 @@ function head() {
   const names = [...new Set(T.items.map((i) => (i.about || describe(i.el)).name))];
   return `<div class="sect dz-head">
     <div class="dz-name">${esc(n > 1 ? (names.length === 1 ? `${n} × ${names[0]}` : `${n} elements`) : about.name)}</div>
-    <div class="dz-where">${n > 1 ? `primary: ${esc(about.name)} · ` : ""}&lt;${esc(p.el.tagName.toLowerCase())}&gt; · ${p.frame.w} × ${p.frame.h}${ops ? ` · <button type="button" class="dz-link" data-act="inspect" title="The prototype's changes on this element (Inspect)"><span class="dz-pdot"></span>${ops} change${ops > 1 ? "s" : ""}</button>` : ""}</div>
+    <div class="dz-where">${n > 1 ? `primary: ${esc(about.name)} · ` : ""}<span class="dz-cls">&lt;${esc(p.el.tagName.toLowerCase())}&gt;${[...p.el.classList].filter((c) => !/^(is-|has-|js-)/.test(c)).slice(0, 3).map((c) => " ." + esc(c)).join("")}</span> · ${p.frame.w} × ${p.frame.h}${ops ? ` · <button type="button" class="dz-link" data-act="inspect" title="The prototype's changes on this element (Inspect)"><span class="dz-pdot"></span>${ops} change${ops > 1 ? "s" : ""}</button>` : ""}</div>
     ${rep ? `<p class="dz-rep" title="Made from data: an edit on the board changes this one only">${esc(rep)}</p>` : ""}
     ${about.script ? `<p class="dz-note">Written by a script: named by its place in the page.</p>` : ""}
     ${about.made ? `<p class="dz-note">Made in the prototype (a copy or an insert).</p>` : ""}
@@ -627,7 +627,7 @@ function wireLen(box) {
     if (e.altKey && e.key === "ArrowDown") { e.preventDefault(); openRoles(box, group, (v) => { show(v); write(v); }); return; }
     if (e.key === "ArrowUp" || e.key === "ArrowDown") {
       e.preventDefault();
-      if (written) return;                                          // the last value is being kept; the field redraws
+      if (written) { written = false; delete input.dataset.written; }   // a new gesture after the last one was written
       const base = cur || parseTyped() || start();
       const v = step(base, e.key === "ArrowUp" ? 1 : -1, e.shiftKey ? 3 : 1);
       show(v); preview(toProps(v).props); later(v);
@@ -732,7 +732,7 @@ function openRoles(box, group, pick) {
   const roles = rolesFor(group).sort((a, b) => a.now - b.now || a.px[1] - b.px[1]);
   const cur = input.value.trim();
   const c = T.ctxs[0];
-  const el = openPop(input, `<div class="dz-list" role="listbox" aria-label="Roles at ${c.w} × ${c.h}"><div class="dz-lh">${group === "type" ? "Type roles" : group === "size" ? "Sizes and spaces" : "Space roles"} · at ${c.w}</div>${roles.map((r) => `<button type="button" role="option" data-v="${esc(r.name)}" aria-selected="${r.name === cur}" title="${r.px[0]} → ${r.px[1]}">${tokChip(r.name)}<span class="dz-pxr">${M.r1(r.now)}</span><span class="dz-ends2">${r.px[0]}→${r.px[1]}</span></button>`).join("")}</div>`);
+  const el = openPop(input, `<div class="dz-list" role="listbox" aria-label="Roles at ${c.w} × ${c.h}"><div class="dz-lh">${group === "type" ? "Type roles" : group === "size" ? "Sizes and spaces" : "Space roles"} · at ${c.w}</div>${roles.map((r) => `<button type="button" role="option" data-v="${esc(r.name)}" aria-selected="${r.name === cur}" title="${r.px[0]} → ${r.px[1]}">${tokChip(r.name)}<span class="dz-pxr">${M.r1(r.now)}</span><span class="dz-ends2">${r.px[0]}→${r.px[1]}</span></button>`).join("")}</div>`, { onClose: endPreview });
   listKeys(el, (b) => { closePop(); const r = roles.find((x) => x.name === b.dataset.v); pick({ role: r.name, px: r.now }); }, (b) => { const r = roles.find((x) => x.name === b.dataset.v); if (r) preview(Object.fromEntries(propsFor(box.dataset.f).props.map((k) => [k, lenProp({ role: r.name })]))); }, endPreview);
 }
 
@@ -772,7 +772,7 @@ function openPalette(btn, f, v) {
       <div class="dz-crow"><input type="color" value="${esc(((!MIX(v) && v.hex) || "#000000").slice(0, 7))}" aria-label="Any colour"><input type="text" class="dz-hex" value="${esc(!MIX(v) && v.off ? v.hex || "" : "")}" placeholder="#rrggbb" aria-label="Any colour as hex (off the system)" spellcheck="false"></div>
       <p class="dz-note">Kept and marked off the system.</p></div>
     <div class="dz-pname" aria-live="polite">${esc(cur || "")}</div>
-  </div>`, { cls: "dz-pop--pal" });
+  </div>`, { cls: "dz-pop--pal", onClose: endPreview });
   const sws = [...el.querySelectorAll(".dz-sw")], nameEl = el.querySelector(".dz-pname");
   const props = (c) => ({ [f]: { value: `var(${c.css || `--c-${c.name}`})`, token: c.name } });
   const pickC = (c) => { closePop(); commit(props(c), word, c.name); };
