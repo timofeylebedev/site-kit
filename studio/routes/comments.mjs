@@ -6,7 +6,8 @@
 //   POST api/comments          { page, anchor, point, frame, text, by, forClaude, kind, ops }        a new comment
 //                              { request: true, selection, board, note, page?, anchor?, point?, frame? }
 //                                «Send to Claude»: the request folder, as api/request writes it, and a comment for
-//                                Claude whose first entry is the note and whose `request` is that folder
+//                                Claude whose first entry is the note and whose `request` is that folder; with
+//                                `command`, the one that fixes the browser when no picture could be taken
 //   POST api/comments/reply    { id, text, by, ops }
 //   POST api/comments/status   { id, status: "open" | "resolved" | "done" }
 //   POST api/comments/update   { id, forClaude?, anchor?, point? }      for Claude or not; a better anchor for the element
@@ -81,7 +82,7 @@ export default function comments(ctx) {
         return await serial(() => done(res, store.create({
           page, anchor, point: body.point, frame: body.frame || sel?.frame || null,
           text: body.note, by: body.by, forClaude: true, kind: body.kind, ops: body.ops, request: r.dir,
-        }), { request: r }));
+        }), { request: r, command: ctx.shooter?.problem?.()?.command || null }));   // what makes the pictures work again
       } catch (e) { return fail(res, e); }
     },
 

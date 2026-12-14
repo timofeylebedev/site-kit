@@ -50,7 +50,7 @@ export function openSend() {
     close();
     app.comments?.load();
     const s = ((performance.now() - t0) / 1000).toFixed(1), rq = res.request || {};
-    if (rq.failed && !rq.shots) toast(`Comment for Claude, without pictures: ${rq.dir}/`, { kind: "err", detail: `No frame could be pictured: ${rq.why || "the browser did not start"}. The note and the selection are in the request.` });
+    if (rq.failed && !rq.shots) toast(`Comment for Claude, without pictures: ${rq.dir}/`, { kind: "err", detail: `No frame could be pictured: ${rq.why || "the browser did not start"}. The note and the selection are in the request.${res.command ? `\n\n${res.command}` : ""}`, copy: res.command || "" });
     else toast(`Comment for Claude · request ${rq.dir}/ · ${rq.shots} pictures${rq.missing ? `, ${rq.missing} frames without the element` : ""}${rq.failed ? `, ${rq.failed} failed (${rq.why || "?"})` : ""} · ${s} s`, { ms: 9000 });
   }
   send.onclick = go;

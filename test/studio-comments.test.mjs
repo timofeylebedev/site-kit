@@ -228,6 +228,21 @@ test("«Send to Claude» through comments: the same request folder as api/reques
     assert.deepEqual(a, b, "the same request as api/request writes");
     assert.ok(a.selection.tokens[0].usedBy?.length, "the token's users are listed, as api/request lists them");
     assert.match(readFileSync(join(root, c.request, "request.md"), "utf8"), new RegExp(`studio reply ${c.id}`));
+    // every frame failed for one reason (here: no dev server's address): said once
+    const md = readFileSync(join(root, c.request, "request.md"), "utf8");
+    assert.equal(md.match(/No picture could be taken/g)?.length, 1, md);
+    assert.match(md, /- \/ at 390×844: no picture \(above\)/);
+    assert.equal(viaComment.command, null, "the browser is fine: no command");
+    // a browser that is missing: the answer carries the command that fixes it, and request.md says it once
+    const real = s.api.ctx.shooter;
+    s.api.ctx.shooter = { element: async () => null, why: () => "Chromium is not installed.", lastError: () => null, problem: () => ({ problem: "no-browser", command: "npx playwright install chromium" }) };
+    try {
+      const nob = await s.post("comments", { request: true, selection, board: { pages: [""], sizes: [{ w: 390, h: 844 }, { w: 1440, h: 900 }] }, note: "Без браузера" });
+      assert.equal(nob.command, "npx playwright install chromium");
+      const md2 = readFileSync(join(root, nob.comment.request, "request.md"), "utf8");
+      assert.equal(md2.match(/Chromium is not installed/g)?.length, 1, md2);
+      assert.equal(md2.match(/npx playwright install chromium/g)?.length, 1);
+    } finally { s.api.ctx.shooter = real; }
     // the comment's status is the request's
     await s.post("comments/status", { id: c.id, status: "done" });
     assert.equal(norm(c.request).status, "done");
