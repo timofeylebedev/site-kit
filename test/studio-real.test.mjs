@@ -97,6 +97,17 @@ test("real: the little helpers (keys, items, places, names, declarations, roles,
   assert.equal(checkSizes(S, "all").length, 6);
 });
 
+test("real: resolveIn counts as the browser does: a <template>'s content is left out", async () => {
+  const { parse } = await import("parse5");
+  const k = "src/templates/home.mjs|promo|p.card|0", at = ' data-sk="src/templates/home.mjs:3:1" data-sk-k="' + k + '"';
+  const tree = parse(`<!doctype html><html><body><template><p class="card"${at}>t</p></template><p class="card"${at}>a</p><p class="card"${at}>b</p></body></html>`);
+  const card = (n) => ({ page: "", k, src: "src/templates/home.mjs:3:1", items: [], n, tag: "p", classes: ["card"] });
+  const first = resolveIn(tree, card(0)), second = resolveIn(tree, card(1));
+  assert.equal(first.all, 2, "two cards on the page, not three");
+  assert.equal(first.el.childNodes[0].value, "a");
+  assert.equal(second.el.childNodes[0].value, "b");
+});
+
 test("real: plan — tokens, components, elements (refreshed from today's source), structure, text, kept options", async () => {
   const s = await site();
   assert.equal(resolveIn(null, contacts), null);

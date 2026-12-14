@@ -150,8 +150,9 @@ function reader(S, deps = {}) {
 
 // parse5's tree, read as a designer's page
 const attrOf = (el, n) => el?.attrs?.find((a) => a.name === n)?.value ?? null;
+// as the browser's querySelectorAll sees them: a <template>'s content (parse5's .content) is not in the document
 function elementsOf(node, out = []) {
-  for (const c of node.childNodes || []) { if (c.tagName) { out.push(c); elementsOf(c.content || c, out); } }
+  for (const c of node.childNodes || []) { if (c.tagName) { out.push(c); elementsOf(c, out); } }
   return out;
 }
 const itemChain = (el) => { const out = []; for (let n = el; n && n.tagName; n = n.parentNode) if (attrOf(n, "data-sk-item")) out.unshift({ ptr: attrOf(n, "data-sk-item"), ik: attrOf(n, "data-sk-ik") }); return out; };

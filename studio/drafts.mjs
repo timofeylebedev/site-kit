@@ -55,7 +55,9 @@ const isEl = (n) => n && n.tagName && n.nodeName !== "#text" && n.nodeName !== "
 const attr = (n, name) => n.attrs?.find((a) => a.name === name)?.value ?? null;
 const classesOf = (n) => (attr(n, "class") || "").split(/\s+/).filter(Boolean);
 const childEls = (n) => (n.childNodes || []).filter(isEl);
-function* walk(n) { for (const c of n.childNodes || []) { if (isEl(c)) { yield c; yield* walk(c); } if (c.content) yield* walk(c.content); } }
+// the elements of the document, as the browser's querySelectorAll sees them: a <template> itself, not its content (parse5
+// keeps that in .content), so an anchor's n is counted as anchor.js's stampPlaces counts it
+function* walk(n) { for (const c of n.childNodes || []) if (isEl(c)) { yield c; yield* walk(c); } }
 // as anchor.js reads an element's text: its words, else its aria-label or alt
 function words(n) { let t = ""; for (const c of n.childNodes || []) t += c.nodeName === "#text" ? c.value : isEl(c) && !["script", "style"].includes(c.tagName) ? words(c) : ""; return t; }
 const textOf = (n) => (words(n).trim() || attr(n, "aria-label") || attr(n, "alt") || "").trim().replace(/\s+/g, " ").slice(0, 60);

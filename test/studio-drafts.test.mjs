@@ -100,6 +100,20 @@ test("drafts: an anchor in a parsed page (k, items outermost first, n) finds its
   assert.equal(findNode(doc, { path: "main#main > section.hero > h1.hero__title" }), select(doc, ".hero__title")[0]);
 });
 
+test("drafts: a <template>'s content is not counted, as the browser does not count it (an anchor's n)", () => {
+  // the same key inside a <template> before the two cards: the browser's querySelectorAll (anchor.js stampPlaces) never
+  // sees it, so the first card is n 0 there and must be here too
+  const tpl = `<template${sk("home.mjs", 7, "promo|template|0")}><p class="card"${sk("home.mjs", 10, "promo|p.card|0")}>t</p></template>`;
+  const doc = parse(LAYOUT(HOME_MAIN.replace('<p class="card"', tpl + '<p class="card"')), { sourceCodeLocationInfo: true });
+  const cards = select(doc, ".card");
+  assert.equal(cards.length, 2, "the template's card is not an element of the page");
+  assert.equal(select(doc, "template").length, 1, "the template itself is");
+  assert.equal(anchorOfNode(doc, cards[0], "").n, 0);
+  assert.equal(anchorOfNode(doc, cards[1], "").n, 1);
+  assert.equal(findNode(doc, { k: "promo|p.card|0", items: [], n: 0 }), cards[0]);
+  assert.equal(findNode(doc, { k: "promo|p.card|0", items: [], n: 1 }), cards[1]);
+});
+
 test("drafts: an option of a section is its outer HTML only; served, the page is the original until it is edited", async () => {
   const root = site(), cfg = await loadConfig(root);
   const s = draftsStore(cfg, { viteRoot: join(root, "src") });
