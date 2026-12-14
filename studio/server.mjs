@@ -214,6 +214,8 @@ export function createServer(cfg, options = {}) {
   };
   const onFile = async (file) => {
     const rel = relative(S.root, file);
+    // a comment changes nothing on the page: no new gen (that would retake every sleeping frame's picture), only news
+    if (S.comments && rel.startsWith(S.comments.replace(/\/?$/, "/"))) { const m = /([^/]+)\.json$/.exec(rel); if (m) send({ type: "comments", id: m[1], file: rel }); return; }
     if (S.styles.some((d) => rel.startsWith(d))) cssIndex = null;
     if (S.templates.some((d) => rel.startsWith(d))) tplCache = null;
     if (/\.(css|html|m?js|json)$/.test(rel)) gen++;
