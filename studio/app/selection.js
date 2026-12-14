@@ -10,11 +10,19 @@ import { anchorOf, sameAnchor, find, describe } from "../kit/anchor.js";
 /** the page an element's frame shows (a draft's frame shows its page's anchors: the applier knows) */
 export const pageOf = (frame) => { try { const p = frame.win()?.__skProto?.payload().page; if (p != null) return p; } catch {} return frame.page; };
 
+// `info` (inspect.js: tokens, rules, templates) is read when something asks for it: a marquee of thirteen elements
+// inspected all of them (0.1–0.3 s each on qq), and only the primary one is shown
 function item(frame, el) {
-  let info;
-  try { info = inspect(frame, el); } catch (e) { console.error(e); toast("Could not read that element", { kind: "err", detail: String(e.message) }); return null; }
+  if (!el || !el.isConnected) return null;
   const page = pageOf(frame);
-  return { frame, el, page, anchor: anchorOf(el, page), info, about: describe(el) };
+  let info;
+  return {
+    frame, el, page, anchor: anchorOf(el, page), about: describe(el),
+    get info() {
+      if (info === undefined) { try { info = inspect(frame, el); } catch (e) { console.error(e); toast("Could not read that element", { kind: "err", detail: String(e.message) }); info = { selector: "", kind: el.tagName.toLowerCase(), error: String(e.message) }; } }
+      return info;
+    },
+  };
 }
 
 const legacy = (it, items) => it ? { page: it.frame.page, selector: it.info.selector, kind: it.info.kind, frameId: it.frame.id, info: it.info, el: it.el, frame: it.frame, anchor: it.anchor, about: it.about, items } : null;
