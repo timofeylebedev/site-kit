@@ -230,6 +230,11 @@ test("drafts: keeping an option un-keeps only the options of the very same secti
   assert.deepEqual([a, b, l1, l2].map((x) => s.get(x.id).kept), [true, true, true, true], "each card and each link keeps its own option");
   s.keep(a2.id);
   assert.deepEqual([a, a2, b].map((x) => s.get(x.id).kept), [false, true, true], "the same card: the other option of it goes; the other card's stays");
+  // the board (app/drafts.js) groups and dims options by the same rule: its key function agrees with sameSection
+  const line = readFileSync(new URL("../studio/app/drafts.js", import.meta.url), "utf8").split("\n").find((l) => l.startsWith("const sectionKey = "));
+  const sectionKey = new Function(`${line}; return sectionKey;`)();
+  const all = [a, b, a2, l1, l2].map((x) => x.section).concat([null, { path: "main > section" }, { path: "main > div" }]);
+  for (const x of all) for (const y of all) assert.equal(sectionKey(x) === sectionKey(y), sameSection(x, y), `${JSON.stringify(x?.k ?? x)} / ${JSON.stringify(y?.k ?? y)}`);
 });
 
 test("drafts: what cannot be made says why", async () => {
