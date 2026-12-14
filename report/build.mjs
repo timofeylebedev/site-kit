@@ -7,6 +7,8 @@
 //                sources (scale, colours, decisions, the stylesheets' shadows and layout steps), each item marked new or
 //                changed against the baseline commit (report.since, else the rounds' meta.since; none: no marks)
 //   typeset.js   the kit's typeset/core.js + lint.js bundled for the browser (window.Typeset): the demo runs the real code
+//   scale.js     the kit's scale/scale.js + chart.js as a classic script (window.SiteKitScale): the sums of the sizes and
+//                the zoomable chart, shared with the studio
 //   fonts/       the site's fonts
 //   shots/       the rounds' pictures (paths.shots: the rounds point to them as "shots/…")
 //   blocks/      the latest pictures of the blocks (layer 3: `site-kit shots`): the data branch's kept ones, with this
@@ -25,6 +27,7 @@ import { createRequire } from "node:module";
 import { pathToFileURL } from "node:url";
 import { KIT, siteIO, env, mainBranch, dataBranch } from "../lib/config.mjs";
 import { mergeShots, freshFile } from "../shots/index.mjs";
+import { classicScript } from "../scale/classic.mjs";
 import {
   clone, same, cleanAll, shadowsOf, groupShadows, stepsOf, containerSteps, mediaOf, cssColours, motionFromCode,
   mapFromSweep, pictureFromSweep, heightLineOf, typesetRules, whoseState, blockShots,
@@ -251,6 +254,7 @@ export async function buildReport(cfg, opts = {}) {
 
   // the page itself
   for (const f of ["report.css", "report.js"]) fs.copyFileSync(path.join(PAGE, f), path.join(OUT, f));
+  fs.writeFileSync(path.join(OUT, "scale.js"), classicScript(["scale.js", "chart.js"].map((f) => path.join(KIT, "scale", f)), "SiteKitScale"));
   fs.writeFileSync(path.join(OUT, "index.html"), indexHtml(fs.readFileSync(path.join(PAGE, "index.html"), "utf8"), cfg));
   fs.writeFileSync(path.join(OUT, "site.css"), siteCss(cfg));
 
