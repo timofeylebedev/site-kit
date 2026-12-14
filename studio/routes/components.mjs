@@ -1,7 +1,7 @@
 // The components page's route (CONTRACTS.md §6): every component of the site, harvested from its stylesheets, its
 // component templates and the pages the dev server serves (studio/components.mjs).
 //
-//   GET components            { built, ms, files, pages, components, functions, sig, cached }
+//   GET components            { built, ms, files, pages, components, functions, sig, cached, storage, query }
 //   GET components?fresh=1    harvested again whatever the files say
 //
 // The harvest takes about half a second on qq (49 pages), so it is kept and built again only when a file it reads
@@ -26,7 +26,9 @@ export default (ctx) => {
   };
   return {
     "GET components": async (req, res, { q }) => {
-      try { return json(res, 200, await get(q("fresh") === "1")); }
+      // storage: what the site's audit puts into a browser before a page is measured (qq: a bag and favourites), so
+      // the components page shows the parts a script draws from it (the bag's lines, its summary)
+      try { return json(res, 200, { ...(await get(q("fresh") === "1")), storage: cfg.audit?.storage || null, query: S.query || "" }); }
       catch (e) { ctx.log(`${S.slug}: components: ${e.stack || e}`); return json(res, 500, { ok: false, error: e.message }); }
     },
   };
