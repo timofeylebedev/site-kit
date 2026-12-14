@@ -90,8 +90,10 @@ function pickFrame() {
   const b = board(); if (!b) return null;
   const id = curRow();
   const live = b.live().filter((f) => f.rowId === id && !f.hidden && f.doc()?.body);
-  if (L.frame && live.includes(L.frame)) return L.frame;
-  return live.find((f) => f.kind !== "scrub") || live[0] || null;
+  const sized = live.find((f) => f.kind !== "scrub");
+  // the «any screen» frame changes its size with the dock: kept only while it is the selection's
+  if (L.frame && live.includes(L.frame) && (L.frame.kind !== "scrub" || !sized || app.sel?.primary?.frame === L.frame)) return L.frame;
+  return sized || live[0] || null;
 }
 function setFrame(f, { force = false } = {}) {
   if (f === L.frame && !force && L.root && L.root.el.isConnected) return false;
@@ -155,7 +157,11 @@ function layout() {
     L.rows = rowsOf(L.root, null, L.index, { force: L.found.open, only: L.found.show });
   } else {
     L.found = null;
-    L.rows = rowsOf(L.root, openSet(), L.index);
+    // a page seen for the first time with one wrapper at the top (qq's div.page): that one open, as Figma opens a frame
+    const open = openSet(), top = kidsOf(L.root, L.index);
+    if (!open.size && !open.seen && top.length === 1) open.add(top[0].key);
+    open.seen = true;
+    L.rows = rowsOf(L.root, open, L.index);
   }
   L.stats.nodes = countBuilt();
   draw();
@@ -624,7 +630,7 @@ function mount(pane) {
   on("selection", onSelection);
   on("canvas-hover", onCanvasHover);
   on("frame-live", (f) => {
-    if (f === L.frame || !L.frame || !L.root?.el.isConnected) { schedule(30); return; }
+    if (f === L.frame || !L.frame || !L.root?.el.isConnected || (L.frame.kind === "scrub" && f.rowId === L.frame.rowId)) { schedule(30); return; }
     if (f.rowId === L.frame.rowId) { forgetVis(); L.others.delete(f.id); redraw(); }   // a new screen to compare with
   });
   on("proto", () => schedule(60));
