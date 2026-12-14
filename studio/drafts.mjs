@@ -3,8 +3,7 @@
 // server at /__studio/draft/<id>/ and never by the production build.
 //
 //   draft.json     { id, kind: "draft" | "option" | "page", page, section: Anchor | null, name, by, created, seen, kept,
-//                    needs: ["…"], from? }        from: a new page's layout came from this page (its addresses are
-//                                                 relative to it, so it is served with that page's <base>)
+//                    needs: ["…"], from? }        from: the page a new page's layout came from (one as deep as it)
 //   index.html     a whole page (a draft, an option of a page, a new page): a copy of the page as the dev server has it
 //   section.html   an option of one section: only that element's outer HTML; served as its base page, read fresh, with
 //                  that element replaced (so the rest of the page stays the site's own)
@@ -13,6 +12,9 @@
 // Files are the interface: an agent edits index.html / section.html / style.css by hand and makes, lists, keeps and
 // discards drafts with the CLI (studio/commands/drafts.mjs); the studio's server watches the folder and tells the
 // board. Nothing here ever writes the site's own templates, styles or data.
+//
+// A draft is served at its page's own address with ?sk-draft=<id> (/catalog/?sk-draft=catalog-b; a new page at its
+// own path), so everything relative in it works as on the page; /__studio/draft/<id>/ redirects there.
 //
 // The HTML is never parsed and written back: parse5 finds where things are (with their offsets in the text) and the
 // original text is cut and spliced at those offsets, so every byte the site's own HTML plugins match (qq: <svg
@@ -214,10 +216,11 @@ export function draftsStore(cfg, { viteRoot = null, by = "claude" } = {}) {
     let d; try { d = JSON.parse(readFileSync(f, "utf8")); } catch { return null; }
     if (!d || d.id !== id || !KINDS.includes(d.kind)) return null;
     const files = readdirSync(folder(id)).filter((x) => x !== "draft.json" && !x.endsWith(".tmp")).sort();
-    return { ...d, section: d.section || null, seen: !!d.seen, kept: !!d.kept, needs: Array.isArray(d.needs) ? d.needs : [], files, url: `${ROUTE}draft/${id}/`, title: d.kind === "page" ? d.name : titleOf(d.page) };
+    // url: the studio's address of it (it redirects); href: where it is served, relative to the site's base
+    return { ...d, section: d.section || null, seen: !!d.seen, kept: !!d.kept, needs: Array.isArray(d.needs) ? d.needs : [], files, url: `${ROUTE}draft/${id}/`, href: `${d.page}?sk-draft=${id}`, title: d.kind === "page" ? d.name : titleOf(d.page) };
   }
   const save = (d) => {
-    const { files, url, title, ...rest } = d;
+    const { files, url, href, title, ...rest } = d;
     const keep = {};                                                        // the contract's order, then anything else
     for (const k of ["id", "kind", "page", "section", "name", "by", "created", "seen", "kept", "needs", "from"]) if (k in rest) keep[k] = rest[k];
     Object.assign(keep, rest);
@@ -296,7 +299,12 @@ export function draftsStore(cfg, { viteRoot = null, by = "claude" } = {}) {
     const page = normPage(path);
     if (!page) throw new Error(`a new page needs a path (e.g. gifts/)`);
     if (S.pages.some((p) => p.path === page) || existsSync(pageFile(page))) throw new Error(`there is a page at ${page} already; make a draft of it instead (site-kit ${SLUG} draft ${page})`);
-    const from = o.from != null ? normPage(o.from) : "";
+    // the layout of a page at the same depth: the draft is served at the new page's own address, and the copy's relative
+    // addresses (../catalog/, ../assets/…) are right only there
+    const depth = (p) => p.split("/").filter(Boolean).length;
+    let from = o.from != null ? normPage(o.from) : S.pages.map((p) => p.path).find((p) => depth(p) === depth(page) && existsSync(pageFile(p)));
+    if (from == null) throw new Error(`no page of the site is ${depth(page)} folder${depth(page) > 1 ? "s" : ""} deep like ${page}, to take the layout from; name one with --from`);
+    if (depth(from) !== depth(page)) throw new Error(`--from ${from || "home"} is ${depth(from)} folder${depth(from) === 1 ? "" : "s"} deep and ${page} is ${depth(page)}: its relative addresses would break; take a page as deep as the new one`);
     const html = readPage(from);
     const doc = parse(html);
     const main = findTag(doc, "main");
@@ -361,47 +369,68 @@ export function draftsStore(cfg, { viteRoot = null, by = "claude" } = {}) {
 const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 const escAttr = (s) => esc(s).replace(/"/g, "&quot;");
 
-/** the draft's own head: <base> right after <head> (before any relative address), the page's name for the prototype,
- *  and its stylesheet last; the <html> tag says which draft it is, so its styles can be scoped to it */
-export function dress(html, { id, base, page, style }) {
+/** where a draft is served: its page's own address with ?sk-draft=<id> (a new page: its own path), so the page's
+ *  relative addresses, its in-page links (#main) and its SVG references (<use href="#i-logo">, which Safari takes for
+ *  another document under a <base> pointing elsewhere) all work as on the page itself */
+export const draftHref = (d, base = "/") => `${base.replace(/\/?$/, "/")}${d.page}?sk-draft=${d.id}`;
+/** the draft's id an address asks for, or null */
+export const draftOf = (url) => { const m = /[?&]sk-draft=([a-z0-9][a-z0-9-]{0,60})(?=&|#|$)/.exec(String(url || "")); return m ? m[1] : null; };
+
+/** the draft's own head: the page's name for the prototype, its stylesheet last, and a listener that reloads it when an
+ *  agent edits its files; the <html> tag says which draft it is, so its styles can be scoped to it */
+export function dress(html, { id, style = null, client = null }) {
   const head = /<head(\s[^>]*)?>/i.exec(html);
-  const top = `<base href="${escAttr(base)}"><meta name="sk-page" content="draft:${escAttr(id)}">`;
+  const top = `<meta name="sk-page" content="draft:${escAttr(id)}">`;
   let out = head ? html.slice(0, head.index + head[0].length) + "\n" + top + html.slice(head.index + head[0].length) : top + html;
-  if (style) out = out.replace(/<\/head>/i, `<link rel="stylesheet" href="${escAttr(style)}" data-sk-draft-style>\n</head>`);
+  // a classic script (Vite rewrites inline module scripts into modules of the page's own file, shared with the original)
+  const reload = client ? `<script data-sk-draft-reload>import(${JSON.stringify(client)}).then((v) => v.createHotContext("/@site-kit/draft").on("site-kit:draft", (d) => { if (d && d.id === ${JSON.stringify(id)}) location.reload(); })).catch(() => {});</script>\n` : "";
+  if (style || reload) out = out.replace(/<\/head>/i, `${style ? `<link rel="stylesheet" href="${escAttr(style)}" data-sk-draft-style>\n` : ""}${reload}</head>`);
   out = out.replace(/<html(\s|>)/i, `<html data-sk-draft="${escAttr(id)}"$1`);
   return out;
 }
 
-const MIME = { ".css": "text/css; charset=utf-8", ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp", ".avif": "image/avif", ".svg": "image/svg+xml", ".gif": "image/gif", ".json": "application/json" };
+const MIME = { ".css": "text/css; charset=utf-8", ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp", ".avif": "image/avif", ".svg": "image/svg+xml", ".gif": "image/gif" };
 const watching = new WeakSet();
 
-/** the Vite middleware's part (studio/vite.js): /__studio/draft/<id>/ and the draft's own files */
+/** the Vite middleware's part (studio/vite.js). path "<id>/…": /__studio/draft/<id>/ redirects to the draft's address,
+ *  /__studio/draft/<id>/style.css (and pictures) are its own files; path null: the draft at its address,
+ *  /<page>?sk-draft=<id> */
 export async function serve({ server, req, res, path, cfg }) {
   const viteRoot = server.config.root;
   knowRoot(cfg.root, viteRoot);
   const store = draftsStore(cfg, { viteRoot });
-  if (!watching.has(server)) { watching.add(server); reloadOnChange(server, store, cfg); }
-  const [id, ...rest] = path.split("/");
+  if (!watching.has(server)) { watching.add(server); reloadOnChange(server, store); }
+  const base = (server.config.base || "/").replace(/\/?$/, "/");
   const send = (code, type, body) => { res.writeHead(code, { "content-type": type, "cache-control": "no-store" }); res.end(body); };
+  const go = (to) => { res.writeHead(302, { location: to, "cache-control": "no-store" }); res.end(); };
+  const url = new URL(req.url || "/", "http://x");
+  const id = path == null ? draftOf(req.url) : path.split("/")[0];
   if (!ID.test(id || "")) return send(404, "text/plain; charset=utf-8", "no such draft");
-  if (!rest.length) { res.writeHead(302, { location: `${ROUTE}draft/${id}/` }); res.end(); return; }
-  const file = rest.join("/");
+  const rest = path == null ? null : path.split("/").slice(1).join("/");
   try {
-    if (file && file !== "index.html") {                                    // the draft's own files (its style.css, pictures)
-      const f = resolve(store.dir, id, file);
-      if (!f.startsWith(resolve(store.dir, id) + sep) || !MIME[extname(f)] || !existsSync(f)) return send(404, "text/plain; charset=utf-8", "not found");
+    if (rest) {                                                             // the draft's own files (its style.css, pictures)
+      const f = resolve(store.dir, id, rest);
+      if (rest === "index.html" || !f.startsWith(resolve(store.dir, id) + sep) || !MIME[extname(f)] || !existsSync(f)) return send(404, "text/plain; charset=utf-8", "not found");
       return send(200, MIME[extname(f)], readFileSync(f));
     }
+    const d = store.get(id);
+    if (!d) return send(404, "text/html; charset=utf-8", `<!doctype html><meta charset="utf-8"><title>No draft</title><p style="font:14px system-ui;padding:2em">No draft «${esc(id)}» (site-kit ${SLUG} options).</p>`);
+    // at its address (any other one, and /__studio/draft/<id>/, is sent there, with the rest of the query kept)
+    const want = base + d.page;
+    if (path != null || url.pathname !== want) {
+      const q = new URLSearchParams(url.search); q.delete("sk-draft");
+      const more = q.toString();
+      return go(`${want}?sk-draft=${id}${more ? "&" + more : ""}`);
+    }
     const r = store.html(id);
-    if (!r) return send(404, "text/html; charset=utf-8", `<!doctype html><meta charset="utf-8"><title>No draft</title><p style="font:14px system-ui;padding:2em">No draft «${esc(id)}» (site-kit ${SLUG} options).</p>`);
-    const d = r.draft;
-    const from = d.kind === "page" ? d.from || "" : d.page;               // a new page has the addresses of the page it came from
-    const base = (server.config.base || "/").replace(/\/?$/, "/") + from;
+    if (!r) return send(404, "text/plain; charset=utf-8", "the draft has no page");
     const style = d.files.includes("style.css") ? `${ROUTE}draft/${id}/style.css?v=${Math.round(statSync(join(store.dir, id, "style.css")).mtimeMs)}` : null;
-    let html = dress(r.html, { id, base, page: d.page, style });
-    // the site's own HTML plugins (icons, inlined scripts, the typesetter) and the studio's prototype applier: as for
-    // the page itself, so the url is the page's own file, as Vite's index middleware names it
-    html = await server.transformIndexHtml("/" + from + "index.html", html, req.originalUrl || req.url);
+    let html = dress(r.html, { id, style, client: base + "@vite/client" });
+    // the site's own HTML plugins (icons, inlined scripts, the typesetter) and the studio's prototype applier, as for
+    // the page itself: the url is the page's file as Vite's index middleware names it (a new page: the page its layout
+    // came from, at the same depth, whose file exists)
+    const file = d.kind === "page" ? d.from || "" : d.page;
+    html = await server.transformIndexHtml("/" + file + "index.html", html, req.originalUrl || req.url);
     return send(200, "text/html; charset=utf-8", html);
   } catch (e) {
     server.config.logger.warn(`${SLUG}: draft ${id}: ${e.message}`);
@@ -410,15 +439,15 @@ export async function serve({ server, req, res, path, cfg }) {
 }
 
 /** a draft's file changed (an agent edited it): its open pages reload. Vite's own reload names files inside its root
- *  only, and the drafts live outside it; a full reload with the draft's address reloads just the tabs and frames that
- *  show it (Vite's client compares the path), never the board */
-function reloadOnChange(server, store, cfg) {
+ *  only, and the drafts live outside it; the page's listener (dress) reloads on the draft's own id, so the original's
+ *  frames and the board stay as they are */
+function reloadOnChange(server, store) {
   const prefix = store.dir + sep;
   const on = (file) => {
     if (!file.startsWith(prefix)) return;
     const [id, name] = file.slice(prefix.length).split(sep);
     if (!ID.test(id) || !name || name === "draft.json" || name.endsWith(".tmp")) return;   // seen, kept: the page is the same
-    server.ws.send({ type: "full-reload", path: `${ROUTE}draft/${id}/index.html` });
+    server.ws.send({ type: "custom", event: "site-kit:draft", data: { id, file: name } });
   };
   server.watcher.on("change", on);
   server.watcher.on("add", on);

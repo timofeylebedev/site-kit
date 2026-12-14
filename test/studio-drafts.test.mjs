@@ -9,7 +9,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import http from "node:http";
 import { loadConfig } from "../lib/config.mjs";
-import { draftsStore, select, normPage, slugOf, dress, serve, findNode, anchorOfNode, looksLikeSelector, viteRootOf } from "../studio/drafts.mjs";
+import { draftsStore, select, normPage, slugOf, dress, serve, findNode, anchorOfNode, looksLikeSelector, viteRootOf, draftOf } from "../studio/drafts.mjs";
 import { createServer } from "../studio/server.mjs";
 import { run } from "../studio/commands/drafts.mjs";
 import { parse } from "parse5";
@@ -152,12 +152,14 @@ test("drafts: a draft of a page, a new page from the layout, seen, kept, needs, 
   assert.equal(s.createDraft("catalog").name, "Draft of Catalog");
 
   const p = s.createPage("gifts", "Подарочные наборы");
-  assert.equal(p.id, "page-gifts"); assert.equal(p.kind, "page"); assert.equal(p.page, "gifts/"); assert.equal(p.from, ""); assert.equal(p.title, "Подарочные наборы");
+  assert.equal(p.id, "page-gifts"); assert.equal(p.kind, "page"); assert.equal(p.page, "gifts/"); assert.equal(p.from, "catalog/", "the layout of a page as deep as the new one"); assert.equal(p.title, "Подарочные наборы");
   const ph = read(root, "design/prototype/drafts/page-gifts/index.html");
   assert.match(ph, /<title>Подарочные наборы<\/title>/);
-  assert.match(ph, /<main id="main" data-sk="[^"]+" data-sk-k="page\|main\|0">\n<!-- the new page's sections go here -->\n<\/main>/, "<main> emptied, without the home page's class");
+  assert.match(ph, /<main id="main" data-sk="[^"]+" data-sk-k="page\|main\|0">\n<!-- the new page's sections go here -->\n<\/main>/, "<main> emptied, without its page's class");
   assert.ok(ph.includes('<header class="nav"') && ph.includes('<footer class="footer"') && !ph.includes("hero"), "the navbar and the footer kept");
   assert.equal(s.createPage("about/", "About", { from: "catalog/" }).from, "catalog/");
+  assert.throws(() => s.createPage("sets/", "Sets", { from: "home" }), /--from home is 0 folders deep and sets\/ is 1/);
+  assert.throws(() => s.createPage("gifts/sets/"), /no page of the site is 2 folders deep/);
 
   const o1 = s.createOption("", ".hero"), o2 = s.createOption("", ".hero"), o3 = s.createOption("", ".promo");
   s.keep(o1.id); s.keep(o3.id);
@@ -190,36 +192,47 @@ test("drafts: a draft of a page, a new page from the layout, seen, kept, needs, 
   assert.throws(() => s.discard(o2.id), /no draft/);
 });
 
-test("drafts: served through the site's HTML transform with a <base>, the page's name and its own stylesheet", async () => {
+test("drafts: served at the page's own address through the site's HTML transform, with the page's name and its own stylesheet", async () => {
   const root = site(), cfg = await loadConfig(root);
   const s = draftsStore(cfg, { viteRoot: join(root, "src") });
-  s.createOption("", ".hero"); s.createPage("gifts/", "Gifts", { from: "catalog/" });
+  s.createOption("", ".hero"); s.createOption("catalog/"); s.createPage("gifts/", "Gifts");
   writeFileSync(join(root, "design/prototype/drafts/home-hero-b/style.css"), ".hero { color: red }");
   const urls = [];
   const server = { config: { root: join(root, "src"), base: "/", logger: { warn: () => {} } }, watcher: { on() {} }, ws: { send() {} },
     transformIndexHtml: async (url, html) => { urls.push(url); return html.replace(/<svg data-icon="(\w+)"><\/svg>/g, '<svg><use href="#i-$1"/></svg>'); } };
-  const get = async (path) => {
+  const get = async (url) => {
     let code, head, body;
     const res = { writeHead: (c, h) => { code = c; head = h; }, end: (b) => { body = String(b ?? ""); } };
-    await serve({ server, req: { url: "/__studio/draft/" + path }, res, path, cfg });
+    const route = url.startsWith("/__studio/draft/") ? url.slice(16).split("?")[0] : null;
+    await serve({ server, req: { url }, res, path: route, cfg });
     return { code, head, body };
   };
-  const a = await get("home-hero-b/");
+  // the studio's address of a draft sends it to its page's own, with the rest of the query
+  assert.equal((await get("/__studio/draft/home-hero-b/")).head.location, "/?sk-draft=home-hero-b");
+  assert.equal((await get("/__studio/draft/catalog-b/?qqbox=0")).head.location, "/catalog/?sk-draft=catalog-b&qqbox=0");
+  assert.equal((await get("/__studio/draft/page-gifts")).head.location, "/gifts/?sk-draft=page-gifts");
+  assert.equal((await get("/?sk-draft=catalog-b&x=1")).head.location, "/catalog/?sk-draft=catalog-b&x=1", "at another page's address: sent to its own");
+  const a = await get("/?sk-draft=home-hero-b");
   assert.equal(a.code, 200); assert.match(a.head["content-type"], /text\/html/);
   assert.equal(urls.at(-1), "/index.html", "the page's own file, as Vite's index middleware names it");
   assert.match(a.body, /<html data-sk-draft="home-hero-b" lang="ru"/);
-  assert.match(a.body, /<head>\n<base href="\/"><meta name="sk-page" content="draft:home-hero-b">\n<meta charset/, "<base> before any address");
-  assert.match(a.body, /<link rel="stylesheet" href="\/__studio\/draft\/home-hero-b\/style\.css\?v=\d+" data-sk-draft-style>\n<\/head>/, "its stylesheet last");
+  assert.match(a.body, /<head>\n<meta name="sk-page" content="draft:home-hero-b">\n<meta charset/);
+  assert.ok(!a.body.includes("<base"), "no <base>: the page is at its own address");
+  assert.match(a.body, /<link rel="stylesheet" href="\/__studio\/draft\/home-hero-b\/style\.css\?v=\d+" data-sk-draft-style>\n<script data-sk-draft-reload>import\("\/@vite\/client"\)[^<]*"home-hero-b"[^<]*<\/script>\n<\/head>/, "its stylesheet last, and the listener that reloads it");
   assert.ok(a.body.includes('<use href="#i-logo"/>'), "the site's own HTML plugins ran");
-  const css = await get("home-hero-b/style.css");
+  const css = await get("/__studio/draft/home-hero-b/style.css");
   assert.equal(css.code, 200); assert.equal(css.body, ".hero { color: red }"); assert.match(css.head["content-type"], /text\/css/);
-  const g = await get("page-gifts/");
-  assert.equal(urls.at(-1), "/catalog/index.html"); assert.match(g.body, /<base href="\/catalog\/">/, "a new page has the addresses of the page it came from");
-  assert.equal((await get("home-hero-b")).code, 302);
-  assert.equal((await get("nope/")).code, 404);
-  assert.equal((await get("home-hero-b/../../../site-kit.config.mjs")).code, 404);
-  assert.equal((await get("..%2f/")).code, 404);
-  assert.equal(dress("<html><head></head><body></body></html>", { id: "x", base: "/a/", style: null }), '<html data-sk-draft="x"><head>\n<base href="/a/"><meta name="sk-page" content="draft:x"></head><body></body></html>');
+  const g = await get("/gifts/?sk-draft=page-gifts");
+  assert.equal(g.code, 200); assert.equal(urls.at(-1), "/catalog/index.html", "a new page: transformed as the page its layout came from");
+  assert.match(g.body, /<title>Gifts<\/title>/);
+  assert.equal((await get("/__studio/draft/nope/")).code, 404);
+  assert.equal((await get("/?sk-draft=nope")).code, 404);
+  assert.equal((await get("/__studio/draft/home-hero-b/index.html")).code, 404);
+  assert.equal((await get("/__studio/draft/home-hero-b/../../../site-kit.config.mjs")).code, 404);
+  assert.equal((await get("/__studio/draft/home-hero-b/draft.json")).code, 404, "only its pictures and styles");
+  assert.equal((await get("/__studio/draft/..%2f/")).code, 404);
+  assert.equal(draftOf("/catalog/?a=1&sk-draft=catalog-b#x"), "catalog-b"); assert.equal(draftOf("/?sk-draft=../x"), null);
+  assert.equal(dress("<html><head></head><body></body></html>", { id: "x" }), '<html data-sk-draft="x"><head>\n<meta name="sk-page" content="draft:x"></head><body></body></html>');
 });
 
 test("drafts: the routes list them and keep, see and discard, each telling the board", async () => {
@@ -296,7 +309,7 @@ test("drafts in a browser: an option looks exactly like the original; an edit to
   const { studio } = await import("../studio/vite.js");
   const { chromium } = await import("playwright");
   const root = site(), cfg = await loadConfig(root);
-  const icons = { name: "icons", transformIndexHtml: { order: "pre", handler: (html) => html.replace(/<svg data-icon="(\w+)"><\/svg>/g, '<svg data-iconed viewBox="0 0 10 10"><rect width="10" height="10"/></svg>') } };
+  const icons = { name: "icons", transformIndexHtml: { order: "pre", handler: (html) => html.replace(/<svg data-icon="(\w+)"><\/svg>/g, '<svg data-iconed viewBox="0 0 10 10" width="24" height="24"><use href="#i-$1"/></svg>').replace(/<body([^>]*)>/, '<body$1><svg style="position:absolute;width:0;height:0"><symbol id="i-logo" viewBox="0 0 10 10"><rect width="10" height="10"/></symbol></svg>') } };
   const vite = await viteServer({ root: join(root, "src"), configFile: false, logLevel: "silent", base: "./", plugins: [icons, studio({ root })], server: { port: 0 } });
   await vite.listen();
   const url = vite.resolvedUrls.local[0].replace(/\/$/, "");
@@ -318,13 +331,15 @@ test("drafts in a browser: an option looks exactly like the original; an edit to
     const errors = [];
     page.on("pageerror", (e) => errors.push(e.message)); page.on("response", (r) => r.status() >= 400 && !r.url().endsWith("/favicon.ico") && errors.push(`${r.status()} ${r.url()}`));
     const boxes = () => page.evaluate(() => [...document.querySelectorAll("[data-sk]")].map((e) => { const b = e.getBoundingClientRect(); return `${e.dataset.skK} ${b.x} ${b.y} ${b.width} ${b.height}`; }).concat(getComputedStyle(document.querySelector("header")).height, document.querySelectorAll("[data-iconed]").length));
-    for (const [orig, draft] of [["/", "/__studio/draft/home-hero-b/"], ["/catalog/", "/__studio/draft/catalog-draft/"]]) {
+    for (const [orig, draft] of [["/", "/__studio/draft/home-hero-b/"], ["/catalog/", "/catalog/?sk-draft=catalog-draft"]]) {
       await page.goto(url + orig); const a = await boxes();
       await page.goto(url + draft); const b = await boxes();
       assert.deepEqual(b, a, `${draft} is laid out exactly as ${orig}`);
       assert.equal(a.at(-1), 1, "the site's HTML plugin ran");
     }
     assert.equal(await page.evaluate(() => document.querySelector('meta[name="sk-page"]').content), "draft:catalog-draft");
+    assert.equal(page.url(), url + "/catalog/?sk-draft=catalog-draft");
+    assert.equal(await page.evaluate(() => document.querySelector("[data-iconed] use").getBBox().width), 10, "an icon from the page's sprite (a reference inside the page) is drawn");
     assert.equal(await page.evaluate(() => document.querySelector("main a").href), url + "/", "the site's relative addresses, from the page's own place");
     // the anchors made here from the HTML are the ones anchor.js makes from the page in the browser
     await page.goto(url + "/");

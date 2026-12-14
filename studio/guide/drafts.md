@@ -40,7 +40,7 @@ studio option: option «Big title» of home (the section main#main > section.her
   folder   design/prototype/drafts/home-hero-big-title/
   edit     design/prototype/drafts/home-hero-big-title/section.html (only this section; …)
   styles   design/prototype/drafts/home-hero-big-title/style.css (optional: …)
-  see it   http://localhost:5173/__studio/draft/home-hero-big-title/
+  see it   http://localhost:5173/?sk-draft=home-hero-big-title
   check    npx site-kit studio shoot --page draft:home-hero-big-title --selector '.hero'
 ```
 
@@ -88,12 +88,12 @@ an option of a section when it is to one section.
 
 ### A new page
 
-`npx site-kit studio page gifts/ "Подарочные наборы" --from business/` starts `index.html` from the site's layout: the
-page named by `--from` (default: the home page) with its `<main>` emptied, so the head, the navbar and the footer are
-the site's own. Fill `<main>` with sections, copying the markup of the site's sections (and their grounds:
-`data-ground` on each section) so the page looks like the site. Addresses in it are relative to the `--from` page, so
-take `--from` a page at the same depth as the new one's place when you can. It appears on the board in a row of its
-own, marked new until Tim has looked at it.
+`npx site-kit studio page gifts/ "Подарочные наборы"` starts `index.html` from the site's layout: a page of the site
+as deep as the new one (here the first one-folder page, e.g. `catalog/`; `--from business/` picks another) with its
+`<main>` emptied, so the head, the navbar and the footer are the site's own. Fill `<main>` with sections, copying the
+markup of the site's sections (and their grounds: `data-ground` on each section) so the page looks like the site. It
+is served at its own address (`/gifts/?sk-draft=page-gifts`), and appears on the board in a row of its own, marked new
+until Tim has looked at it.
 
 ### Listing, keeping, discarding
 
@@ -122,6 +122,8 @@ design/prototype/drafts/<id>/
   style.css      the draft's own styles (optional)
 ```
 
-Served by the dev server at `/__studio/draft/<id>/` (never by the production build), through the site's own HTML
-transform, so icons, inlined scripts and the typesetter work as on the real page. Links inside the page are the site's
-(the page has a `<base>`), so a link leaves the draft for the real site.
+Served by the dev server at the page's own address with `?sk-draft=<id>` (`/?sk-draft=home-hero-b`,
+`/catalog/?sk-draft=catalog-calm`, a new page at its own path), never by the production build; `/__studio/draft/<id>/`
+redirects there. It goes through the site's own HTML transform, so icons, inlined scripts and the typesetter work as on
+the real page, and the studio's prototype applies to it as `draft:<id>`. A change to its files reloads it on the board
+by itself.

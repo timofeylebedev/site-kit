@@ -4,7 +4,7 @@
 //
 //   option <page> [section] [name]   an option of a page, or of one section of it (a CSS selector: .hero, main > section:nth-of-type(2))
 //   draft <page> [name]              a draft of a whole page: a change to it, next to the original
-//   page <path> [title] [--from <page>]   a new page, from the site's layout (the home page's, or --from's, with <main> emptied)
+//   page <path> [title] [--from <page>]   a new page, from the site's layout (a page as deep as it, or --from's, with <main> emptied)
 //   options [page] [--json]          the drafts: id, kind, page, name, new or seen, kept, needs
 //   keep <id> · discard <id>         keep one (the one to make real) · discard one (its folder and its prototype ops go)
 //   need <id> "<text>" [--clear]     a shared change the draft would need (a component, a token): it waits for Tim
@@ -63,7 +63,7 @@ export async function run(sub, args, cfg) {
     console.log(`  folder   ${folder}/`);
     console.log(`  edit     ${folder}/${main}${d.kind === "option" && d.section ? " (only this section; the rest of the page stays the site's own)" : ""}`);
     console.log(`  styles   ${folder}/style.css (optional: its own rules, scoped to its markup; linked last)`);
-    console.log(`  see it   ${at ? at.replace(/\/$/, "") : "http://localhost:5173"}${d.url}${at ? "" : "  (when the dev server runs: npm run dev)"}`);
+    console.log(`  see it   ${at || "http://localhost:5173/"}${d.href}${at ? "" : "  (when the dev server runs: npm run dev)"}`);
     console.log(`  check    npx site-kit ${SLUG} shoot --page draft:${d.id}${d.section ? ` --selector '${selector || d.section.path}'` : ""}`);
     console.log(`  the studio shows it next to ${d.kind === "page" ? "the board's pages, marked new" : "the original"}; keep or discard: site-kit ${SLUG} keep|discard ${d.id}`);
     return 0;
