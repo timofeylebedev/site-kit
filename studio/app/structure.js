@@ -227,6 +227,7 @@ function drawOver(cls, r) {
 // ── the marquee ──
 function startMarquee(e, frame0) {
   const x0 = e.clientX, y0 = e.clientY, add = e.shiftKey;
+  const from = frame0 ? board.elementAt(frame0, e) : null;            // ⌘-drag in a frame: inside what it started in
   let moved = false, raf = 0, last = e, hits = [];
   document.body.classList.add("sk-marqueeing");
   try { getSelection().removeAllRanges(); } catch {}
@@ -246,7 +247,7 @@ function startMarquee(e, frame0) {
       // the rectangle in the frame's page; what it takes is judged by what the frame shows of each element (a card
       // taller than the screen is taken by a marquee round the part of it in view)
       const local = { left: (r.left - fr.left) / k, top: (r.top - fr.top) / k, right: (r.right - fr.left) / k, bottom: (r.bottom - fr.top) / k };
-      for (const el of marqueePick(doc, local, { left: 0, top: 0, right: f.w, bottom: f.h })) { hits.push([f, el]); drawIn(f, "sk-mq", el.getBoundingClientRect()); }
+      for (const el of marqueePick(doc, local, { left: 0, top: 0, right: f.w, bottom: f.h }, f === frame0 ? from : null)) { hits.push([f, el]); drawIn(f, "sk-mq", el.getBoundingClientRect()); }
     }
   };
   const move = (ev) => {

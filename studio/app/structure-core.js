@@ -42,8 +42,11 @@ export const enterable = (el) => !!el && !VOID.has(el.localName) && childrenOf(e
  * topmost layers inside it the same way). With `view` (the part of the page a frame shows), an element is judged by
  * the part of it in view, and one wholly out of view is never taken: a card taller than the screen is taken by a
  * marquee round what the frame shows of it. A box that clips its children and misses the rectangle is not looked into.
+ * With `from` (the element where a ⌘-drag started inside a frame), only the inside of the deepest element around that
+ * point that the marquee does not cover is looked at, as Figma marquees inside the frame a drag starts in: a marquee
+ * started in a grid's gap takes its cards, never the grid.
  */
-export function marqueePick(doc, rect, view = null) {
+export function marqueePick(doc, rect, view = null, from = null) {
   const out = [], pad = 0.5;
   const clip = (r) => (view ? { left: Math.max(r.left, view.left), top: Math.max(r.top, view.top), right: Math.min(r.right, view.right), bottom: Math.min(r.bottom, view.bottom) } : r);
   const inside = (r) => r.right > r.left && r.bottom > r.top && r.left >= rect.left - pad && r.right <= rect.right + pad && r.top >= rect.top - pad && r.bottom <= rect.bottom + pad;
@@ -52,14 +55,19 @@ export function marqueePick(doc, rect, view = null) {
     for (const c of el.children) {
       if (skipped(c)) continue;
       const r = c.getBoundingClientRect();
-      const sized = r.width > 0 && r.height > 0;
+      const sized = r.width > 0 && r.height > 0 && r.width * r.height >= 4;      // not a 1px text for screen readers
       if (sized && inside(clip(r)) && shown(c)) { out.push(c); continue; }
       if (c.localName === "svg") continue;
       // its children may stand outside it (positioned, overflowing, display: contents): look inside unless it clips
       if (!sized || meets(r) || !clips(c)) walk(c);
     }
   };
-  if (doc.body) walk(doc.body);
+  let root = doc.body;
+  if (from && doc.body && doc.body.contains(from)) {
+    root = from;
+    while (root !== doc.body && (skipped(root) || inside(clip(root.getBoundingClientRect())))) root = root.parentElement;
+  }
+  if (root) walk(root);
   return out;
 }
 
