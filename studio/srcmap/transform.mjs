@@ -4,7 +4,7 @@
 //   instrument(source, file, parse) → source'      the module with two attributes added to every opening tag written
 //                                                  in a template literal (the tag's own text, not a value put in it):
 //     data-sk="<file>:<line>:<col>"     where the tag is written: a locator, recomputed on every build (lines move)
-//     data-sk-k="<fn>|<sig>|<n>"        a key that survives edits elsewhere in the file: the nearest named function
+//     data-sk-k="<file>|<fn>|<sig>|<n>"      a key that survives edits elsewhere in the file: the nearest named function
 //                                       around the tag, the tag and its static classes (a.hero__link), and its place
 //                                       among the tags of that function with the same signature
 //
@@ -120,7 +120,7 @@ export function instrument(source, file, parse) {
         const k = fn + "|" + sig, n = counts.get(k) || 0;
         counts.set(k, n + 1);
         const [line, col] = lc(t.start);
-        const text = ` data-sk="${attrEsc(`${file}:${line}:${col}`)}" data-sk-k="${attrEsc(`${fn}|${sig}|${n}`)}"`;
+        const text = ` data-sk="${attrEsc(`${file}:${line}:${col}`)}" data-sk-k="${attrEsc(`${file}|${fn}|${sig}|${n}`)}"`;
         ins.push([t.end ? t.end.off : t.nameEnd, text]);
       }
     }

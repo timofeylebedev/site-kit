@@ -25,6 +25,7 @@ import { settingsOf, boardsOf } from "./settings.mjs";
 import { createShooter } from "./shooter.mjs";
 import { writeRequest } from "./request.mjs";
 import { readdir } from "node:fs/promises";
+import { createStore } from "./proto/store.mjs";
 
 const json = (res, code, body) => { res.writeHead(code, { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" }); res.end(JSON.stringify(body)); };
 const readBody = (req) => new Promise((ok, bad) => { let s = ""; req.on("data", (c) => { s += c; if (s.length > 4e6) bad(new Error("too big")); }); req.on("end", () => { try { ok(s ? JSON.parse(s) : {}); } catch (e) { bad(e); } }); req.on("error", bad); });
@@ -82,6 +83,13 @@ export function createServer(cfg, options = {}) {
     const changed = changes.filter((c, i) => c.text !== before[i].text);
     if (!changed.length) return { ok: true, ms: 0, unchanged: true };
     for (const c of changed) write(c.file, c.text);
+    // a step of the prototype only (undo, redo): no tokens build; the pages hear of it
+    if (!changed.some((c) => c.file === S.scale || c.file === S.colours)) {
+      gen++;
+      if (record) { journal.done.push({ label, files: changed.map((c) => ({ file: c.file, before: before.find((x) => x.file === c.file).text, after: c.text })) }); journal.undone.length = 0; }
+      if (changed.some((c) => c.file === store.file)) protoChanged();
+      return { ok: true, ms: 0 };
+    }
     const cssBefore = cssFiles();
     let built;
     building = new Promise((ok) => { built = ok; });
@@ -117,7 +125,20 @@ export function createServer(cfg, options = {}) {
     const text = await readNew();
     return text === want ? [] : null;
   };
-  const history = () => ({ undo: journal.done.at(-1)?.label || null, redo: journal.undone.at(-1)?.label || null, done: journal.done.length, undone: journal.undone.length });
+  // ── the prototype (CONTRACTS.md §3–§6) ──
+  const recordStep = (label, files) => { journal.done.push({ label, files }); journal.undone.length = 0; for (const f of files) own.set(f.file, f.after); };
+  const store = createStore(S, { record: recordStep });
+  let pgen = 1;                                                             // the prototype's generation
+  let tokens = null;                                                        // studio/proto/tokens.mjs, when there
+  const tokensReady = import("./proto/tokens.mjs").then((m) => { tokens = m.createTokens(S, { log }); }).catch((e) => { if (e.code !== "ERR_MODULE_NOT_FOUND") log(`${S.slug}: tokens check: ${e.message}`); });
+  const tokensCss = async () => { await tokensReady; if (!tokens) return { ok: true, css: "" }; const ops = store.tokenOps(); if (!ops.length) return { ok: true, css: "" }; return tokens.check(ops.map((o) => o.token)); };
+  /** the prototype changed (an edit, an undo, an agent's CLI): the studio's page by SSE, every served page by Vite's socket */
+  const protoChanged = () => { pgen++; gen++; send({ type: "proto", gen: pgen }); try { options.hot?.({ gen: pgen }); } catch {} };
+  /** what a page's applier needs (CONTRACTS.md §4) */
+  const payload = async (page) => ({ gen: pgen, page, ops: store.forPage(page), tokensCss: (await tokensCss()).css || "" });
+  const touchesTokens = (e) => !!e && e.files.some((f) => f.file === S.scale || f.file === S.colours);
+  const history = () => ({ undo: journal.done.at(-1)?.label || null, redo: journal.undone.at(-1)?.label || null, done: journal.done.length, undone: journal.undone.length,
+    undoTokens: touchesTokens(journal.done.at(-1)), redoTokens: touchesTokens(journal.undone.at(-1)) });
 
   const step = async (from, to, dir) => {
     const e = from.at(-1);
@@ -187,12 +208,20 @@ export function createServer(cfg, options = {}) {
 
   // ── watching: a scale or colours file changed by someone else (an editor, Claude): build again, tell the page ──
   // the prototype and the comments are outside Vite's root: watched explicitly (agents and the CLI write them)
-  const watched = () => [S.scale, S.colours, S.prototype, S.comments].filter(Boolean).map((f) => abs(f));
+  // their folders are made here, before the watcher is given them: a folder that does not exist when the dev server
+  // starts is never watched (Vite 8's watcher sees neither it nor its files when it appears later)
+  const watched = () => {
+    for (const d of [S.prototype, S.comments]) if (d) try { mkdirSync(abs(d), { recursive: true }); } catch {}
+    return [S.scale, S.colours, S.prototype, S.comments].filter(Boolean).map((f) => abs(f));
+  };
   const onFile = async (file) => {
     const rel = relative(S.root, file);
+    // a comment changes nothing on the page: no new gen (that would retake every sleeping frame's picture), only news
+    if (S.comments && rel.startsWith(S.comments.replace(/\/?$/, "/"))) { const m = /([^/]+)\.json$/.exec(rel); if (m) send({ type: "comments", id: m[1], file: rel }); return; }
     if (S.styles.some((d) => rel.startsWith(d))) cssIndex = null;
     if (S.templates.some((d) => rel.startsWith(d))) tplCache = null;
     if (/\.(css|html|m?js|json)$/.test(rel)) gen++;
+    if (rel === store.file) { let t = null; try { t = read(rel); } catch {} if (own.get(rel) !== t) { own.set(rel, t); protoChanged(); } return; }
     if (![S.scale, S.colours].includes(rel)) { if (/\.(css|m?js|json|html)$/.test(rel) && !rel.startsWith(".site-kit")) send({ type: "files", file: rel, gen }); return; }
     let text; try { text = read(rel); } catch { return; }
     if (own.get(rel) === text) return;                                       // our own write
@@ -203,7 +232,7 @@ export function createServer(cfg, options = {}) {
   // ── the parts' routes: studio/routes/*.mjs, each `export default (ctx) => ({ "GET comments": handler, … })`
   //    (CONTRACTS.md §6); a handler is (req, res, { url, q, body }) and answers with ctx.json ──
   const extra = { ...(options.ctx || {}) };
-  const ctx = { S, cfg, root: S.root, abs, json, readBody, send: (ev) => send(ev), log, read, write, commit, journal, history, shooter: null, bump: () => ++gen, gen: () => gen, extra };
+  const ctx = { S, cfg, root: S.root, abs, json, readBody, send: (ev) => send(ev), log, read, write, commit, journal, history, record: recordStep, store, protoChanged, payload, tokensCss, tokens: () => tokens, shooter: null, bump: () => ++gen, gen: () => gen, pgen: () => pgen, extra };
   let routes = null;
   const loadRoutes = async () => {
     if (routes) return routes;
@@ -295,7 +324,7 @@ export function createServer(cfg, options = {}) {
   }
 
   ctx.shooter = shooter;
-  return { settings: S, ctx, handle, onFile, hotUpdate, watched, state, runTokens, shooter, close: () => { for (const c of clients) c.end(); shooter.close(); } };
+  return { settings: S, ctx, payload, store, handle, onFile, hotUpdate, watched, state, runTokens, shooter, close: () => { for (const c of clients) c.end(); shooter.close(); } };
 }
 
 export const MIME = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".mjs": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".svg": "image/svg+xml", ".png": "image/png", ".json": "application/json" };

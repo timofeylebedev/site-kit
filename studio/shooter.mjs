@@ -117,6 +117,10 @@ export function createShooter(cfg, { baseUrl = () => null, log = () => {}, max =
     async screen(path, w, h, { dpr = 1, base, full = false } = {}) {
       return withPage(path, w, h, (page) => page.screenshot({ type: "png", fullPage: full }), { dpr, base });
     },
+    /** run a script (its text: a function body's value) in a page of the dev server at w × h, and return its value */
+    async evaluate(path, w, h, script, { base } = {}) {
+      return withPage(path, w, h, (page) => page.evaluate(script), { base });
+    },
     async close() { const b = browser; browser = null; if (b) await b.close().catch(() => {}); },
   };
 }
