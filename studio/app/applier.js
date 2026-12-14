@@ -12,7 +12,7 @@
 //
 // window.__skProto = { apply(payload), preview(spec), endPreview(), applied(), payload() } — the studio calls these in
 // its frames for instant feedback while a value is scrubbed, before the server has written anything.
-/* global ATTR, find, anchorOf */
+/* global ATTR, find, anchorOf, stampPlaces */
 (function () {
   if (window.__skProto) return;
   const doc = document;
@@ -21,6 +21,7 @@
   const skip = new Set((params.get("sk-proto-skip") || "").split(",").filter(Boolean));
   const ROUTE = (doc.currentScript && doc.currentScript.dataset.route) || "/__studio/";
   const dataEl = doc.getElementById("sk-proto-data");
+  stampPlaces(doc);                                                    // before any op moves a thing: anchor.js
   let payload = { gen: 0, page: "", ops: [], tokensCss: "" };
   try { if (dataEl) payload = JSON.parse(dataEl.textContent); } catch (e) { console.warn("studio: the prototype's data could not be read", e); }
 

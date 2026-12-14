@@ -108,11 +108,32 @@ describe("structure ops in the applier, and the canvas's rules", { skip: !on && 
       ({ anchorOf, doc, page }) => ({ kind: "structure", op: "delete", target: anchorOf([...doc.querySelectorAll(".btn")].find((b) => b.textContent === "One"), page) }),
       ({ anchorOf, doc, page }) => ({ kind: "structure", op: "delete", target: anchorOf([...doc.querySelectorAll(".btn")].find((b) => b.textContent === "Three"), page) }),
     ]);
-    assert.deepEqual(ops.map((o) => o.target.n), [0, 1], "the second anchor is read after the first delete");
+    assert.deepEqual(ops.map((o) => o.target.n), [0, 2], "each anchor names its place in the source (stampPlaces), whatever was deleted before it");
     assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll(".btn")].map((b) => b.textContent)), ["Two"]);
     await same(ops, "two deletes");
     await apply(ops.slice(0, 1));
     await same(ops.slice(0, 1), "the second delete undone");
+  });
+
+  test("a style on one of the elements one helper writes stays on it when a sibling of the same key moves, is copied or deleted before it", async () => {
+    await reset();
+    const two = ({ anchorOf, doc, page }) => ({ kind: "style", scope: "element", targets: [anchorOf([...doc.querySelectorAll(".btn")].find((b) => b.textContent === "Two"), page)], props: { color: { value: "rgb(255, 0, 0)" } } });
+    const red = () => page.evaluate(() => [...document.querySelectorAll(".btn")].filter((b) => getComputedStyle(b).color === "rgb(255, 0, 0)").map((b) => b.textContent + (b.closest("[data-sk-p]") ? "*" : "")));
+    const ops = await stage([
+      two,
+      // One moved after Three: Two is now the first «a.btn» in the page, but still the second in the source
+      ({ anchorOf, doc, page }) => ({ kind: "structure", op: "move", target: anchorOf([...doc.querySelectorAll(".btn")].find((b) => b.textContent === "One"), page), to: { parent: anchorOf(doc.querySelector(".row"), page), before: null } }),
+      // a copy of Three put before Two
+      ({ anchorOf, doc, page }) => ({ kind: "structure", op: "duplicate", target: anchorOf([...doc.querySelectorAll(".btn")].find((b) => b.textContent === "Three"), page), to: { parent: anchorOf(doc.querySelector(".row"), page), before: anchorOf([...doc.querySelectorAll(".btn")].find((b) => b.textContent === "Two"), page) } }),
+      ({ anchorOf, doc, page }) => ({ kind: "structure", op: "delete", target: anchorOf([...doc.querySelectorAll(".btn")].find((b) => b.textContent === "One"), page) }),
+    ]);
+    assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll(".row .btn")].map((b) => b.textContent)), ["Three", "Two", "Three"]);
+    assert.deepEqual(await red(), ["Two"], "the style is still on Two");
+    await same(ops, "a style, then a move, a copy and a delete before it");
+    for (const list of [[ops[0], ops[2], ops[3]], [ops[0], ops[1]], [ops[0]]]) { await apply(list); assert.deepEqual(await red(), ["Two"], `with ${list.map((o) => o.id).join(", ")}`); await same(list, "an op taken away"); }
+    // anchored after the ops, on the page as it is now: the same element
+    const again = await page.evaluate(() => window.__skProto.anchorOf([...document.querySelectorAll(".btn")].find((b) => b.textContent === "Two"), "catalog/").n);
+    assert.equal(again, 1);
   });
 
   test("an element moved out of its container and back; a copy moved and deleted by its op's name; the server's echo keeps the copy", async () => {

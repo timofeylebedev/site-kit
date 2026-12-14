@@ -8,7 +8,7 @@
 // links are reordered in the data. An element a prototype op made carries data-sk-p="<op id>:<n>" (its descendants
 // "<op id>:<n>/<i>") and is named by that. An element a script wrote has none of these: a CSS path names it.
 
-export const ATTR = { loc: "data-sk", key: "data-sk-k", item: "data-sk-item", ik: "data-sk-ik", made: "data-sk-p", style: "data-sk-s" };
+export const ATTR = { loc: "data-sk", key: "data-sk-k", item: "data-sk-item", ik: "data-sk-ik", made: "data-sk-p", style: "data-sk-s", place: "data-sk-n" };
 
 /** classes that say a state, not what the element is */
 export const STATE_CLASS = /^(is-|has-|js-)|active|open|hover|focus|on$|off$|current|visible|hidden|selected|checked/;
@@ -37,6 +37,21 @@ function candidates(doc, k, items) {
   try { list = doc.querySelectorAll(`[${ATTR.key}="${esc(doc, k)}"]`); } catch { return []; }
   return [...list].filter((el) => !madeRoot(el) && sameItems(itemsOf(el), items));
 }
+
+/** each source-mapped element's place among its own (n), as the page came from the server, stamped before any op
+ *  changes the DOM (the applier, once per document). A move or a delete of a sibling with the same key then shifts
+ *  no anchor: n is the place in the source, as the server reads it too (drafts.mjs). Elements an op made are left out. */
+export function stampPlaces(doc) {
+  const seen = new Map();
+  const id = (items) => items.map((x) => (x.ik ? listOf(x.ptr) + "|" + x.ik : x.ptr)).join(">");
+  for (const el of doc.querySelectorAll(`[${ATTR.key}]`)) {
+    if (madeRoot(el)) continue;
+    const g = el.getAttribute(ATTR.key) + "\n" + id(itemsOf(el)), n = seen.get(g) || 0;
+    seen.set(g, n + 1);
+    el.setAttribute(ATTR.place, String(n));
+  }
+}
+const placeOf = (el) => { const v = el.getAttribute(ATTR.place); return v == null || v === "" ? null : +v; };
 
 /** a CSS path that finds this element (and only it) in its page: the fallback, and a script-written element's name */
 export function pathOf(el) {
@@ -68,7 +83,7 @@ export function anchorOf(el, page = "") {
   const k = el.getAttribute(ATTR.key);
   const items = itemsOf(el);
   let n = 0;
-  if (k && !madeRoot(el)) { n = candidates(el.ownerDocument, k, items).indexOf(el); if (n < 0) n = 0; }
+  if (k && !madeRoot(el)) { n = placeOf(el) ?? candidates(el.ownerDocument, k, items).indexOf(el); if (n < 0) n = 0; }
   return {
     page,
     k: made ? null : k || null,
@@ -91,8 +106,10 @@ export function find(doc, a) {
   if (a.p) { try { return doc.querySelector(`[${ATTR.made}="${esc(doc, a.p)}"]`); } catch { return null; } }
   if (a.k) {
     const c = candidates(doc, a.k, a.items || []);
-    if (c[a.n || 0]) return c[a.n || 0];
-    if (c.length === 1) return c[0];
+    // a stamped page (stampPlaces): by the place in the source, wherever ops have moved it since
+    const stamped = c.length > 0 && placeOf(c[0]) != null;
+    if (stamped) { const hit = c.find((el) => placeOf(el) === (a.n || 0)); if (hit) return hit; }
+    else { if (c[a.n || 0]) return c[a.n || 0]; if (c.length === 1) return c[0]; }
   }
   if (a.path && !a.p) {
     try { const el = doc.querySelector(a.path); if (el && (!a.tag || el.tagName.toLowerCase() === a.tag)) return el; } catch {}
