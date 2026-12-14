@@ -181,7 +181,7 @@ toggle(it), clear(), item(frame, el), refresh(board), has(anchor) }`; list entri
 `"selection"` with `app.selection` (the primary, round 1's shape, plus `items`). Esc / ↵ / ⇥ / ⇧⇥ (parent, first
 child, next and previous sibling) are main.js's.
 
-`app/proto.js` — `app.proto = { ops, gen, tokens: { ok, message, css }, edit(op | [op], { label, by }) → server answer,
+`app/proto.js` (emits `"proto-preview"` spec | null for frames outside the board) — `app.proto = { ops, gen, tokens: { ok, message, css }, edit(op | [op], { label, by }) → server answer,
 preview({ ops, vars }), endPreview(), remove(ids), clear(), load(), on(fn), applyFrames(), opsOn(anchor) }`. `edit`
 gives each op an id (`proto/ops.js` `newId`), applies it in every live frame at once, then posts it; a refusal takes
 it back with a toast. It emits `"proto"` after every change. `app.undo("undo" | "redo")` steps the server's journal.
