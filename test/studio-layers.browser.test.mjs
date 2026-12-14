@@ -14,7 +14,6 @@ describe("the layers panel", { skip }, () => {
   let s;
   before(async () => {
     s = await openStudio();
-    await s.page.click('#left-tabs [data-id="layers"]');            // the left panel's tab (another part may come first)
     await s.page.waitForSelector(".ly-row", { timeout: 20000 });
   }, { timeout: 90000 });
   after(async () => { await s?.close(); });
@@ -26,6 +25,7 @@ describe("the layers panel", { skip }, () => {
   const waitFor = async (fn, what, ms = 5000) => { const t0 = Date.now(); for (;;) { const v = await fn(); if (v) return v; if (Date.now() - t0 > ms) throw new Error(`never: ${what}`); await sleep(60); } };
 
   test("the tree shows the home page, its repeats grouped and named", async () => {
+    assert.equal(await s.page.getAttribute('#left-tabs [data-id="layers"]', "aria-selected"), "true", "Layers is the left panel's first tab, shown when nothing was chosen");
     const r = await rows();
     assert.ok(r.length > 0, "rows");
     assert.equal(await s.page.evaluate(() => window.__studio.app.layers.frame().page), "", "the board's first page");
@@ -45,6 +45,15 @@ describe("the layers panel", { skip }, () => {
     const live = await s.page.evaluate(() => window.__studio.board.frames().filter((f) => f.page === "" && f.kind === "board" && f.state === "live").length);
     assert.equal(marked, live, "outlined in every live home frame");
     assert.equal(await s.page.locator(".ly-row.sel").count(), 1, "its row is the selected one");
+  });
+
+  test("hovering a row marks the element in every live frame of its page", async () => {
+    await row("hero › link").nth(1).hover();
+    const marked = await s.page.evaluate(() => window.__studio.board.frames().filter((f) => f.page === "" && f.state === "live" && [...f.hl.querySelectorAll(".hl.hover")].length === 1).length);
+    const live = await s.page.evaluate(() => window.__studio.board.frames().filter((f) => f.page === "" && f.state === "live").length);
+    assert.equal(marked, live);
+    await s.page.hover(".ly-head");                                 // off the rows, and not onto a frame
+    await waitFor(() => s.page.evaluate(() => !window.__studio.board.frames().some((f) => f.hl?.querySelector(".hl.hover"))), "the marks go when the pointer leaves");
   });
 
   test("a selection on the canvas opens and highlights its row", async () => {
@@ -83,6 +92,22 @@ describe("the layers panel", { skip }, () => {
     await waitFor(async () => (await orders()).every((o) => o === "Catalog,About,Contacts"), "the order back after undo");
     assert.equal(s.prototype().ops.length, 0, "the prototype is empty again");
     assert.deepEqual(s.changed(), []);
+    assert.deepEqual(s.errors, []);
+  });
+  test("the tree's frame reloads: the tree is read again, its open rows kept, and a click selects in the new page", async () => {
+    await s.page.fill(".ly-search input", "");
+    await waitFor(() => s.page.evaluate(() => document.querySelector(".ly-count").hidden), "the search cleared");
+    const f0 = await s.page.evaluate(() => window.__studio.app.layers.frame().id);
+    const openBefore = (await rows()).map((x) => x.key);
+    assert.ok(openBefore.length > 3, "some rows open");
+    await s.page.evaluate(() => { const f = window.__studio.app.layers.frame(); window.__oldDoc = f.doc(); f.iframe.contentWindow.location.reload(); });
+    await waitFor(() => s.page.evaluate(() => { const f = window.__studio.app.layers.frame(); const d = f && f.doc(); return d && d !== window.__oldDoc && d.readyState === "complete" && f.state === "live"; }), "the frame reloaded", 20000);
+    await waitFor(async () => JSON.stringify((await rows()).map((x) => x.key)) === JSON.stringify(openBefore), "the same rows open after the reload", 5000)
+      .catch(async (e) => { const now = (await rows()).map((x) => x.key); throw new Error(`${e.message}\nbefore: ${openBefore.join(" ; ")}\nnow: ${now.join(" ; ")}`); });
+    assert.equal(await s.page.evaluate(() => window.__studio.app.layers.frame().id), f0);
+    await row("hero › title").locator(".ly-name").click();
+    await s.waitSelection((x) => x[0]?.classes.includes("hero__title"));
+    assert.equal(await s.page.evaluate(() => { const p = window.__studio.app.sel.primary; return p.el.ownerDocument === p.frame.doc() && p.el.ownerDocument !== window.__oldDoc; }), true, "the element is the reloaded page's");
     assert.deepEqual(s.errors, []);
   });
 });
