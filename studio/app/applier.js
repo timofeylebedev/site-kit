@@ -30,7 +30,7 @@
   let previewSpec = null;
   // what an op does, not when or by whom: the server adds `at` and `by` to an op the studio applied a moment before, and
   // that echo must not take the op back and do it again (a duplicated element would be a new node, the selection stale)
-  const sigOf = (op) => JSON.stringify(op, (k, v) => (k === "at" || k === "by" || k === "label" ? undefined : v));
+  const sigOf = (op) => JSON.stringify(op, function (k, v) { return this === op && (k === "at" || k === "by" || k === "label") ? undefined : v; });
   const sheetEl = (attr) => { let el = doc.querySelector(`style[${attr}]`); if (!el) { el = doc.createElement("style"); el.setAttribute(attr, ""); (doc.head || doc.documentElement).appendChild(el); } return el; };
 
   // ── structure: each op does its change and returns how to take it back ──
