@@ -276,8 +276,17 @@ export function createServer(cfg, options = {}) {
       if (path === "boards") return json(res, 200, boards());
       if (path === "snap") {
         const w = +q("w"), h = +q("h"), page = q("page") || "";
-        if (!(w > 100 && w < 5000 && h > 100 && h < 5000) || !S.pages.some((p) => p.path === page)) return json(res, 400, { error: "no such frame" });
-        const png = await shooter.snap(page, w, h, gen);
+        if (!(w > 100 && w < 5000 && h > 100 && h < 5000)) return json(res, 400, { error: "no such frame" });
+        // a draft's frame (draft:<id>): its page with ?sk-draft=<id>, the picture kept until its files change
+        let path = page, query = "", stamp = gen;
+        if (page.startsWith("draft:")) {
+          const { draftsStore } = await import("./drafts.mjs"), st = draftsStore(cfg), d = st.get(page.slice(6));
+          if (!d) return json(res, 400, { error: "no such draft" });
+          path = d.page; query = `sk-draft=${d.id}`;
+          const f = join(st.dir, d.id);
+          stamp = `${gen}.${pgen}.` + readdirSync(f).map((x) => { try { return statSync(join(f, x)).mtimeMs; } catch { return 0; } }).join(".");
+        } else if (!S.pages.some((p) => p.path === page)) return json(res, 400, { error: "no such frame" });
+        const png = await shooter.snap(path, w, h, stamp, query);
         if (!png) return json(res, 503, { error: shooter.explain() || "no browser", command: shooter.problem()?.command || null });
         res.writeHead(200, { "content-type": "image/jpeg", "cache-control": "no-store" }); res.end(png); return;
       }

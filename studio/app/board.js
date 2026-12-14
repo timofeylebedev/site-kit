@@ -184,8 +184,7 @@ export function createBoard(canvas, world, labels) {
     const gen = app.state.gen;
     if (f.img && f.snapGen === gen) return;
     if (snapsLoading >= 2) return;                                 // a few at a time; the timer comes back for the rest
-    // a draft's frame has no picture (the server takes pictures of the site's pages): its size stands in
-    if (!app.state.snaps || f.kind === "variant") { placeholder(f); return; }
+    if (!app.state.snaps) { placeholder(f); return; }
     snapsLoading++;
     const img = new Image();
     img.className = "snap"; img.alt = ""; img.decoding = "async";
