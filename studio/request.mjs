@@ -74,6 +74,10 @@ export async function writeRequest(cfg, S, shooter, body, { scale, column, uses 
   }).join("\n");
   const rules = (sel?.rules || []).map((r) => `- \`${r.selector}\`${r.at?.length ? ` in ${r.at.join(" ")}` : ""} — ${r.file ? `${r.file}:${r.line}` : "source not found"}`).join("\n");
   const tpl = (sel?.template || []).map((t) => `- ${t.file}:${t.line} (found by ${t.by}): \`${t.text}\``).join("\n");
+  // a browser that did not start fails every frame for one reason: said once, with the command that fixes it
+  const reasons = [...new Set(shots.filter((x) => !x.file && !/^not /.test(x.missing)).map((x) => x.missing))];
+  const fix = shooter.problem?.()?.command || null;
+  const failNote = reasons.length ? `No picture could be taken${reasons.length === 1 ? "" : " (for these reasons)"}: ${reasons.join("; ")}${fix && !reasons.some((r) => r.includes(fix)) ? `\n\n\`\`\`bash\n${fix}\n\`\`\`` : ""}\n\n` : "";
   const md = `# Request ${id}
 
 **Note:** ${note}
@@ -96,7 +100,7 @@ ${tpl || "- not found"}
 ` : "No element was selected: the note is about the board as a whole.\n"}
 ## Pictures
 
-${shots.map((s) => `- ${s.page || "/"} at ${s.w}×${s.h}: ${s.file ? `[${s.file}](${s.file})` : s.missing}`).join("\n")}
+${failNote}${shots.map((s) => `- ${s.page || "/"} at ${s.w}×${s.h}: ${s.file ? `[${s.file}](${s.file})` : /^not /.test(s.missing) ? s.missing : "no picture (above)"}`).join("\n")}
 
 ## Checking a change
 

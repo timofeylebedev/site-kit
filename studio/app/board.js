@@ -26,7 +26,12 @@ export function createBoard(canvas, world, labels) {
   const scrub = { on: true, w: 1200, h: 800 };
 
   // ── geometry ──
-  const urlOf = (f) => new URL((f.url != null ? f.url : f.page) + (app.state.query || ""), location.origin + "/").href;
+  // the frame's address: its row's url (a draft: /<page>?sk-draft=<id>) with the adapter's query merged in
+  const urlOf = (f) => {
+    const u = new URL(f.url != null ? f.url : f.page, location.origin + "/");
+    for (const [k, v] of new URLSearchParams(app.state.query || "")) if (!u.searchParams.has(k)) u.searchParams.set(k, v);
+    return u.href;
+  };
   const layout = () => {
     let y = 0;
     board.rows.forEach((rw) => {
@@ -175,7 +180,7 @@ export function createBoard(canvas, world, labels) {
       snapsLoading--; f.snapGen = gen; placeholder(f);
       if (app.state.snaps === false) return;
       app.state.snaps = false;
-      fetch(img.src).then((r) => r.json()).catch(() => ({})).then((r) => emit("snaps-off", r.error || ""));
+      fetch(img.src).then((r) => r.json()).catch(() => ({})).then((r) => emit("snaps-off", { why: r.error || "", command: r.command || "" }));
     };
     img.src = `${app.route}api/snap?page=${encodeURIComponent(f.page)}&w=${f.w}&h=${f.h}&g=${gen}`;
   }

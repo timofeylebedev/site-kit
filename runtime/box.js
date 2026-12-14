@@ -12,7 +12,7 @@
      data-box-page   the selector of the box, the element that holds the whole page   ["[data-page]"]
      data-box-param  the address switch   ["box", so ?box=1 / ?box=0]
      data-box-from   the first Safari version that tints its bar   ["26"]
-   Flow Medium: <html lang="ru" data-box-param="fmbox">, and <div class="page" data-page> right inside <body>.
+   Flow Medium: <html lang="ru" data-box-param="fmbox">, and <div class="page" data-page> right inside the body element.
 
    The keys that scroll (space, the arrows, Page Down…) scroll what holds the focus, and at first nothing does. The box
    takes the focus (not drawn: safari.css), so they scroll the page from the start; the first Tab still goes to the

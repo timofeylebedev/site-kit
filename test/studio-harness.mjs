@@ -301,18 +301,56 @@ function helpers({ site, dev, browser, context, page, errors }) {
     },
 
     /** the right panel's text (the inspector, round 2's Design and Inspect tabs) */
-    panelText: () => page.evaluate(() => (document.querySelector("#side, .side, [aria-label='Inspector']")?.innerText || "")),
+    /** the text of a tab of the right panel (default: Inspect), shown first by a click on its tab as a person would */
+    panelText: (tab = "inspect") => page.evaluate((tab) => {
+      const b = document.querySelector(`#side-tabs button[data-id="${tab}"]`);
+      if (b && b.getAttribute("aria-selected") !== "true") b.click();
+      const pane = document.querySelector(`#side-body [data-pane="${tab}"]`) || document.querySelector("#side");
+      return pane ? pane.innerText : "";
+    }, tab),
 
-    /** wait until the right panel's text matches */
-    async waitPanel(re, { timeout = 5000 } = {}) {
+    /** wait until a tab of the right panel (default: Inspect) says something that matches */
+    async waitPanel(re, { timeout = 5000, tab = "inspect" } = {}) {
       const t0 = Date.now();
       for (;;) {
-        const t = await s.panelText();
+        const t = await s.panelText(tab);
         if (re.test(t)) return t;
         if (Date.now() - t0 > timeout) throw new Error(`the panel never said ${re}: ${t.slice(0, 400)}`);
         await sleep(50);
       }
     },
+
+    /** the board's frames of a page: their ids ("board:<page>:<w>x<h>"), the «any screen» frame left out */
+    framesOf: async (pg = "") => (await s.frames()).filter((f) => f.kind === "board" && f.page === pg).map((f) => f.id),
+
+    /** a computed style of every element matching a selector in each frame of a page: { "<frame id>": [value, …] } */
+    async computed(pg, selector, prop) {
+      const out = {};
+      for (const id of await s.framesOf(pg)) out[id] = await s.inFrame(id, (doc, [sel, prop]) => [...doc.querySelectorAll(sel)].map((e) => getComputedStyle(e).getPropertyValue(prop)), [selector, prop]);
+      return out;
+    },
+
+    /** how many selection outlines each frame of a page draws: { "<frame id>": n } */
+    highlights: (pg = "") => page.evaluate((pg) => Object.fromEntries(window.__studio.board.frames().filter((f) => f.kind === "board" && f.page === pg).map((f) => [f.id, f.hl.querySelectorAll(".sel").length])), pg),
+
+    /** put a mark on every live frame's window; framesKept() says whether each one still has it (no reload, no navigation) */
+    markFrames: () => page.evaluate(() => { for (const f of window.__studio.board.live()) f.win().__skTestMark = f.id; }),
+    framesKept: () => page.evaluate(() => Object.fromEntries(window.__studio.board.frames().filter((f) => f.kind === "board").map((f) => { let w = null; try { w = f.win(); } catch {} return [f.id, !!w && w.__skTestMark === f.id]; }))),
+
+    /** poll fn (in Node, may be async) until it returns something truthy; returns that, or throws with the last value */
+    async until(fn, { timeout = 8000, every = 80, what = "the condition" } = {}) {
+      const t0 = Date.now(); let last;
+      for (;;) {
+        try { last = await fn(); if (last) return last; } catch (e) { last = e.message; }
+        if (Date.now() - t0 > timeout) throw new Error(`${what} did not hold in ${timeout} ms (last: ${typeof last === "string" ? last : JSON.stringify(last)})`);
+        await sleep(every);
+      }
+    },
+
+    /** run a `site-kit studio …` command in the site's folder against this dev server: { code, out } (stdout and stderr) */
+    cli: (...args) => new Promise((ok) => execFile(process.execPath, [join(KIT, "bin/site-kit.mjs"), "studio", ...args, "--url", dev.url], {
+      cwd: site.root, env: { ...process.env, SITE_KIT_ROOT: site.root }, maxBuffer: 16 << 20, timeout: 60000,
+    }, (e, stdout, stderr) => ok({ code: e ? (typeof e.code === "number" ? e.code : 1) : 0, out: `${stdout}${stderr}` }))),
 
     /** the site's prototype as the server wrote it */
     prototype: (dir) => readPrototype(site.root, dir),
@@ -338,6 +376,9 @@ export const STUDIO_SURFACE = [
   "window.__studio.board: frames(), byId(id), view { k, tx, ty }, apply(), zoomToFrames(frames)",
   "a frame: id ('board:<page>:<w>x<h>'), page, w, h, kind ('board' | 'scrub'), state ('live'), hidden, wantLive, el, hit (the overlay), doc(), win()",
   "window.__studio.app.sel { items: [{ frame, el }], primary } (round 2), else app.selection { frame, el } (round 1)",
-  "#canvas: the board's canvas; #side: the right panel",
+  "window.__studio.board: live(), frames' hl (the page-space overlay with .sel boxes for the selection)",
+  "window.__studio.app.sel.primary.anchor; app.proto.edit(op); app.undo('undo' | 'redo')",
+  "#canvas: the board's canvas; the right panel's tabs: #side-tabs button[data-id=…] over #side-body [data-pane=…] (inspect, design)",
+  "bin/site-kit.mjs studio <style|text|token|proto> … --url <dev server>",
   "GET /__studio/api/snap: a sleeping frame's picture (answered with a blank PNG unless snaps: true)",
 ];

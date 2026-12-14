@@ -157,6 +157,7 @@ body.live .canvas.space .frame .hit, body.live .canvas.panning .frame .hit { poi
 .toast.err .ic { color: var(--warn); }
 .toast pre { margin: 4px 0 0; font: 11px/1.5 var(--mono); white-space: pre-wrap; color: #ffd6d1; }
 .toast button { border: 0; background: none; color: var(--muted); padding: 0 2px; margin-left: 6px; }
+.toast button.copy { margin: 6px 0 0; padding: 3px 8px; border: 1px solid var(--line-2); border-radius: 5px; color: inherit; }
 @keyframes up { from { transform: translateY(6px); opacity: 0; } }
 .tip { position: fixed; z-index: 70; pointer-events: none; background: #0f1011; border: 1px solid var(--line-2); border-radius: 6px; padding: 7px 9px; font-size: 11.5px; box-shadow: 0 6px 20px rgba(0,0,0,.5); min-width: 140px; }
 .tip b { display: block; margin-bottom: 4px; }
