@@ -1,0 +1,16 @@
+/* The button: a link that looks like one. --light on dark grounds. One hover timing; a hover never moves anything. */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--gap);
+  padding: calc(var(--block-pad) / 2) var(--block-pad);
+  border: 1px solid var(--line);
+  color: var(--g-fg);
+  font: 700 var(--type-control) / 1 system-ui, sans-serif;
+  text-transform: uppercase;
+  text-decoration: none;
+  transition: background-color 0.45s;
+}
+.btn:hover { background: var(--c-ink); color: var(--c-paper); transition-duration: 0.2s; }
+.btn--light { border-color: var(--c-white-30); color: var(--c-paper); }
+.btn--light:hover { background: var(--c-paper); color: var(--c-ink); }

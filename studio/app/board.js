@@ -3,6 +3,7 @@
 // and big enough to read are live; the others sleep as snapshots (pictures taken by the server), so a board of 189
 // frames stays light. A frame of «any screen» per page follows the scale dock's scrubbed width and height.
 import { on, emit, app, toast } from "./state.js";
+import { find } from "../kit/anchor.js";
 
 const GAP = 72, ROW_GAP = 420, SCRUB_GAP = 160;
 const MIN_LIVE_PX = 56;          // a frame narrower than this on screen stays a snapshot…
@@ -19,19 +20,20 @@ export function createBoard(canvas, world, labels) {
   let selection = null, hoverBox = null;
   let rowLabs = new Map();                                         // page → its title above the row
   let preview = null;                                              // (frame) => { "--var": "12px" } while a drag lasts
-  const board = { pages: [], sizes: [] };
+  const board = { pages: [], sizes: [], rows: [] };
+  let extraRows = [];                                              // drafts, options, new pages (drafts part): addRows
+  const claims = [], emptyClaims = [];                             // pointer hooks of the parts: claim, claimEmpty
   const scrub = { on: true, w: 1200, h: 800 };
 
   // ── geometry ──
-  const urlOf = (page) => new URL(page + (app.state.query || ""), location.origin + "/").href;
+  const urlOf = (f) => new URL((f.url != null ? f.url : f.page) + (app.state.query || ""), location.origin + "/").href;
   const layout = () => {
     let y = 0;
-    frames.forEach((f) => { f.row = board.pages.indexOf(f.page); });
-    board.pages.forEach((page, r) => {
-      const row = frames.filter((f) => f.page === page && f.kind === "board");
+    board.rows.forEach((rw) => {
+      const row = frames.filter((f) => f.rowId === rw.id && f.kind !== "scrub");
       let x = 0;
       for (const f of row) { f.x = x; f.y = y; x += f.w + GAP; }
-      const s = frames.find((f) => f.page === page && f.kind === "scrub");
+      const s = frames.find((f) => f.rowId === rw.id && f.kind === "scrub");
       if (s) { s.w = scrub.w; s.h = scrub.h; s.x = -SCRUB_GAP - s.w; s.y = y; }
       const tall = Math.max(...row.map((f) => f.h), s ? s.h : 0, 0);
       y += tall + ROW_GAP;
@@ -52,17 +54,18 @@ export function createBoard(canvas, world, labels) {
   const toScreen = (f) => ({ x: f.x * view.k + view.tx, y: f.y * view.k + view.ty, w: f.w * view.k, h: f.h * view.k });
 
   // ── the frames ──
-  function makeFrame(page, w, h, kind) {
-    const id = `${kind}:${page}:${kind === "scrub" ? "any" : w + "x" + h}`;
+  function makeFrame(rw, w, h, kind) {
+    const page = rw.page;
+    const id = `${kind}:${rw.id}:${kind === "scrub" ? "any" : w + "x" + h}`;
     const el = document.createElement("div");
-    el.className = "frame" + (kind === "scrub" ? " scrub" : "");
+    el.className = "frame" + (kind === "scrub" ? " scrub" : "") + (rw.variant ? " variant" : "");
     el.dataset.id = id;
     const hit = document.createElement("div"); hit.className = "hit";
     const hl = document.createElement("div"); hl.className = "hls";
     el.append(hit, hl);
     world.appendChild(el);
     const lab = document.createElement("div"); lab.className = "lab"; labels.appendChild(lab);
-    const f = { id, page, title: (app.state.pages.find((p) => p.path === page) || {}).title || page || "Home", w, h, kind, el, hit, hl, lab, iframe: null, img: null, state: "idle", lastSeen: 0, visible: false, snapGen: 0, path: page };
+    const f = { id, page, rowId: rw.id, row: rw, url: rw.url, title: rw.title || (app.state.pages.find((p) => p.path === page) || {}).title || page || "Home", w, h, kind, el, hit, hl, lab, iframe: null, img: null, state: "idle", lastSeen: 0, visible: false, snapGen: 0, path: page };
     f.doc = () => { try { return f.iframe && f.state === "live" ? f.iframe.contentDocument : null; } catch { return null; } };
     f.win = () => { try { return f.iframe && f.state === "live" ? f.iframe.contentWindow : null; } catch { return null; } };
     wireHit(f);
@@ -70,17 +73,27 @@ export function createBoard(canvas, world, labels) {
     return f;
   }
   function setBoard(b) {
-    for (const f of frames) { f.el.remove(); f.lab.remove(); }
+    // frames that were loading give their place back (else a board opened twice never loads again)
+    for (const f of frames) { if (f.state === "loading") loading--; f.iframe = null; f.el.remove(); f.lab.remove(); }
+    queued.clear();
     for (const l of rowLabs.values()) l.remove();
     rowLabs = new Map();
     board.pages = b.pages.filter((p) => app.state.pages.some((x) => x.path === p));
     board.sizes = b.sizes;
-    frames = [];
+    // the rows: each page of the board, and after its page each draft or option row a part added (addRows)
+    board.rows = [];
     for (const page of board.pages) {
-      const rl = document.createElement("div"); rl.className = "lab row"; labels.appendChild(rl); rowLabs.set(page, rl);
-      rl.addEventListener("dblclick", () => zoomToFrames(frames.filter((f) => f.page === page)));
-      frames.push(makeFrame(page, scrub.w, scrub.h, "scrub"));
-      for (const z of board.sizes) frames.push(makeFrame(page, z.w, z.h, "board"));
+      board.rows.push({ id: page, page, kind: "page" });
+      for (const r of extraRows) if (r.after === page) board.rows.push(r);
+    }
+    for (const r of extraRows) if (!board.rows.includes(r) && (r.always || !r.after)) board.rows.push(r);
+    frames = [];
+    for (const rw of board.rows) {
+      const rl = document.createElement("div"); rl.className = "lab row"; labels.appendChild(rl); rowLabs.set(rw.id, rl);
+      rl.addEventListener("dblclick", () => zoomToFrames(frames.filter((f) => f.rowId === rw.id)));
+      rl.addEventListener("click", (e) => emit("row-click", { row: rw, event: e }));
+      if (rw.kind === "page") frames.push(makeFrame(rw, scrub.w, scrub.h, "scrub"));
+      for (const z of rw.sizes || board.sizes) frames.push(makeFrame(rw, z.w, z.h, rw.kind === "page" ? "board" : "variant"));
     }
     byId = new Map(frames.map((f) => [f.id, f]));
     setScrubShown(scrub.on);
@@ -122,7 +135,7 @@ export function createBoard(canvas, world, labels) {
         drawLabel(next);
         checkLoaded();
       });
-      ifr.src = urlOf(next.page);
+      ifr.src = urlOf(next);
       next.el.insertBefore(ifr, next.hit);
       drawLabel(next);
     }
@@ -209,7 +222,9 @@ export function createBoard(canvas, world, labels) {
       if (e.button !== 0 || spaceDown || app.mode !== "edit") return;
       if (!f.iframe || f.state !== "live") { goLive(f); return; }
       const el = elementAt(f, e);
-      if (el) { e.preventDefault(); canvas.focus({ preventScroll: true }); emit("pick", { frame: f, el }); }
+      const [x, y] = pointIn(f, e);
+      for (const c of claims) { try { if (c({ frame: f, el, e, x, y })) { e.preventDefault(); canvas.focus({ preventScroll: true }); return; } } catch (err) { console.error(err); } }
+      if (el) { e.preventDefault(); canvas.focus({ preventScroll: true }); emit("pick", { frame: f, el, add: e.shiftKey }); }
     });
     f.hit.addEventListener("wheel", (e) => {
       if (e.ctrlKey || e.metaKey) return;                         // the canvas zooms
@@ -227,11 +242,26 @@ export function createBoard(canvas, world, labels) {
       (n && n !== doc.documentElement && n !== doc.body ? n : win).scrollBy({ left: dx, top: dy, behavior: "instant" });
     }, { passive: false });
   }
+  let hoverEl = null;
   function setHover(f, el) {
     if (hoverBox) { hoverBox.remove(); hoverBox = null; }
+    if (el !== hoverEl) { hoverEl = el; emit("canvas-hover", f && el ? { frame: f, el } : null); }
     if (!f || !el || app.mode !== "edit") return;
     hoverBox = boxFor(f, el, "hl hover");
     if (hoverBox) f.hl.appendChild(hoverBox);
+  }
+  // an element hovered elsewhere (a row of the layers, a use of a token): marked in every live frame of its page
+  let hoverGhosts = [];
+  function hoverAnchors(anchors) {
+    for (const b of hoverGhosts) b.remove();
+    hoverGhosts = [];
+    for (const a of [].concat(anchors || [])) {
+      for (const f of frames) {
+        if (f.state !== "live" || pageKey(f) !== a.page) continue;
+        const doc = f.doc(); const el = doc && find(doc, a); if (!el) continue;
+        const b = boxFor(f, el, "hl hover"); if (b) { f.hl.appendChild(b); hoverGhosts.push(b); }
+      }
+    }
   }
   function boxFor(f, el, cls, tag) {
     const r = el.getBoundingClientRect();
@@ -246,12 +276,14 @@ export function createBoard(canvas, world, labels) {
     for (const n of [...f.hl.querySelectorAll(".sel")]) n.remove();
     if (!selection) return;
     const doc = f.doc(); if (!doc) return;
-    const el = selectedIn(f);
-    if (!el) return;
-    const r = el.getBoundingClientRect();
-    const tag = f.id === selection.frameId || (selection.showSizes && view.k > 0.12) ? `${Math.round(r.width)} × ${Math.round(r.height)}` : null;
-    const b = boxFor(f, el, "hl sel" + (f.id === selection.frameId ? " src" : ""), tag);
-    if (b) f.hl.appendChild(b);
+    const els = selectedIn(f);
+    els.forEach((el, i) => {
+      const r = el.getBoundingClientRect();
+      const primary = i === els.length - 1;
+      const tag = primary && (f.id === selection.frameId || (selection.showSizes && view.k > 0.12)) ? `${Math.round(r.width)} × ${Math.round(r.height)}` : null;
+      const b = boxFor(f, el, "hl sel" + (f.id === selection.frameId ? " src" : ""), tag);
+      if (b) f.hl.appendChild(b);
+    });
   }
   const drawAllHighlights = () => frames.forEach(drawHighlights);
   setInterval(() => { if (selection) drawAllHighlights(); }, 400);   // layouts move: HMR, fonts, scripts
@@ -286,16 +318,19 @@ export function createBoard(canvas, world, labels) {
     f.lab.style.maxWidth = roomy ? "" : Math.max(0, Math.round(s.w - 4)) + "px";
   }
   function drawRows() {
-    for (const [page, rl] of rowLabs) {
-      const row = frames.filter((f) => f.page === page && !f.hidden);
+    for (const [rid, rl] of rowLabs) {
+      const rw = board.rows.find((r) => r.id === rid) || {};
+      const row = frames.filter((f) => f.rowId === rid && !f.hidden);
       if (!row.length) { rl.style.display = "none"; continue; }
       const x = Math.min(...row.map((f) => f.x)), y = row[0].y;
       const sx = x * view.k + view.tx, sy = y * view.k + view.ty;
       const roomy = ROW_GAP * view.k >= 44, above = ROW_GAP * view.k >= 22;
       rl.style.display = "";
-      const t = row[0].title, path = "/" + page;
-      rl.innerHTML = above ? `<b>${esc(t)}</b> <i>${esc(path)}</i>` : `<b>${esc(t)}</b>`;
-      rl.classList.toggle("side", !above);
+      const t = row[0].title, path = rw.note != null ? rw.note : "/" + rw.page;
+      const badge = rw.badge ? `<span class="rbadge${rw.seen ? " seen" : ""}">${esc(rw.badge)}</span>` : "";
+      rl.innerHTML = (above ? `<b>${esc(t)}</b> <i>${esc(path)}</i>` : `<b>${esc(t)}</b>`) + badge + (above && rw.actions ? rw.actions : "");
+      rl.dataset.row = rid;
+      rl.classList.toggle("beside", !above);
       // far out the rows stand closer than a line of text: the title moves to the left of its row
       const rowH = Math.max(...row.map((f) => f.h)) * view.k;
       rl.style.transform = above ? `translate(${Math.round(sx)}px, ${Math.round(sy - (roomy ? 40 : 20))}px)` : `translate(calc(${Math.round(sx - 12)}px - 100%), ${Math.round(sy + rowH / 2 - 8)}px)`;
@@ -323,9 +358,9 @@ export function createBoard(canvas, world, labels) {
   const fit = () => zoomToFrames(frames);
   const zoomSelection = () => {
     if (!selection) return fit();
-    const f = byId.get(selection.frameId); const doc = f && f.doc(); let el = null;
-    try { el = doc && doc.querySelector(selection.selector); } catch {}
+    const f = byId.get(selection.frameId);
     if (!f) return;
+    const el = selectedIn(f).at(-1) || null;
     if (!el) return zoomToFrames([f]);
     const r = el.getBoundingClientRect(), c = canvas.getBoundingClientRect();
     const k = clamp(Math.min((c.width * 0.6) / Math.max(r.width, 40), (c.height * 0.6) / Math.max(r.height, 40)), 0.05, 4);
@@ -353,6 +388,9 @@ export function createBoard(canvas, world, labels) {
   const setSpace = (v) => { spaceDown = v; canvas.classList.toggle("space", v && !panState); };
   canvas.addEventListener("pointerdown", (e) => {
     const onEmpty = e.target === canvas || e.target === world || e.target.classList.contains("labels");
+    if (e.button === 0 && onEmpty && !spaceDown && app.mode === "edit") {
+      for (const c of emptyClaims) { try { if (c({ e })) { e.preventDefault(); return; } } catch (err) { console.error(err); } }
+    }
     if (e.button === 1 || (e.button === 0 && (spaceDown || onEmpty))) {
       e.preventDefault();
       panState = { x: e.clientX, y: e.clientY, tx: view.tx, ty: view.ty, id: e.pointerId, moved: false };
@@ -368,7 +406,7 @@ export function createBoard(canvas, world, labels) {
     if (!panState) return;
     const empty = !panState.moved && (e.target === canvas || e.target === world);
     panState = null; canvas.classList.remove("panning"); setSpace(spaceDown);
-    if (empty && app.mode === "edit") emit("pick", null);           // a click on the empty canvas: nothing selected
+    if (empty && app.mode === "edit" && !e.shiftKey) emit("pick", null);   // a click on the empty canvas: nothing selected
   };
   canvas.addEventListener("pointerup", endPan); canvas.addEventListener("pointercancel", endPan);
   new ResizeObserver(() => apply()).observe(canvas);
@@ -409,13 +447,28 @@ export function createBoard(canvas, world, labels) {
 
   // ── the selection and previews, across frames ──
   // the same element on the selection's page; on another page the first element of its kind (its classes)
-  const selectedIn = (f) => { const doc = f.doc(); if (!doc || !selection) return null; try { return doc.querySelector(f.page === selection.page ? selection.selector : selection.kind || selection.selector); } catch { return null; } };
+  // the selected elements in a frame: each by its anchor on its own page (a draft's frame shows its page's anchors);
+  // one element selected and a frame of another page: the first element of its kind (its classes), as in round 1
+  const pageKey = (f) => { try { const p = f.win()?.__skProto?.payload().page; if (p != null) return p; } catch {} return f.page; };
+  const selectedIn = (f) => {
+    const doc = f.doc(); if (!doc || !selection) return [];
+    const items = selection.items && selection.items.length ? selection.items : [selection];
+    const page = pageKey(f), out = [];
+    for (const it of items) {
+      let el = null;
+      if (it.anchor && it.anchor.page === page) el = find(doc, it.anchor);
+      else if (items.length === 1 && it.anchor && it.anchor.page !== page) { try { el = doc.querySelector(it.kind || it.info?.kind || it.selector); } catch {} }
+      else if (!it.anchor) { try { el = doc.querySelector(f.page === it.page ? it.selector : it.kind || it.selector); } catch {} }
+      if (el && !out.includes(el)) out.push(el);
+    }
+    return out;
+  };
   function select(sel) { selection = sel; drawAllHighlights(); frames.forEach(drawLabel); }
   function reveal() {
     if (!selection) return;
     for (const f of frames) {
       if (f.id === selection.frameId) continue;
-      const el = selectedIn(f);
+      const el = selectedIn(f).at(-1);
       if (!el) continue;
       const r = el.getBoundingClientRect(), H = f.win().innerHeight;
       if (r.bottom < 0 || r.top > H) el.scrollIntoView({ block: "center", behavior: "instant" });
@@ -438,8 +491,26 @@ export function createBoard(canvas, world, labels) {
   function setScrub(w, h) { scrub.w = Math.round(w); scrub.h = Math.round(h); for (const f of frames) if (f.kind === "scrub") { f.w = scrub.w; f.h = scrub.h; } layout(); if (preview) frames.filter((f) => f.kind === "scrub").forEach(applyPreview); apply(); }
   function setScrubShown(v) { scrub.on = v; for (const f of frames) if (f.kind === "scrub") { f.hidden = !v; f.el.style.display = v ? "" : "none"; if (!v) sleep(f); } schedule(); }
 
+  /** rows of drafts, options and new pages: { id, page, url, title, badge, seen, note, after: page | null, sizes?,
+   *  variant: true, actions: "<html in the row's label>" }; setRows replaces them all and redraws the board */
+  function setRows(rows) {
+    extraRows = rows.slice();
+    const cur = { pages: board.pages, sizes: board.sizes };
+    const keep = { ...view };
+    setBoard(cur);
+    Object.assign(view, keep); apply();
+  }
+  /** the live frame under a point of the screen, and the point in its page */
+  function frameAt(cx, cy) {
+    for (const f of frames) { if (f.hidden) continue; const r = f.el.getBoundingClientRect(); if (cx >= r.left && cx <= r.right && cy >= r.top && cy <= r.bottom) return { frame: f, x: (cx - r.left) / view.k, y: (cy - r.top) / view.k }; }
+    return null;
+  }
   on("gen", () => schedule());
   return {
+    claim: (fn) => { claims.unshift(fn); return () => claims.splice(claims.indexOf(fn), 1); },
+    claimEmpty: (fn) => { emptyClaims.unshift(fn); return () => emptyClaims.splice(emptyClaims.indexOf(fn), 1); },
+    setRows, rows: () => board.rows, frameAt, elementAt, pointIn, boxFor, toScreen, pageKey, selectedIn, hoverAnchors,
+    canvas, world, over: document.getElementById("over"),
     view, frames: () => frames, live: () => frames.filter((f) => f.state === "live"), byId: (id) => byId.get(id),
     setBoard, fit, zoomSelection, zoomBy, zoomTo, zoomToFrames, select, reveal, drawAllHighlights,
     setPreview, applyPreview, clearPreview, endPreview, setScrub, setScrubShown, scrub, setHover,

@@ -15,7 +15,7 @@ import { ROUTE, NAME } from "./settings.mjs";
 const KIT = resolve(import.meta.dirname, "..");
 const DIRS = { app: resolve(KIT, "studio/app"), scale: resolve(KIT, "scale"), kit: resolve(KIT, "studio") };
 // the kit's own browser modules the page may load from studio/ itself (the rest of that folder is the server's)
-const KIT_MODULES = new Set(["anchor.js", "contrast.js"]);
+const KIT_MODULES = new Set(["anchor.js", "contrast.js", "proto/ops.js"]);
 
 /** the page a served HTML file is: "/catalog/index.html" → "catalog/"; a draft says so in a meta tag */
 export function pageOf(html, path) {

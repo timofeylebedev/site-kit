@@ -136,7 +136,9 @@ export function createServer(cfg, options = {}) {
   const protoChanged = () => { pgen++; gen++; send({ type: "proto", gen: pgen }); try { options.hot?.({ gen: pgen }); } catch {} };
   /** what a page's applier needs (CONTRACTS.md §4) */
   const payload = async (page) => ({ gen: pgen, page, ops: store.forPage(page), tokensCss: (await tokensCss()).css || "" });
-  const history = () => ({ undo: journal.done.at(-1)?.label || null, redo: journal.undone.at(-1)?.label || null, done: journal.done.length, undone: journal.undone.length });
+  const touchesTokens = (e) => !!e && e.files.some((f) => f.file === S.scale || f.file === S.colours);
+  const history = () => ({ undo: journal.done.at(-1)?.label || null, redo: journal.undone.at(-1)?.label || null, done: journal.done.length, undone: journal.undone.length,
+    undoTokens: touchesTokens(journal.done.at(-1)), redoTokens: touchesTokens(journal.undone.at(-1)) });
 
   const step = async (from, to, dir) => {
     const e = from.at(-1);
@@ -206,9 +208,17 @@ export function createServer(cfg, options = {}) {
 
   // ── watching: a scale or colours file changed by someone else (an editor, Claude): build again, tell the page ──
   // the prototype and the comments are outside Vite's root: watched explicitly (agents and the CLI write them)
-  const watched = () => [S.scale, S.colours, S.prototype, S.comments].filter(Boolean).map((f) => abs(f));
+  // their folders are made here, before the watcher is given them: a folder that does not exist when the dev server
+  // starts is never watched (Vite 8's watcher sees neither it nor its files when it appears later)
+  const watched = () => {
+    for (const d of [S.prototype, S.comments]) if (d) try { mkdirSync(abs(d), { recursive: true }); } catch {}
+    return [S.scale, S.colours, S.prototype, S.comments].filter(Boolean).map((f) => abs(f));
+  };
   const onFile = async (file) => {
     const rel = relative(S.root, file);
+    // a comment changes nothing on the page: no new gen (that would retake every sleeping frame's picture), only news
+    if (S.comments && rel.startsWith(S.comments.replace(/\/?$/, "/"))) { const m = /([^/]+)\.json$/.exec(rel); if (m) send({ type: "comments", id: m[1], file: rel }); return; }
+    if (rel.startsWith(".site-kit") || rel.startsWith("node_modules")) return;   // the kit's own work files (the tokens copy)
     if (S.styles.some((d) => rel.startsWith(d))) cssIndex = null;
     if (S.templates.some((d) => rel.startsWith(d))) tplCache = null;
     if (/\.(css|html|m?js|json)$/.test(rel)) gen++;
@@ -315,7 +325,7 @@ export function createServer(cfg, options = {}) {
   }
 
   ctx.shooter = shooter;
-  return { settings: S, ctx, payload, store, handle, onFile, hotUpdate, watched, state, runTokens, shooter, close: () => { for (const c of clients) c.end(); shooter.close(); } };
+  return { settings: S, ctx, payload, store, handle, onFile, hotUpdate, watched, state, runTokens, shooter, close: () => { for (const c of clients) c.end(); shooter.close(); try { tokens?.close(); } catch {} } };
 }
 
 export const MIME = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".mjs": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".svg": "image/svg+xml", ".png": "image/png", ".json": "application/json" };

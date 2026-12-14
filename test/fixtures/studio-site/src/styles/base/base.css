@@ -1,0 +1,17 @@
+/* The base: grounds, the column, type. Every size is a token (tokens.gen.css), every colour a --c-*. */
+*, *::before, *::after { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; font: 400 var(--type-body) / var(--lh-text) system-ui, sans-serif; color: var(--g-fg); background: var(--c-paper); }
+h1, h2, h3, p, dl, dd { margin: 0; }
+a { color: inherit; }
+
+/* grounds: a section says data-ground; colours on it come from there */
+[data-ground] { background: var(--g-bg); color: var(--g-fg); }
+[data-ground="paper"] { --g-bg: var(--c-paper); --g-fg: var(--c-ink); --g-soft: var(--c-ink-70); --line: var(--c-ink-20); }
+[data-ground="cloud"] { --g-bg: var(--c-cloud); --g-fg: var(--c-ink); --g-soft: var(--c-ink-70); --line: var(--c-ink-20); }
+[data-ground="black"] { --g-bg: var(--c-black); --g-fg: var(--c-paper); --g-soft: var(--c-white-60); --line: var(--c-white-30); }
+
+/* the column: content sits in it, container queries step on it */
+.col { container: col / inline-size; max-width: 1520px; margin-inline: auto; padding-inline: var(--gutter); }
+
+.mono { font-family: ui-monospace, monospace; font-weight: 700; text-transform: uppercase; letter-spacing: var(--track-mono); }

@@ -14,8 +14,10 @@
   <div class="top__left">
     <div class="brand"><span class="brand__mark" aria-hidden="true"></span><span class="brand__name">{{NAME}}</span><span class="brand__site" id="site"></span></div>
     <div class="sep" aria-hidden="true"></div>
-    <button type="button" class="tb tb--menu" id="board-btn" aria-haspopup="true" aria-expanded="false" title="Board (B)"><span id="board-name">Board</span><svg viewBox="0 0 10 10" width="10" height="10" aria-hidden="true"><path d="M2 3.5 5 6.5 8 3.5" fill="none" stroke="currentColor" stroke-width="1.3"/></svg></button>
-    <span class="meta" id="board-meta"></span>
+    <nav class="vtabs" id="view-tabs" role="tablist" aria-label="Views" data-always="1"></nav>
+    <div class="sep" aria-hidden="true"></div>
+    <button type="button" class="tb tb--menu board-only" id="board-btn" aria-haspopup="true" aria-expanded="false" title="Board (B)"><span id="board-name">Board</span><svg viewBox="0 0 10 10" width="10" height="10" aria-hidden="true"><path d="M2 3.5 5 6.5 8 3.5" fill="none" stroke="currentColor" stroke-width="1.3"/></svg></button>
+    <span class="meta board-only" id="board-meta"></span>
   </div>
   <div class="top__mid">
     <div class="seg" role="radiogroup" aria-label="Mode (E: tap to switch, hold to peek)">
@@ -25,27 +27,43 @@
     <span class="peek" id="peek" hidden>peek</span>
   </div>
   <div class="top__right">
+    <button type="button" class="tb tb--proto" id="proto-btn" aria-haspopup="true" aria-expanded="false" title="The prototype: what the studio and Claude changed, not yet in the code" hidden><span class="proto-dot" aria-hidden="true"></span><span id="proto-n">Prototype</span></button>
+    <button type="button" class="tb icon" id="comment-btn" title="Comment (C): click an element or a spot" aria-label="Comment" aria-pressed="false"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M3 3.5h10a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1H8l-3 2.5v-2.5H3a1 1 0 0 1-1-1v-6a1 1 0 0 1 1-1z" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/></svg></button>
+    <div class="sep" aria-hidden="true"></div>
     <button type="button" class="tb icon" id="undo" title="Undo (⌘Z)" aria-label="Undo" disabled><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M5.5 4 2.5 7l3 3M3 7h6.5a3.5 3.5 0 0 1 0 7H8" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
     <button type="button" class="tb icon" id="redo" title="Redo (⇧⌘Z)" aria-label="Redo" disabled><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M10.5 4l3 3-3 3M13 7H6.5a3.5 3.5 0 0 0 0 7H8" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
     <div class="sep" aria-hidden="true"></div>
-    <button type="button" class="tb" id="dock-btn" title="Scale (S)" aria-pressed="true"><svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path d="M2 13 6 8l3 2 5-6" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>Scale</button>
-    <button type="button" class="tb tb--menu" id="zoom-btn" title="Zoom (⇧1 fit · ⇧2 selection · ⇧0 100%)" aria-haspopup="true" aria-expanded="false"><span id="zoom-out">100%</span><svg viewBox="0 0 10 10" width="10" height="10" aria-hidden="true"><path d="M2 3.5 5 6.5 8 3.5" fill="none" stroke="currentColor" stroke-width="1.3"/></svg></button>
-    <button type="button" class="tb tb--primary" id="claude-btn" title="Send to Claude (C)">Send to Claude</button>
+    <button type="button" class="tb board-only" id="dock-btn" title="Scale (S)" aria-pressed="true"><svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path d="M2 13 6 8l3 2 5-6" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>Scale</button>
+    <button type="button" class="tb tb--menu board-only" id="zoom-btn" title="Zoom (⇧1 fit · ⇧2 selection · ⇧0 100%)" aria-haspopup="true" aria-expanded="false"><span id="zoom-out">100%</span><svg viewBox="0 0 10 10" width="10" height="10" aria-hidden="true"><path d="M2 3.5 5 6.5 8 3.5" fill="none" stroke="currentColor" stroke-width="1.3"/></svg></button>
+    <button type="button" class="tb tb--primary" id="claude-btn" title="Send to Claude: a comment for Claude, with pictures (⇧C)">Send to Claude</button>
     <button type="button" class="tb icon" id="help-btn" title="Shortcuts (?)" aria-label="Shortcuts">?</button>
   </div>
 </header>
 
 <div class="work">
-  <main class="canvas" id="canvas" tabindex="-1" aria-label="Board">
-    <div class="world" id="world"></div>
-    <div class="labels" id="labels" aria-hidden="true"></div>
-    <div class="empty" id="empty" hidden></div>
-  </main>
-  <section class="dock" id="dock" aria-label="Scale">
-    <div class="dock__grip" id="dock-grip" title="Drag to resize" aria-hidden="true"></div>
-    <div class="dock__body" id="dock-body"></div>
-  </section>
-  <aside class="side" id="side" aria-label="Inspector"></aside>
+  <aside class="left" id="left" aria-label="Layers">
+    <nav class="ptabs" id="left-tabs" role="tablist"></nav>
+    <div class="left__body" id="left-body"></div>
+    <div class="left__grip" id="left-grip" title="Drag to resize" aria-hidden="true"></div>
+  </aside>
+  <div class="views" id="views">
+    <section class="view view--board" id="board-view">
+      <main class="canvas" id="canvas" tabindex="-1" aria-label="Board">
+        <div class="world" id="world"></div>
+        <div class="labels" id="labels" aria-hidden="true"></div>
+        <div class="over" id="over" aria-hidden="true"></div>
+        <div class="empty" id="empty" hidden></div>
+      </main>
+      <section class="dock" id="dock" aria-label="Scale">
+        <div class="dock__grip" id="dock-grip" title="Drag to resize" aria-hidden="true"></div>
+        <div class="dock__body" id="dock-body"></div>
+      </section>
+    </section>
+  </div>
+  <aside class="side" id="side" aria-label="Design and Inspect">
+    <nav class="ptabs" id="side-tabs" role="tablist" data-always="1"></nav>
+    <div class="side__body" id="side-body"></div>
+  </aside>
 </div>
 
 

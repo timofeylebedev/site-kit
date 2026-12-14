@@ -1,0 +1,9 @@
+{
+  "name": "studio-fixture-site",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "tokens": "node build/tokens.mjs",
+    "pages": "node build/pages.mjs"
+  }
+}
