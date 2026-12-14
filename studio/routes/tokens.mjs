@@ -58,7 +58,9 @@ export function infoOf({ scale, colours, site = null, readColours = null, cfg = 
 export default function tokensRoutes(ctx) {
   const { S, cfg, abs, json } = ctx;
   const readOr = (p) => { try { return readFileSync(abs(p), "utf8"); } catch { return null; } };
+  // the prototype's ops: from the store when the server has one, else read from its file (the CLI, a test)
   const protoOps = () => {
+    if (ctx.store?.tokenOps) { try { return ctx.store.tokenOps(); } catch {} }
     const t = readOr(join(S.prototype, "prototype.json"));
     if (!t) return [];
     try { return JSON.parse(t).ops || []; } catch { return []; }

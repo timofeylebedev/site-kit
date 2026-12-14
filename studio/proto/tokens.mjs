@@ -1,7 +1,8 @@
 // The tokens check on a copy (CONTRACTS.md §5): a token op of the prototype (a role's two ends, a colour, the range)
-// is checked by the site's own tokens build, run on a copy of its files in .site-kit/studio/copy/, so a value that
-// breaks the system is refused with the build's own reason, and the site's scale.json, colors.json and token CSS are
-// never written. What the build changed in the copy's token CSS becomes the declarations the pages lay over their own.
+// is checked by the site's own tokens build, run on a copy of its files in .site-kit/studio/copy/<pid>-<n>/ (one per
+// checker, so the dev server and a CLI run never build in one copy), so a value that breaks the system is refused
+// with the build's own reason, and the site's scale.json, colors.json and token CSS are never written. What the build
+// changed in the copy's token CSS becomes the declarations the pages lay over their own.
 //
 //   createTokens(S, { log }) → { check(tokenOps) → Promise<{ ok, message, css, changed, ms, cached }>, close() }
 //   applyTokenOps(texts, ops, S) → { scale, colours } | { error }      the ops applied to the two files' texts
@@ -116,10 +117,17 @@ function changedDecls(a, b) {
   return out;
 }
 
+let made = 0;
+const alive = (pid) => { try { process.kill(pid, 0); return true; } catch (e) { return e.code === "EPERM"; } };
+
 export function createTokens(S, { log = () => {}, timeout = 30000 } = {}) {
   const root = S.root;
   const abs = (p) => resolve(root, p);
-  const copy = join(S.cache, "copy");
+  // a folder of its own for each checker (the dev server, a CLI run), so two processes never build in one copy; the
+  // folders of processes that have ended are cleared
+  const base = join(S.cache, "copy");
+  const copy = join(base, `${process.pid}-${++made}`);
+  try { for (const f of readdirSync(base)) { const pid = +f.split("-")[0]; if (!(pid > 0) || (pid !== process.pid && !alive(pid))) rmSync(join(base, f), { recursive: true, force: true }); } } catch {}
   const inCopy = (p) => join(copy, p);
   const outputs = S.tokensCss || [];
 
@@ -168,15 +176,15 @@ export function createTokens(S, { log = () => {}, timeout = 30000 } = {}) {
   };
 
   // ── the copy: made once, refreshed by mtime and size; the scale and colours always written from the real text + ops ──
-  let made = false;
+  let ready = false;
   const stamps = new Map();                                                  // file → "mtime:size" last copied
   const prepare = () => {
-    if (!made) {
+    if (!ready) {
       rmSync(copy, { recursive: true, force: true });
       mkdirSync(copy, { recursive: true });
       const nm = abs("node_modules");
       if (existsSync(nm)) try { symlinkSync(nm, inCopy("node_modules"), "dir"); } catch (e) { log(`tokens check: node_modules not linked (${e.message})`); }
-      made = true; stamps.clear();
+      ready = true; stamps.clear();
     }
     const list = mirrored();
     for (const f of list) {
@@ -198,12 +206,17 @@ export function createTokens(S, { log = () => {}, timeout = 30000 } = {}) {
     const [bin, ...args] = cmd;
     let p;
     try { p = spawn(bin === "node" ? process.execPath : bin, args, { cwd: copy, env: { ...process.env, INIT_CWD: copy } }); }
-    catch (e) { return done({ ok: false, ms: performance.now() - t0, message: `could not run ${cmd.join(" ")}: ${e.message}` }); }
-    let out = "";
+    catch (e) { return done({ ok: false, infra: true, ms: performance.now() - t0, message: `could not run ${cmd.join(" ")}: ${e.message}` }); }
+    let out = "", late = false;
     p.stdout.on("data", (d) => { out += d; }); p.stderr.on("data", (d) => { out += d; });
-    const timer = setTimeout(() => { out += `\nError: the tokens build took more than ${timeout / 1000} s`; p.kill(); }, timeout);
-    p.on("error", (e) => { clearTimeout(timer); done({ ok: false, ms: performance.now() - t0, message: `could not run ${cmd.join(" ")}: ${e.message}` }); });
-    p.on("close", (code) => { clearTimeout(timer); done(code === 0 ? { ok: true, ms: performance.now() - t0, out } : { ok: false, ms: performance.now() - t0, message: buildMessage(out) }); });
+    // a build that does not start or does not end has given no verdict: { infra: true }, never cached
+    const timer = setTimeout(() => { late = true; p.kill(); }, timeout);
+    p.on("error", (e) => { clearTimeout(timer); done({ ok: false, infra: true, ms: performance.now() - t0, message: `could not run ${cmd.join(" ")}: ${e.message}` }); });
+    p.on("close", (code) => {
+      clearTimeout(timer);
+      if (late) return done({ ok: false, infra: true, ms: performance.now() - t0, message: `the tokens build took more than ${timeout / 1000} s (${cmd.join(" ")})` });
+      done(code === 0 ? { ok: true, ms: performance.now() - t0, out } : { ok: false, ms: performance.now() - t0, message: buildMessage(out) });
+    });
   });
 
   const readOr = (p) => { try { return readFileSync(p, "utf8"); } catch { return null; } };
@@ -256,25 +269,30 @@ export function createTokens(S, { log = () => {}, timeout = 30000 } = {}) {
         const texts = applyTokenOps({ scale: inp.scale, colours: inp.colours }, tokens, S);
         if (texts.error) return { ok: false, message: texts.error, css: "", changed: [] };
         const b = await build(texts);
-        if (!b.ok) return { ok: false, message: b.message, css: "", changed: [], buildMs: b.ms };
+        if (!b.ok) return { ok: false, message: b.message, css: "", changed: [], buildMs: b.ms, ...(b.infra ? { infra: true } : {}) };
         const decls = [];
         for (const o of outputs) {
           let before = inp.real[o];
           if (before == null) {                                              // the site has not built its tokens yet: a no-ops build is the base
-            if (baseline?.key !== inp.stamp + o) { const z = await build({ scale: inp.scale, colours: inp.colours }); baseline = { key: inp.stamp + o, css: z.ok ? z.css[o] : "" }; }
+            if (baseline?.key !== inp.stamp + o) {
+              const z = await build({ scale: inp.scale, colours: inp.colours });
+              if (!z.ok) return { ok: false, message: `the site's own tokens do not build: ${z.message}`, css: "", changed: [], infra: true };
+              baseline = { key: inp.stamp + o, css: z.css[o] };
+            }
             before = baseline.css;
           }
           decls.push(...changedDecls(before, b.css[o]));
         }
         return { ok: true, message: "", css: cssOfDecls(decls), changed: [...new Set(decls.filter((d) => d.prop.startsWith("--")).map((d) => d.prop))], decls, buildMs: b.ms };
-      })();
+      })().catch((e) => ({ ok: false, infra: true, message: `the tokens check failed: ${e.message}`, css: "", changed: [] }));
       cache.set(key, work);
       while (cache.size > LIMIT) cache.delete(cache.keys().next().value);
       const r = await work;
+      if (r.infra) cache.delete(key);                                        // no verdict: the next check tries again
       return { ...r, cached: false };
     });
     return { ...result, ms: Math.round((performance.now() - t0) * 10) / 10 };
   };
 
-  return { check, copy, mirrored, close: () => { cache.clear(); } };
+  return { check, copy, mirrored, close: () => { cache.clear(); rmSync(copy, { recursive: true, force: true }); ready = false; } };
 }

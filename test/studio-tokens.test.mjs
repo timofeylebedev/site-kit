@@ -185,6 +185,29 @@ test("tokens: checks are cached by the ops' token parts and the real files; one 
   assert.equal(runs(T), 6);
 });
 
+test("tokens: a build that does not end gives no verdict and is not cached; two checkers never share a copy", async () => {
+  const { root, S } = await built();
+  const flag = join(root, "slow-once");
+  writeFileSync(flag, "");
+  // the copy's build waits two seconds the first time (a busy machine), then builds as usual
+  writeFileSync(join(root, "build/tokens.mjs"), `import { existsSync, rmSync } from "node:fs";
+if (existsSync(${JSON.stringify(flag)})) { rmSync(${JSON.stringify(flag)}); await new Promise((r) => setTimeout(r, 2000)); }
+` + BUILD);
+  const T = createTokens(S, { timeout: 500 });
+  const op = [{ kind: "role", name: "type/h1", px: [36, 72] }];
+  const a = await T.check(op);
+  assert.deepEqual([a.ok, a.infra], [false, true]);
+  assert.match(a.message, /took more than 0\.5 s/);
+  const b = await T.check(op);
+  assert.deepEqual([b.ok, b.cached], [true, false], "tried again, not answered from the cache");
+  const U = createTokens(S);
+  assert.notEqual(U.copy, T.copy, "another checker, another copy");
+  const [x, y] = await Promise.all([T.check([{ kind: "role", name: "type/h1", px: [40, 72] }]), U.check([{ kind: "role", name: "type/h1", px: [44, 72] }])]);
+  assert.match(x.css, /clamp\(40px/); assert.match(y.css, /clamp\(44px/);
+  U.close();
+  assert.ok(!existsSync(U.copy), "a closed checker's copy is gone");
+});
+
 test("tokens: a site that has not built its tokens yet is diffed against a build of its own files in the copy", async () => {
   const { root, S } = site();
   const T = createTokens(S);
