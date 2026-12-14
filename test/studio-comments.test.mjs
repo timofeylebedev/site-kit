@@ -239,7 +239,9 @@ test("«Send to Claude» through comments: the same request folder as api/reques
     const md = readFileSync(join(root, c.request, "request.md"), "utf8");
     assert.equal(md.match(/No picture could be taken/g)?.length, 1, md);
     assert.match(md, /- \/ at 390×844: no picture \(above\)/);
-    assert.equal(viaComment.command, null, "the browser is fine: no command");
+    // the command is the shooter's own diagnosis: none where the browser is fine, the fix where it is not (CI runs this
+    // file before it installs Chromium)
+    assert.equal(viaComment.command, s.api.ctx.shooter.problem()?.command ?? null, "the command is the diagnosis's");
     // a browser that is missing: the answer carries the command that fixes it, and request.md says it once
     const real = s.api.ctx.shooter;
     s.api.ctx.shooter = { element: async () => null, why: () => "Chromium is not installed.", lastError: () => null, problem: () => ({ problem: "no-browser", command: "npx playwright install chromium" }) };
