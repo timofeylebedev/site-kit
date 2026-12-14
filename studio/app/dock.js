@@ -72,7 +72,9 @@ export function createDock(body, board) {
     const rangeMoved = JSON.stringify(was.range) !== JSON.stringify(now.range);
     return now.roles.filter((r) => { const o = was.roles.find((x) => x.name === r.name); return rangeMoved || !o || o.px[0] !== r.px[0] || o.px[1] !== r.px[1]; });
   };
+  let drafts = 0;                                                     // every change of the draft (keys, drags, the Tokens view's rows)
   function previewDraft() {
+    drafts++;
     const s = S(), roles = changedVars();
     emit("dock-draft", draft);
     if (!roles.length) { board.endPreview(); return; }
@@ -279,12 +281,29 @@ export function createDock(body, board) {
   }
   /** token ops into the prototype: checked by the site's tokens build on a copy; kept → the frames take the prototype's
    *  token CSS from their applier, then the preview goes; refused → the build's reason, here and to whoever asked */
+  /** a refused commit while a newer edit is in the draft: only the refused values go back (those not moved since) */
+  function takeBack(tokens) {
+    const e = eff();
+    for (const t of tokens) {
+      if (t.kind === "role") {
+        const at = roleIn(draft, t.name), w = roleIn(e, t.name); if (!at || !w) continue;
+        const r = draft[at.group].roles[at.name];
+        if (r.px[0] === t.px[0] && r.px[1] === t.px[1]) r.px = e[w.group].roles[w.name].px.slice();
+      } else if (t.kind === "range" && draft.range && e.range && draft.range.from === t.from && draft.range.to === t.to) {
+        draft.range.from = e.range.from; draft.range.to = e.range.to;
+        if (e.range.height && draft.range.height) Object.assign(draft.range.height, e.range.height);
+      }
+    }
+  }
   async function commitTokens(tokens, label) {
-    const t0 = performance.now();
+    const t0 = performance.now(), at = drafts;
+    // a newer edit begun while this one is checked (a key's timer, a drag, a row being typed) keeps its draft and preview
+    const newer = () => dragging || !!keyTimer || drafts !== at;
     status.text = "Checking with the tokens build…"; status.kind = ""; status.detail = ""; drawStatus();
     const res = await app.proto.edit(tokens.map((token) => ({ kind: "style", scope: "token", token, label })), { label });
     if (!res.ok) {
-      fresh(); remake(); board.endPreview(); redraw({ refit: true });
+      if (newer()) { takeBack(tokens); remake(); previewDraft(); redraw(); }
+      else { fresh(); remake(); board.endPreview(); redraw({ refit: true }); }
       const msg = res.message || res.error || "";
       status.text = (res.refused ? "The tokens build refuses it: " : "Not kept: ") + (msg.split("\n").filter(Boolean).slice(-1)[0] || ""); status.kind = "bad"; status.detail = msg; drawStatus();
       emit("tokens-refused", { tokens, label, message: msg });
@@ -292,13 +311,13 @@ export function createDock(body, board) {
       return res;
     }
     await new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok)));
-    board.endPreview();
+    if (!newer()) board.endPreview();
     const shown = Math.round(performance.now() - t0);
     const n = board.live().length;                                    // round 1's fields too (the inspector's «Last edit»)
     const t = { proto: true, label, shown, build: app.metrics.lastProto?.ms ?? shown, first: shown, last: shown, frames: n, missed: 0, how: "prototype" };
     app.metrics.lastEdit = t; (app.metrics.edits ||= []).push(t);
     status.text = ""; status.detail = "";
-    fresh(); remake(); redraw({ refit: true });
+    if (newer()) { remake(); previewDraft(); redraw(); } else { fresh(); remake(); redraw({ refit: true }); }
     emit("scale"); emit("colours"); emit("timing", t);
     toast(`${label} · in the prototype · checked and on screen in ${shown} ms`);
     return res;

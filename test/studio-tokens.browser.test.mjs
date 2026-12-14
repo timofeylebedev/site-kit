@@ -131,17 +131,31 @@ test("the Tokens view: a role and a colour into the prototype, refusals in their
     assert.deepEqual(ops(root).map((o) => o.token.kind), ["role", "colour"]);
     assert.equal(sha(root), before, "the site's scale, colours and token CSS are never written");
 
+    // a key on the chart while an earlier edit is still being answered: the earlier answer keeps the newer edit
+    let held = null;
+    await page.route("**/api/proto/ops", async (route) => { const res = await route.fetch(); held = () => route.fulfill({ response: res }); });
+    await page.fill(`${h1} input[data-end="1"]`, "76");
+    await page.press(`${h1} input[data-end="1"]`, "Enter");
+    await until(() => held);
+    await page.focus('#tk-chart .hd[data-h="type/body|1"]');
+    await page.keyboard.press("ArrowUp");
+    await held();
+    await page.unroute("**/api/proto/ops");
+    await until(() => ops(root).length === 4);
+    assert.deepEqual(ops(root).slice(2).map((o) => o.token), [{ kind: "role", name: "type/h1", px: [32, 76] }, { kind: "role", name: "type/body", px: [16, 20] }]);
+    await page.waitForFunction(() => window.__studio.proto.ops.length === 4, null, { timeout: 15000 });
+
     // the uses of a token
     await page.click(`${h1} .tk-uses-btn`);
     await page.waitForSelector(`${h1} [data-use]`);
     assert.match(await page.textContent(`${h1} [data-use]`), /\.title/);
 
-    // undo both: the prototype empty again, the values back
+    // undo all four: the prototype empty again, the values back
     await page.click(".tk-top h1");
-    await page.keyboard.press("Control+z");
-    await page.waitForFunction(() => window.__studio.proto.ops.length === 1, null, { timeout: 15000 });
-    await page.keyboard.press("Control+z");
-    await page.waitForFunction(() => window.__studio.proto.ops.length === 0, null, { timeout: 15000 });
+    for (const n of [3, 2, 1, 0]) {
+      await page.keyboard.press("Control+z");
+      await page.waitForFunction((n) => window.__studio.proto.ops.length === n && !!window.__studio.app.state.history?.redo, n, { timeout: 15000 });
+    }
     await until(() => ops(root).length === 0);
     await page.waitForFunction(() => document.querySelector('.tk-row[data-role="type/h1"] input[data-end="1"]').value === "64", null, { timeout: 5000 });
     assert.equal(sha(root), before);
