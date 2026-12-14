@@ -538,7 +538,7 @@ export function snapshotInPage({ probes, page }) {
         if (tag !== "svg") for (const c of el.children) walk(c);
       };
       walk(root);
-      return { found: true, nodes };
+      return { found: true, nodes, capped: nodes.length >= 400 };
     }
     if (p.kind === "component") {
       let els = []; try { els = [...document.querySelectorAll(p.selector)].slice(0, 6); } catch {}
@@ -553,7 +553,7 @@ export function snapshotInPage({ probes, page }) {
     if (!el) return { found: false };
     el.setAttribute("data-sk-real", String(i));
     const r = el.getBoundingClientRect();
-    if (p.kind === "text") return { found: true, text: el.textContent.replace(/\s+/g, " ").trim(), shown: r.width > 0 && r.height > 0 };
+    if (p.kind === "text") return { found: true, text: el.textContent.replace(/\s+/g, " ").trim(), shown: r.width > 0 && r.height > 0, applied: applied ? applied.has(p.op) : null };
     return { found: true, shown: r.width > 0 && r.height > 0, values: Object.fromEntries(p.props.map((pr) => [pr, val(el, pr)])), applied: el.matches(`[data-sk-s~="${p.op}"]`) || (applied ? applied.has(p.op) : false) };
   });
 }
@@ -672,7 +672,8 @@ export async function request(S, ops, deps = {}) {
   const comments = deps.comments || commentsStore(S);
   const first = rest.find((o) => o.targets?.length || o.target) || null;
   const anchor = first ? (first.targets?.[0] || first.target) : null;
-  const instructions = `Make these real (${plural(ids.length + options.length, "change", "changes")}): ${P.items.filter((i) => i.writes === "claude").map((i) => i.title).join("; ")}. Read ${rel}/request.md, write them in the site's code as it would be written by hand, then run \`site-kit ${S.slug} real check <this comment's id>\` (request.md names it).`;
+  const instructions0 = `Make these real (${plural(ids.length + options.length, "change", "changes")}): ${P.items.filter((i) => i.writes === "claude").map((i) => i.title).join("; ")}. Read ${rel}/request.md, write them in the site's code as it would be written by hand, then run \`site-kit ${S.slug} real check <this comment's id>\` (request.md names it).`;
+  const instructions = instructions0.length > 4000 ? instructions0.slice(0, 3990) + "… (request.md lists them all)" : instructions0;
   // made before the folder's files: the comments store then adds no «Answering» part of its own to request.md (a
   // make-real comment is marked done by the check, not by hand)
   const c = comments.create({
@@ -775,38 +776,48 @@ export function masks(picked, others) {
 
 /**
  * Pure: what differs. `m` is what the request measured on a page at a screen ({ probes, before, after }) or null;
- * `skip` and `full` are this check's two loads of the same probes. → [{ op, kind, what, why }]
+ * `skip` and `full` are this check's two loads of the same probes. → { diffs: [{ op, kind, what, why }], reached: [op] }
+ * An op «reached» a probe when the prototype visibly changed it (measured at the request), or, unmeasured, when the
+ * applier says it applied it. A probe it did not reach here (a rule inside a container step at another screen, a page
+ * without the component, a duplicate's source container) is neither a pass nor a failure: the check asks every op to
+ * have reached at least one probe somewhere, so two loads that agree because nothing applied never pass.
  */
 export function compare(probes, m, skip, full) {
-  const out = [];
+  const diffs = [], reached = new Set();
   const eq = (a, b) => JSON.stringify(a) === JSON.stringify(b);
   probes.forEach((p, i) => {
     const s = skip?.[i], f = full?.[i], b = m?.before?.[i], a = m?.after?.[i];
     const what = p.kind === "component" ? `\`${p.selector}\`` : null;
-    if (p.cannot || s?.cannot) { out.push({ op: p.op, kind: "cannot", what, why: p.cannot || s.cannot }); return; }
+    if (p.cannot || s?.cannot) { diffs.push({ op: p.op, kind: "cannot", what, why: p.cannot || s.cannot }); return; }
     if (p.kind === "structure") {
-      const want = a ? a.children : f?.children;
-      if (m && a && b && eq(a.children, b.children)) { out.push({ op: p.op, kind: "cannot", why: "the prototype changed nothing in this container when the request was made (did it apply?)" }); return; }
-      if (!s?.found) { out.push({ op: p.op, kind: "missing", why: "the container was not found on the page" }); return; }
-      if (!eq(s.children, want)) out.push({ op: p.op, kind: "differs", why: `the container's children are ${s.children.join(" ") || "(none)"}; the prototype shows ${want ? want.join(" ") || "(none)" : "(unknown)"}` });
+      // the prototype's view at the request (a duplicate applied again on code that already has it would show one more)
+      const changed = m && a && b ? !eq(a.children, b.children) : f?.applied === true;
+      const want = m && a ? a.children : f?.children;
+      if (changed) reached.add(p.op);
+      if (!s?.found) { if (changed || !m) diffs.push({ op: p.op, kind: "missing", why: "the container was not found on the page" }); return; }
+      if (want && !eq(s.children, want)) diffs.push({ op: p.op, kind: "differs", why: `the container's children are ${s.children.join(" ") || "(none)"}; the prototype shows ${want.join(" ") || "(none)"}` });
       return;
     }
     if (p.kind === "component") {
-      if (!s?.found) { out.push({ op: p.op, kind: "missing", what, why: "no element on the page matches the rule" }); return; }
-      if (m && a && b && eq(a.values, b.values)) { out.push({ op: p.op, kind: "cannot", what, why: "the prototype changed nothing measurable when the request was made" }); return; }
-      (s.values || []).forEach((v, k) => { for (const prop of p.props) { const w = f?.values?.[k]?.[prop]; if (w !== undefined && v[prop] !== w) out.push({ op: p.op, kind: "differs", what: `${what} #${k + 1}`, why: `${prop} is ${v[prop]}; the prototype shows ${w}` }); } });
+      if (!s?.found && !f?.found) return;                                   // no instance on this page
+      if (m && a && b && !eq(a.values, b.values)) reached.add(p.op);
+      if (!s?.found) { diffs.push({ op: p.op, kind: "missing", what, why: "no element on the page matches the rule without the prototype" }); return; }
+      (s.values || []).forEach((v, k) => { for (const prop of p.props) { const w = f?.values?.[k]?.[prop]; if (w !== undefined && v[prop] !== w) diffs.push({ op: p.op, kind: "differs", what: `${what} #${k + 1}`, why: `${prop} is ${v[prop]}; the prototype shows ${w}` }); } });
       return;
     }
     const name = nameOf(p.anchor);
-    if (!s?.found) { out.push({ op: p.op, kind: "missing", what: name, why: `not found on the page without the prototype${p.anchor?.src ? ` (it was written at ${p.anchor.src})` : ""}: did its markup change so the studio cannot tell it is the same element?` }); return; }
-    if (!f?.found) { out.push({ op: p.op, kind: "missing", what: name, why: "not found on the page with the prototype" }); return; }
-    if (p.kind === "text") { if (s.text !== f.text) out.push({ op: p.op, kind: "differs", what: name, why: `the text is «${short(s.text, 60)}»; the prototype shows «${short(f.text, 60)}»` }); return; }
-    // the op must have reached the element, or both loads show the code and agree for nothing
-    const reached = m && a && b ? !eq(a.values, b.values) || a.applied : f.applied;
-    if (!reached) { out.push({ op: p.op, kind: "cannot", what: name, why: "the prototype's change did not reach this element (nothing to compare with)" }); return; }
-    for (const prop of p.props) if (s.values?.[prop] !== f.values?.[prop]) out.push({ op: p.op, kind: "differs", what: name, why: `${prop} is ${s.values?.[prop] || "(none)"}; the prototype shows ${f.values?.[prop] || "(none)"}` });
+    if (!s?.found) { diffs.push({ op: p.op, kind: "missing", what: name, why: `not found on the page without the prototype${p.anchor?.src ? ` (it was written at ${p.anchor.src})` : ""}: did its markup change so the studio cannot tell it is the same element?` }); return; }
+    if (!f?.found) { diffs.push({ op: p.op, kind: "missing", what: name, why: "not found on the page with the prototype" }); return; }
+    if (p.kind === "text") {
+      if (m && a && b ? a.text !== b.text : f.applied === true) reached.add(p.op);
+      const want = m && a ? a.text : f.text;
+      if (s.text !== want) diffs.push({ op: p.op, kind: "differs", what: name, why: `the text is «${short(s.text, 60)}»; the prototype shows «${short(want, 60)}»` });
+      return;
+    }
+    if (m && a && b ? !eq(a.values, b.values) || a.applied : f.applied) reached.add(p.op);
+    for (const prop of p.props) if (s.values?.[prop] !== f.values?.[prop]) diffs.push({ op: p.op, kind: "differs", what: name, why: `${prop} is ${s.values?.[prop] || "(none)"}; the prototype shows ${f.values?.[prop] || "(none)"}` });
   });
-  return out;
+  return { diffs, reached: [...reached] };
 }
 
 /** Pure: an option's tree (the draft) against the page's own (the code): the first differences, element by element */
@@ -835,9 +846,10 @@ export async function check(S, commentId, deps = {}) {
   try { c = comments.get(commentId); } catch (e) { return { ok: false, error: e.message }; }
   if (!c) return { ok: false, error: `no comment ${commentId} in ${S.comments}` };
   if (c.kind !== "make-real") return { ok: false, error: `${commentId} is not a make-real comment` };
-  const ids = c.ops || [];
   let req = null;
   if (c.request) try { req = JSON.parse(readFileSync(resolve(S.root, c.request, "request.json"), "utf8")); } catch {}
+  // the ops the request measured (a reply with --ops adds ids to the comment that were never measured)
+  const ids = req?.ops || c.ops || [];
   const all = deps.store ? (await deps.store.read()).ops || [] : [];
   const picked = all.filter((o) => ids.includes(o.id));
   const gone = ids.filter((id) => !picked.some((o) => o.id === id));
@@ -852,8 +864,8 @@ export async function check(S, commentId, deps = {}) {
   const snap = deps.snap || shooterSnap(S, deps.shooter);
   const sizes = req?.expect ? req.expect.sizes : checkSizes(S, deps.sizes).map((z) => ({ w: z.w, h: z.h }));
   const pages = req?.expect ? Object.keys(req.expect.pages) : pagesOf(picked, deps.componentPages || []);
-  const diffs = [], checked = [];
-  let loaded = 0;
+  const diffs = [], checked = [], covered = new Set();
+  let loaded = 0, capped = false;
   const t0 = Date.now();
   const noLoad = () => deps.shooter?.why?.() || deps.shooter?.lastError?.() || "the page could not be loaded";
   if (picked.length) for (const page of pages) {
@@ -868,7 +880,9 @@ export async function check(S, commentId, deps = {}) {
       if (!skip || !full) { diffs.push({ page, size, op: null, kind: "cannot", why: noLoad() }); return; }
       loaded += 2;
       const mm = m ? { before: m.before.filter((_, i) => probes.includes(m.probes[i])), after: m.after.filter((_, i) => probes.includes(m.probes[i])) } : null;
-      for (const d of compare(probes, mm, skip, full)) diffs.push({ page, size, ...d });
+      const r = compare(probes, mm, skip, full);
+      for (const d of r.diffs) diffs.push({ page, size, ...d });
+      r.reached.forEach((id) => covered.add(id));
       checked.push({ page, size, probes: probes.length });
     }));
   }
@@ -882,9 +896,12 @@ export async function check(S, commentId, deps = {}) {
       if (!code || !opt) { diffs.push({ page: d.page || "", size, op: d.id, kind: "cannot", why: noLoad() }); return; }
       loaded += 2;
       for (const x of compareTree(code[0], opt[0])) diffs.push({ page: d.page || "", size, op: d.id, ...x });
+      if (code[0]?.capped || opt[0]?.capped) capped = true;
       checked.push({ page: d.page || "", size, option: d.id });
     }));
   }
+  // every op must have been seen to change something somewhere, or nothing says the code made it real
+  if (picked.length && !diffs.some((d) => d.kind === "cannot" && !d.op)) for (const o of picked) if (!covered.has(o.id) && !diffs.some((d) => d.op === o.id)) diffs.push({ page: null, size: null, op: o.id, kind: "cannot", why: req?.expect ? "the prototype changed nothing measurable for it when the request was made, at any screen of any page: nothing to compare with" : "it was not measured when the request was made (no browser then), and nothing shows it applied" });
   for (const b of blocked) diffs.push({ page: null, size: null, op: b.op, kind: "cannot", why: `not checkable while ${b.by} stays in the prototype: it sets ${b.props.join(", ")} on the same ${isComponent(picked.find((o) => o.id === b.op)) ? "rule" : "element"}` });
   const ok = !diffs.length && checked.length > 0;
   const s = ((Date.now() - t0) / 1000).toFixed(1);
@@ -900,8 +917,9 @@ export async function check(S, commentId, deps = {}) {
     }
     if (options.length) {
       // the option is the original now: its folder goes (the drafts store, when the server has one)
-      for (const d of options) { try { if (deps.drafts?.discard) { deps.drafts.discard(d.id); discarded.push(d.id); } } catch {} }
-      parts.push(`${plural(options.length, "option", "options")} (${options.map((d) => d.id).join(", ")}): the page's own code shows what the option showed, element by element.${discarded.length === options.length ? " The option is discarded: the original is it now." : ` Discard ${options.length === 1 ? "it" : "them"}: site-kit ${S.slug} discard ${options.filter((d) => !discarded.includes(d.id)).map((d) => d.id).join(" ")}.`}`);
+      // past 400 elements only the first were compared: the option stays for Tim to discard after a look
+      if (!capped) for (const d of options) { try { if (deps.drafts?.discard) { deps.drafts.discard(d.id); discarded.push(d.id); } } catch {} }
+      parts.push(`${plural(options.length, "option", "options")} (${options.map((d) => d.id).join(", ")}): the page's own code shows what the option showed, element by element.${discarded.length === options.length ? " The option is discarded: the original is it now." : `${capped ? " Only its first 400 elements were compared." : ""} Discard ${options.length === 1 ? "it" : "them"}: site-kit ${S.slug} discard ${options.filter((d) => !discarded.includes(d.id)).map((d) => d.id).join(" ")}.`}`);
     }
     text = `Checked on ${where} at ${at} (${loaded} loads, ${s} s): ${parts.join(" ")}${gone.length ? ` Already gone before: ${gone.join(", ")}.` : ""}`;
     comments.reply(commentId, { by: "Studio", text, ops: picked.length ? picked.map((o) => o.id) : undefined });

@@ -198,7 +198,7 @@ test("real: probes and pages — what is read on which element", () => {
   assert.deepEqual(move.map((x) => Object.keys(x).filter((k) => ["parent", "parentOf"].includes(k))), [["parentOf"], ["parent"]], "where it comes from and where it goes");
 });
 
-test("real: compare — equal passes; a different value, a missing element, an op that never applied do not", () => {
+test("real: compare — equal passes; a different value or a missing element does not; an op must reach something", () => {
   const probes = [{ op: "o-1", kind: "style", anchor: contacts, props: ["color"] }, { op: "o-5", kind: "structure", parent: note }, { op: "o-6", kind: "text", anchor: note }, { op: "o-2", kind: "component", selector: ".hero__link", props: ["padding"] }];
   const lav = "rgb(177, 144, 236)", white = "rgb(255, 255, 255)";
   const m = {
@@ -206,24 +206,25 @@ test("real: compare — equal passes; a different value, a missing element, an o
     after: [{ found: true, values: { color: lav }, applied: true }, { found: true, children: ["a.x"] }, { found: true, text: "Привет" }, { found: 3, values: [{ padding: "8px 12px" }] }],
   };
   const good = [{ found: true, values: { color: lav } }, { found: true, children: ["a.x"] }, { found: true, text: "Привет" }, { found: 3, values: [{ padding: "8px 12px" }] }];
-  assert.deepEqual(compare(probes, m, good, good), []);
+  assert.deepEqual(compare(probes, m, good, good), { diffs: [], reached: ["o-1", "o-5", "o-6", "o-2"] });
   // the code still white: with the prototype it is lavender (the prototype's !important), without it white
   const old = [{ found: true, values: { color: white } }, { found: true, children: ["a.x", "p.n"] }, { found: true, text: "Hi" }, { found: 3, values: [{ padding: "4px 8px" }] }];
-  const d = compare(probes, m, old, good);
+  const d = compare(probes, m, old, good).diffs;
   assert.deepEqual(d.map((x) => [x.op, x.kind]), [["o-1", "differs"], ["o-5", "differs"], ["o-6", "differs"], ["o-2", "differs"]]);
   assert.match(d[0].why, /color is rgb\(255, 255, 255\); the prototype shows rgb\(177, 144, 236\)/);
   assert.match(d[1].why, /children are a\.x p\.n; the prototype shows a\.x/);
   // a structure op: the prototype's view at the request, not this load's (a duplicate applied again on code that
   // already has it would show one more)
-  const dup = compare([probes[1]], { before: [m.before[1]], after: [m.after[1]] }, [good[1]], [{ found: true, children: [] }]);
-  assert.deepEqual(dup, []);
+  assert.deepEqual(compare([probes[1]], { before: [m.before[1]], after: [m.after[1]] }, [good[1]], [{ found: true, children: [] }]).diffs, []);
   // not found: never a pass
-  assert.equal(compare([probes[0]], null, [{ found: false }], [{ found: false }])[0].kind, "missing");
-  // the op never reached the element: both loads show the code and would agree for nothing
-  const never = compare([probes[0]], { before: [m.before[0]], after: [{ found: true, values: { color: white }, applied: false }] }, [old[0]], [old[0]]);
-  assert.equal(never[0].kind, "cannot");
-  assert.equal(compare([probes[0]], null, [old[0]], [{ ...old[0], applied: false }])[0].kind, "cannot", "unmeasured, and no sign it applied");
-  assert.equal(compare([{ ...probes[3], cannot: "a state" }], null, [{}], [{}])[0].kind, "cannot");
+  assert.equal(compare([probes[0]], null, [{ found: false }], [{ found: false }]).diffs[0].kind, "missing");
+  // the op did not reach the element here: no difference, and not reached (the check then asks for one place it did)
+  assert.deepEqual(compare([probes[0]], { before: [m.before[0]], after: [{ found: true, values: { color: white }, applied: false }] }, [old[0]], [old[0]]), { diffs: [], reached: [] });
+  assert.deepEqual(compare([probes[0]], null, [old[0]], [{ ...old[0], applied: false }]).reached, [], "unmeasured, and no sign it applied");
+  assert.deepEqual(compare([probes[2]], null, [{ found: true, text: "Hi" }], [{ found: true, text: "Hi", applied: false }]).reached, [], "a text op the applier missed");
+  // a component with no instance on this page: neither
+  assert.deepEqual(compare([probes[3]], null, [{ found: 0, values: [] }], [{ found: 0, values: [] }]), { diffs: [], reached: [] });
+  assert.equal(compare([{ ...probes[3], cannot: "a state" }], null, [{}], [{}]).diffs[0].kind, "cannot");
 });
 
 test("real: masks — an op left in the prototype on the same element and property hides the code", () => {
@@ -287,6 +288,23 @@ test("real: check — measured at the request; the old code fails with what diff
   assert.match((await check(s.S, r.comment, { store, snap })).error, /no longer in the prototype/);
   assert.match((await check(s.S, "c-20261214-2000-nope", { store, snap })).error, /no comment c-20261214-2000-nope/);
   assert.match((await check(s.S, "../x", { store, snap })).error, /not a comment's id/);
+});
+
+test("real: check — an op that changed nothing anywhere never passes; an op added to the thread later is not cleared", async () => {
+  const s = await site();
+  const white = "rgb(255, 255, 255)";
+  const flat = async (page, z, probes) => probes.map(() => ({ found: true, shown: true, values: { color: white }, applied: false }));
+  const store = fakeStore([OPS[0], { id: "o-99", kind: "style", scope: "element", targets: [note], props: { padding: { value: "1px" } } }]);
+  const r = await request(s.S, [OPS[0]], { snap: flat, sizes: [{ w: 390, h: 844 }] });
+  const no = await check(s.S, r.comment, { store, snap: flat });
+  assert.equal(no.ok, false);
+  assert.match(no.text, /o-1: the prototype changed nothing measurable for it when the request was made/);
+  // measured properly this time; then someone replies with --ops o-99: the check still clears only what it measured
+  const r2 = await request(s.S, [OPS[0]], { snap: fakeSnap("old"), sizes: [{ w: 390, h: 844 }] });
+  commentsStore(s.S).reply(r2.comment, { by: "Claude", text: "also this", ops: ["o-99"] });
+  const yes = await check(s.S, r2.comment, { store, snap: fakeSnap("new") });
+  assert.equal(yes.ok, true, yes.text);
+  assert.deepEqual(store.st.ops.map((o) => o.id), ["o-99"]);
 });
 
 test("real: check — a kept option made real: the page's own code shows what the option showed; then it is discarded", async () => {
