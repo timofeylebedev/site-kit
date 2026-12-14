@@ -141,18 +141,20 @@ test("the Tokens view: a role and a colour into the prototype, refusals in their
     await page.keyboard.press("ArrowUp");
     await held();
     await page.unroute("**/api/proto/ops");
-    await until(() => ops(root).length === 4);
-    assert.deepEqual(ops(root).slice(2).map((o) => o.token), [{ kind: "role", name: "type/h1", px: [32, 76] }, { kind: "role", name: "type/body", px: [16, 20] }]);
-    await page.waitForFunction(() => window.__studio.proto.ops.length === 4, null, { timeout: 15000 });
+    // type/h1 set again replaces its earlier op (proto/store.mjs): the colour, then h1, then body
+    await until(() => ops(root).length === 3);
+    assert.deepEqual(ops(root).map((o) => o.token.kind), ["colour", "role", "role"]);
+    assert.deepEqual(ops(root).slice(1).map((o) => o.token), [{ kind: "role", name: "type/h1", px: [32, 76] }, { kind: "role", name: "type/body", px: [16, 20] }]);
+    await page.waitForFunction(() => window.__studio.proto.ops.length === 3, null, { timeout: 15000 });
 
     // the uses of a token
     await page.click(`${h1} .tk-uses-btn`);
     await page.waitForSelector(`${h1} [data-use]`);
     assert.match(await page.textContent(`${h1} [data-use]`), /\.title/);
 
-    // undo all four: the prototype empty again, the values back
+    // undo all four steps (the journal keeps each): the prototype empty again, the values back
     await page.click(".tk-top h1");
-    for (const n of [3, 2, 1, 0]) {
+    for (const n of [2, 2, 1, 0]) {
       await page.keyboard.press("Control+z");
       await page.waitForFunction((n) => window.__studio.proto.ops.length === n && !!window.__studio.app.state.history?.redo, n, { timeout: 15000 });
     }
