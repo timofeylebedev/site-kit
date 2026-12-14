@@ -161,7 +161,7 @@ headings (below).
 | `off` | names of rules to leave out (`["last-word"]`) | `[]` |
 | `lang` | the language of a text with no `lang` attribute around it | none: such a text gets only the rules for any language |
 | `pages` | (Vite plugin) which pages: file names, a RegExp or a function of the path | every page |
-| `warn` | (Vite plugin) `true`: one line per page with findings, first build only; `false`: silent; `"error"`: the build stops | `true` |
+| `warn` | (Vite plugin) `true`: one line per page with findings, again only when that page's findings change (the dev server and the studio's frames ask for a page many times); `false`: silent; `"error"`: the build stops | `true` |
 
 The word lists (prepositions, units, labels…) are the kit's, not a site's: a word missing for one site is missing for
 all, so add it in `words.js` with a test.

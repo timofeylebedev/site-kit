@@ -1,0 +1,20 @@
+{
+  "name": "Fixture Coffee",
+  "nav": [
+    { "id": "home", "label": "Home", "href": "" },
+    { "id": "about", "label": "About", "href": "about/" }
+  ],
+  "hero": {
+    "title": "Fresh roast every week",
+    "links": [["Catalog", "#items"], ["About", "about/"], ["Contacts", "#contacts"]]
+  },
+  "about": {
+    "title": "About us",
+    "text": "A small roaster, written by templates from data, so the studio has something real to edit.",
+    "facts": [
+      { "key": "since", "label": "Since", "value": "2019" },
+      { "key": "lots", "label": "Lots a year", "value": "24" },
+      { "key": "cities", "label": "Cities", "value": "3" }
+    ]
+  }
+}

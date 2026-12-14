@@ -60,8 +60,9 @@ export const proto = {
       const ops = (spec.ops || []).filter((o) => o.scope !== "element" || (o.targets || []).some((a) => a.page === page));
       try { sk.preview({ ...spec, ops }); } catch (e) { console.error(e); }
     }
+    emit("proto-preview", spec);                                       // frames of other views (the components page)
   },
-  endPreview() { for (const f of live()) { const sk = skOf(f); if (sk) try { sk.endPreview(); } catch {} } },
+  endPreview() { for (const f of live()) { const sk = skOf(f); if (sk) try { sk.endPreview(); } catch {} } emit("proto-preview", null); },
   async remove(ids, { label } = {}) {
     const res = await api("proto/remove", { ids: [].concat(ids), label });
     if (res.history) { app.state.history = res.history; emit("history"); }

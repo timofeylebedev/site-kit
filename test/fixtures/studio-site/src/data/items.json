@@ -1,0 +1,10 @@
+{
+  "items": [
+    { "slug": "kenya-kisii", "name": "Kenya Kisii", "note": "Blackcurrant, tomato, bright", "price": 890 },
+    { "slug": "ethiopia-bekele", "name": "Ethiopia Bekele", "note": "Jasmine, peach, light", "price": 940, "special": true },
+    { "slug": "brazil-santa-maria", "name": "Brazil Santa Maria", "note": "Nuts, cocoa, dense", "price": 690 },
+    { "slug": "colombia-alta", "name": "Colombia Alta", "note": "Caramel, apple, round", "price": 790 },
+    { "slug": "vietnam-mon", "name": "Vietnam Mon", "note": "Dark chocolate, spice", "price": 590 },
+    { "slug": "q-optimistic", "name": "Q Optimistic", "note": "A blend for milk", "price": 650 }
+  ]
+}

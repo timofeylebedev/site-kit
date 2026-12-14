@@ -6,23 +6,38 @@
 // One browser, launched on first use; at most two pages at a time (AGENTS.md: keep at most two browser contexts).
 import { createRequire } from "node:module";
 import { join } from "node:path";
+import { diagnose, explainLaunch, explain, short } from "./browser.mjs";
 
 // no updater or background requests: a headless browser for pictures has nothing to fetch but the site
 const GL = ["--use-gl=swiftshader", "--enable-unsafe-swiftshader", "--hide-scrollbars", "--disable-component-update", "--disable-background-networking", "--no-pings", "--disable-domain-reliability"];
 
+// a launch that failed is not tried again for this long: a board asks for 20 frames at once, and the browser may be
+// installed while the dev server runs (then the pictures come back without a restart)
+const RETRY_MS = 5000;
+
 export function createShooter(cfg, { baseUrl = () => null, log = () => {}, max = 2 } = {}) {
   let browser = null, launching = null, why = null, busy = 0, lastError = null;
+  let problem = null, failedAt = 0;                                        // problem: browser.mjs's diagnosis of the last failed launch
   const waiting = [];
   const cache = new Map();                                                 // "<page>|<w>x<h>|<gen>" → jpeg
   const launch = async () => {
     if (browser) return browser;
     if (launching) return launching;
+    if (problem && Date.now() - failedAt < RETRY_MS) return null;
     launching = (async () => {
+      const fail = (d) => {
+        const first = !problem || problem.message !== d.message;
+        problem = d; why = short(d); failedAt = Date.now();
+        if (first) log(`shooter: no browser: ${explain(d)}`);
+        return null;
+      };
       let pw;
       try { pw = createRequire(join(cfg.root, "package.json"))("playwright"); }
-      catch { why = "Playwright is not installed in the site (npm install -D playwright)"; return null; }
+      catch { return fail(diagnose(cfg)); }
+      // the launch decides; the diagnosis only explains a failure (a check of files must never keep a browser from starting)
       try { browser = await pw.chromium.launch({ executablePath: process.env.PLAYWRIGHT_CHROMIUM || undefined, args: GL }); }
-      catch (e) { why = `Chromium did not start: ${String(e.message).split("\n")[0]} (npx playwright install chromium)`; return null; }
+      catch (e) { return fail(explainLaunch(cfg, e)); }
+      problem = null; why = null;
       return browser;
     })();
     const b = await launching; launching = null; return b;
@@ -54,7 +69,12 @@ export function createShooter(cfg, { baseUrl = () => null, log = () => {}, max =
   }
 
   return {
+    /** one line: what is wrong and the command that fixes it (null when the browser is fine) */
     why: () => why,
+    /** browser.mjs's diagnosis of the last failed launch: { problem, message, command, commands, … } or null */
+    problem: () => problem,
+    /** the diagnosis in full, for a toast or a terminal: the message, a blank line, the command */
+    explain: () => (problem ? explain(problem) : why),
     lastError: () => lastError,
     /** the first screen of a frame, half size, as JPEG (cached by the server's generation of the look) */
     async snap(path, w, h, gen) {
