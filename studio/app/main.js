@@ -7,6 +7,7 @@ import { openSend } from "./claude.js";
 import { shell } from "./shell.js";
 import { sel } from "./selection.js";
 import { proto } from "./proto.js";
+import "./structure.js";                                         // the parts: each registers itself on "ready"
 
 const $ = (s) => document.querySelector(s);
 
