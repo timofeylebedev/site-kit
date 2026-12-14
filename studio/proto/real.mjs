@@ -469,7 +469,9 @@ export async function writeTokens(S, ops, deps = {}) {
   if (!r.ok) return { ok: false, message: r.message || "the tokens build refused it", written: [], removed: [], ms: r.ms };
   if (viaStore && deps.store) await deps.store.remove(ids, label);
   deps.changed?.();
-  return { ok: true, written: edits.filter((e) => e.from !== e.to).map((e) => ({ file: e.file, path: e.path.join("."), from: e.from, to: e.to })), removed: ids, ms: r.ms, label };
+  // the build's value-only changes of the stylesheets (server.mjs commit): the server keeps Vite's update from the
+  // studio's frames, so the page sets them in each frame itself, as the dock does after an edit
+  return { ok: true, written: edits.filter((e) => e.from !== e.to).map((e) => ({ file: e.file, path: e.path.join("."), from: e.from, to: e.to })), removed: ids, ms: r.ms, label, patches: r.patches || [], hmr: !!r.hmr };
 }
 
 // ── what the browser measures ────────────────────────────────────────────────────────────────────────────────────
@@ -669,6 +671,7 @@ export async function request(S, ops, deps = {}) {
     if (Object.keys(per).length && any) expect.pages[page] = per;
   }
   if (existsSync(shots)) for (const f of readdirSync(shots).sort()) pictures.push(`shots/${f}`);
+  if (!measured && !why && !rest.length) why = "nothing to measure before the code: an option is compared with the code element by element at the check";
   if (!measured && !why) why = deps.shooter?.why?.() || (deps.snap || deps.shooter ? "the pages could not be loaded" : "no browser was given");
 
   const comments = deps.comments || commentsStore(S);
