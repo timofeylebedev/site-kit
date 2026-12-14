@@ -175,7 +175,7 @@ export function createBoard(canvas, world, labels) {
       snapsLoading--; f.snapGen = gen; placeholder(f);
       if (app.state.snaps === false) return;
       app.state.snaps = false;
-      fetch(img.src).then((r) => r.json()).catch(() => ({})).then((r) => emit("snaps-off", r.error || ""));
+      fetch(img.src).then((r) => r.json()).catch(() => ({})).then((r) => emit("snaps-off", { why: r.error || "", command: r.command || "" }));
     };
     img.src = `${app.route}api/snap?page=${encodeURIComponent(f.page)}&w=${f.w}&h=${f.h}&g=${gen}`;
   }
