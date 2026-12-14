@@ -3,8 +3,10 @@ import { app, api, on, emit, toast, store, esc } from "./state.js";
 import { createBoard } from "./board.js";
 import { createDock } from "./dock.js";
 import { initPanel } from "./panel.js";
-import { inspect } from "./inspect.js";
 import { openSend } from "./claude.js";
+import { shell } from "./shell.js";
+import { sel } from "./selection.js";
+import { proto } from "./proto.js";
 
 const $ = (s) => document.querySelector(s);
 
@@ -15,8 +17,11 @@ async function start() {
   $("#site").textContent = app.state.site;
   document.title = `${app.name} · ${app.state.site}`;
 
+  // ── the shell: views in the middle, panels left and right (CONTRACTS.md §8) ──
+  shell.init();
   // ── the board ──
   const board = createBoard($("#canvas"), $("#world"), $("#labels"));
+  shell.view("board", { title: "Board", el: $("#board-view"), order: 0, show: () => requestAnimationFrame(() => board.apply()) });
   let current = { name: "", pages: [], sizes: [] };
   app.board = Object.assign(board, {
     sizesList: () => current.sizes, pagesCount: () => current.pages.length, sizesCount: () => current.sizes.length,
@@ -40,7 +45,7 @@ async function start() {
 
   // ── the dock and the panel ──
   const dock = createDock($("#dock-body"), board);
-  initPanel($("#side"), dock.editors);
+  shell.right("inspect", { title: "Inspect", order: 20, mount: (el) => initPanel(el, dock.editors) });
   openBoard(store.get("board", app.state.board || "default"));
 
   // ── modes: E switches; held, it peeks at the other mode until let go ──
@@ -55,29 +60,24 @@ async function start() {
   document.querySelector(".seg").addEventListener("click", (e) => { const b = e.target.closest("button"); if (b) setMode(b.dataset.mode); });
   let eDown = 0, peeking = false, peekTimer = 0;
 
-  // ── selection ──
-  function pick(frame, el) {
-    if (!frame || !el) return clearSelection();
-    let info;
-    try { info = inspect(frame, el); } catch (e) { console.error(e); toast("Could not read that element", { kind: "err", detail: String(e.message) }); return; }
-    app.selection = { page: frame.page, selector: info.selector, kind: info.kind, frameId: frame.id, info, el, frame };
-    board.select({ page: frame.page, selector: info.selector, kind: info.kind, frameId: frame.id });
-    board.reveal();
-    emit("selection", app.selection);
-  }
-  function clearSelection() { app.selection = null; board.select(null); emit("selection", null); }
-  on("pick", (p) => (p ? pick(p.frame, p.el) : clearSelection()));
-  on("select-parent", () => { const s = app.selection; if (!s) return; const p = s.el.parentElement; if (p && p.tagName !== "HTML") pick(s.frame, p); });
-  const selectChild = () => { const s = app.selection; if (!s) return; const c = s.el.firstElementChild; if (c) pick(s.frame, c); };
-  // after an edit, or when the frame reloads, read the element again (its size and rules may have changed)
-  const refresh = () => {
-    const s = app.selection; if (!s) return;
-    const f = board.byId(s.frameId); const doc = f && f.doc(); let el = null;
-    try { el = doc && doc.querySelector(s.selector); } catch {}
-    if (el) pick(f, el);
-  };
+  // ── selection (app/selection.js): click selects, ⇧-click adds or takes away; the same elements in every frame ──
+  function clearSelection() { sel.clear(); }
+  on("selection", (s) => { board.select(s); if (s) board.reveal(); });
+  on("pick", (p) => { if (!p) return sel.clear(); if (p.add) sel.toggle([p.frame, p.el]); else sel.set([[p.frame, p.el]]); });
+  const relative = (fn) => { const s = sel.primary; if (!s) return false; const n = fn(s.el); if (!n || n.tagName === "HTML" || n.tagName === "HEAD") return false; sel.set([[s.frame, n]]); return true; };
+  const visible = (n, step) => { while (n && (n.tagName === "SCRIPT" || n.tagName === "STYLE" || n.tagName === "TEMPLATE" || n.tagName === "LINK")) n = n[step]; return n; };
+  // Esc: the parent (from <body>: nothing); ↵: the first child; ⇥ / ⇧⇥: the next / previous sibling
+  shell.key("escape", () => { if (!sel.primary) return false; if (sel.primary.el.tagName === "BODY" || !relative((el) => el.parentElement)) sel.clear(); }, { help: "Select the parent (from the page: nothing)", frames: true });
+  shell.key("shift+enter", () => relative((el) => el.parentElement) || false, { help: "Select the parent" });
+  shell.key("enter", () => relative((el) => visible(el.firstElementChild, "nextElementSibling")) || false, { help: "Select the first child" });
+  shell.key("tab", () => relative((el) => visible(el.nextElementSibling, "nextElementSibling") || visible(el.parentElement?.firstElementChild, "nextElementSibling")) || false, { help: "Select the next sibling" });
+  shell.key("shift+tab", () => relative((el) => { let n = el.previousElementSibling; while (n && /^(SCRIPT|STYLE|TEMPLATE|LINK)$/.test(n.tagName)) n = n.previousElementSibling; return n || el.parentElement?.lastElementChild; }) || false, { help: "Select the previous sibling" });
+  on("select-parent", () => relative((el) => el.parentElement));
+  // after an edit, or when the frame reloads, read the elements again (their sizes and rules may have changed)
+  const refresh = () => sel.refresh(board);
   on("timing", () => setTimeout(refresh, 60));
-  on("frame-live", (f) => { if (app.selection && f.id === app.selection.frameId) setTimeout(refresh, 100); });
+  on("proto", () => setTimeout(refresh, 60));
+  on("frame-live", (f) => { if (sel.items.some((i) => i.frame.id === f.id)) setTimeout(refresh, 100); });
   on("claude", () => openSend());
   on("snaps-off", (why) => toast("Sleeping frames show their size only: the server could not take pictures", { kind: "err", detail: `${why || "No browser."}\nLive frames work as usual; Send to Claude and shoot need the same browser.` }));
 
@@ -88,8 +88,22 @@ async function start() {
     $("#undo").title = h.undo ? `Undo «${h.undo}» (⌘Z)` : "Undo (⌘Z)"; $("#redo").title = h.redo ? `Redo «${h.redo}» (⇧⌘Z)` : "Redo (⇧⌘Z)";
   };
   on("history", drawHistory); drawHistory();
-  $("#undo").onclick = () => dock.editors.undo();
-  $("#redo").onclick = () => dock.editors.redo();
+  // a step of the scale or the colours files goes through the dock (its previews and patches); a step of the prototype
+  // is the server's journal, then the prototype read again
+  async function undo(dir) {
+    const h = app.state.history || {};
+    if (!h[dir]) { toast(`Nothing to ${dir}`, { ms: 1400 }); return; }
+    if (h[dir + "Tokens"]) return dock.editors[dir]();
+    const r = await api(dir, {});
+    if (r.history) app.state.history = r.history;
+    emit("history");
+    if (!r.ok) { toast(r.message || `Could not ${dir}`, { kind: "err" }); return; }
+    await proto.load();
+    toast(`${dir === "undo" ? "Undone" : "Redone"}: ${r.label}`, { ms: 1600 });
+  }
+  app.undo = undo;
+  $("#undo").onclick = () => undo("undo");
+  $("#redo").onclick = () => undo("redo");
 
   // ── the toolbar ──
   const dockEl = $("#dock");
@@ -159,7 +173,7 @@ async function start() {
 
   function help() {
     const modal = $("#modal");
-    const keys = [["E", "Switch edit ⇄ live; hold to peek at the other mode"], ["Space + drag", "Pan (also the middle button, or a drag on the empty canvas)"], ["Scroll", "Over a frame: scroll its page · elsewhere: pan"], ["⌘ + scroll / pinch", "Zoom about the pointer"], ["⇧1 · ⇧2 · ⇧0", "Fit the board · zoom to the selection · 100%"], ["⌘+ · ⌘−", "Zoom in · out"], ["Click (edit)", "Select an element; the same element is marked in every frame"], ["⇧↵ · ↵", "Select the parent · the first child"], ["Esc", "Clear the selection, close a menu"], ["⌘Z · ⇧⌘Z", "Undo · redo the studio's own edits (scale and colours)"], ["↑ ↓ on a chart handle", "Move a role's end along the ladder (⇧: three steps)"], ["S", "Show or hide the scale"], ["B", "Boards"], ["C", "Send to Claude"], ["?", "This list"]];
+    const keys = [["E", "Switch edit ⇄ live; hold to peek at the other mode"], ["Space + drag", "Pan (also the middle button, or a drag on the empty canvas)"], ["Scroll", "Over a frame: scroll its page · elsewhere: pan"], ["⌘ + scroll / pinch", "Zoom about the pointer"], ["⇧1 · ⇧2 · ⇧0", "Fit the board · zoom to the selection · 100%"], ["⌘+ · ⌘−", "Zoom in · out"], ["Click (edit)", "Select an element; the same element is marked in every frame"], ["⇧-click", "Add an element to the selection, or take it away"], ["Esc · ↵ · ⇥ · ⇧⇥", "Select the parent · the first child · the next · the previous sibling"], ["⌘Z · ⇧⌘Z", "Undo · redo every change of the studio (the prototype, the scale, the colours)"], ["↑ ↓ on a chart handle", "Move a role's end along the ladder (⇧: three steps)"], ["S", "Show or hide the scale"], ["B", "Boards"], ["⇧C", "Send to Claude"], ["?", "This list"], ...shell.keys().filter(([c]) => !/^(escape|enter|shift\+enter|tab|shift\+tab)$/.test(c)).map(([c, h]) => [c.replace("mod+", "⌘").replace("alt+", "⌥").replace("shift+", "⇧").toUpperCase(), h])];
     modal.innerHTML = `<div class="dialog" role="dialog" aria-modal="true" aria-label="Shortcuts"><header><h2>Shortcuts</h2></header><div class="keys">${keys.map(([k, v]) => `<span><kbd>${esc(k)}</kbd></span><span>${esc(v)}</span>`).join("")}</div><footer><button type="button" class="btn primary" id="hk">Done</button></footer></div>`;
     modal.hidden = false;
     const close = () => { modal.hidden = true; modal.innerHTML = ""; removeEventListener("keydown", k, true); };
@@ -184,8 +198,9 @@ async function start() {
         return;
       }
       if (e.code === "Space" && !mod) { if (fromFrame && app.mode === "live" && !board.isSpace()) { /* live: Space pans too */ } e.preventDefault(); if (!e.repeat) board.setSpace(true); return; }
-      if (mod && e.code === "KeyZ") { e.preventDefault(); (e.shiftKey ? dock.editors.redo : dock.editors.undo)(); return; }
-      if (mod && e.code === "KeyY") { e.preventDefault(); dock.editors.redo(); return; }
+      if (mod && e.code === "KeyZ") { e.preventDefault(); undo(e.shiftKey ? "redo" : "undo"); return; }
+      if (mod && e.code === "KeyY") { e.preventDefault(); undo("redo"); return; }
+      if (shell.runKey(e, fromFrame)) return;                        // the parts' keys (shell.key)
       if (mod && (e.key === "=" || e.key === "+")) { e.preventDefault(); board.zoomBy(1.25); return; }
       if (mod && e.key === "-") { e.preventDefault(); board.zoomBy(0.8); return; }
       if (mod && e.key === "0") { e.preventDefault(); board.zoomTo(1); return; }
@@ -193,12 +208,11 @@ async function start() {
       if (e.shiftKey && e.code === "Digit1") { e.preventDefault(); board.fit(); return; }
       if (e.shiftKey && e.code === "Digit2") { e.preventDefault(); board.zoomSelection(); return; }
       if (e.shiftKey && e.code === "Digit0") { e.preventDefault(); board.zoomTo(1); return; }
-      if (e.key === "Escape") { if (app.selection) { e.preventDefault(); clearSelection(); } return; }
+      if (e.key === "Escape") return;
       if (fromFrame && app.mode === "live") return;                   // the site's own keys stay the site's
-      if (e.key === "Enter" && app.selection) { e.preventDefault(); e.shiftKey ? emit("select-parent") : selectChild(); return; }
       if (e.key === "?") { e.preventDefault(); help(); return; }
       if (e.code === "KeyS" && !e.shiftKey) { e.preventDefault(); setDock(dockEl.classList.contains("closed")); return; }
-      if (e.code === "KeyC" && !e.shiftKey) { e.preventDefault(); openSend(); return; }
+      if (e.code === "KeyC" && e.shiftKey) { e.preventDefault(); openSend(); return; }
       if (e.code === "KeyB" && !e.shiftKey) { e.preventDefault(); openBoards(); return; }
     },
     up(e) {
@@ -220,6 +234,7 @@ async function start() {
   const es = new EventSource(app.route + "api/events");
   es.onmessage = async (m) => {
     const ev = JSON.parse(m.data);
+    if (ev.type === "proto") { emit("proto-gen", ev.gen); return; }
     if (ev.gen) { app.state.gen = Math.max(app.state.gen, ev.gen); emit("gen", app.state.gen); }
     if (ev.type === "external") {
       const s = await api("state");
@@ -232,8 +247,21 @@ async function start() {
   es.onerror = () => { if (!start.lost) { start.lost = true; toast("Lost the dev server: is it still running?", { kind: "err" }); } };
   es.onopen = () => { if (start.lost) { start.lost = false; toast("Back on the dev server"); } };
 
+  // ── the prototype: the pill counts what is changed but not in the code; its menu is the parts' (make it real) ──
+  const drawProto = () => {
+    const n = proto.ops.length, b = $("#proto-btn");
+    b.hidden = !n; $("#proto-n").textContent = `Prototype · ${n}`;
+    b.title = `The prototype: ${n} change${n === 1 ? "" : "s"} made in the studio or by Claude, not yet in the code`;
+  };
+  proto.on(drawProto);
+  $("#proto-btn").onclick = () => emit("proto-menu", $("#proto-btn"));
+  await proto.load();
+  drawProto();
+  if (![...document.querySelectorAll("#left-body > .pane")].length) document.body.classList.add("no-left");
+  on("left-added", () => document.body.classList.remove("no-left"));
+
   emit("ready");
-  window.__studio = { app, board, dock, openBoard };                            // for tests and the curious
+  window.__studio = { app, board, dock, openBoard, shell, sel, proto };                            // for tests and the curious
 }
 
 start().catch((e) => { console.error(e); toast("The studio did not start", { kind: "err", detail: String(e.stack || e) }); });
