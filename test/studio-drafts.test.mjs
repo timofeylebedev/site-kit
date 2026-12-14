@@ -9,10 +9,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import http from "node:http";
 import { loadConfig } from "../lib/config.mjs";
-import { draftsStore, select, normPage, slugOf, dress, serve, findNode, anchorOfNode, looksLikeSelector, viteRootOf, draftOf } from "../studio/drafts.mjs";
+import { draftsStore, sameSection, select, normPage, slugOf, dress, serve, findNode, anchorOfNode, looksLikeSelector, viteRootOf, draftOf } from "../studio/drafts.mjs";
 import { createServer } from "../studio/server.mjs";
 import { run } from "../studio/commands/drafts.mjs";
 import { parse } from "parse5";
+import { settingsOf } from "../studio/settings.mjs";
+import protoRoutes, { targetPage } from "../studio/routes/proto.mjs";
 
 const sk = (file, line, k) => ` data-sk="src/templates/${file}:${line}:1" data-sk-k="${k}"`;
 const LAYOUT = (main, title = "Home — Test") => `<!doctype html>
@@ -98,6 +100,20 @@ test("drafts: an anchor in a parsed page (k, items outermost first, n) finds its
   assert.equal(findNode(doc, { path: "main#main > section.hero > h1.hero__title" }), select(doc, ".hero__title")[0]);
 });
 
+test("drafts: a <template>'s content is not counted, as the browser does not count it (an anchor's n)", () => {
+  // the same key inside a <template> before the two cards: the browser's querySelectorAll (anchor.js stampPlaces) never
+  // sees it, so the first card is n 0 there and must be here too
+  const tpl = `<template${sk("home.mjs", 7, "promo|template|0")}><p class="card"${sk("home.mjs", 10, "promo|p.card|0")}>t</p></template>`;
+  const doc = parse(LAYOUT(HOME_MAIN.replace('<p class="card"', tpl + '<p class="card"')), { sourceCodeLocationInfo: true });
+  const cards = select(doc, ".card");
+  assert.equal(cards.length, 2, "the template's card is not an element of the page");
+  assert.equal(select(doc, "template").length, 1, "the template itself is");
+  assert.equal(anchorOfNode(doc, cards[0], "").n, 0);
+  assert.equal(anchorOfNode(doc, cards[1], "").n, 1);
+  assert.equal(findNode(doc, { k: "promo|p.card|0", items: [], n: 0 }), cards[0]);
+  assert.equal(findNode(doc, { k: "promo|p.card|0", items: [], n: 1 }), cards[1]);
+});
+
 test("drafts: an option of a section is its outer HTML only; served, the page is the original until it is edited", async () => {
   const root = site(), cfg = await loadConfig(root);
   const s = draftsStore(cfg, { viteRoot: join(root, "src") });
@@ -165,6 +181,60 @@ test("drafts: a draft's page takes its base page's ops too, but not those inside
     assert.deepEqual([pl.page, pl.ops.map((x) => x.id), pl.base, pl.section, pl.without], [`draft:${opt.id}`, ["o-card", "o-mine"], "", true, ["o-title", "o-move"]]);
     assert.deepEqual((await srv.payload("")).ops.map((x) => x.id), ["o-card", "o-title", "o-move"], "the page itself: unchanged");
   } finally { srv.close(); }
+});
+
+test("drafts: a selector on a draft's page is found at the draft's own address; only the site's pages and drafts that exist", async () => {
+  const root = site(), cfg = await loadConfig(root), S = settingsOf(cfg);
+  const s = draftsStore(cfg, { viteRoot: join(root, "src") });
+  const d = s.createOption("catalog/", null, "Calm");
+  // the translation: draft:<id> → its page and ?sk-draft=<id>; a listed page as it is; anything else refused
+  assert.deepEqual(targetPage(S, `draft:${d.id}`, (id) => s.get(id)), { path: "catalog/", query: "sk-draft=catalog-calm" });
+  assert.deepEqual(targetPage(S, "catalog/", () => null), { path: "catalog/", query: "" });
+  assert.deepEqual(targetPage(S, "", () => null), { path: "", query: "" });
+  for (const bad of ["https://example.com/", "//example.com/", "http:x", "nope/", "../", "/catalog/"]) assert.throws(() => targetPage(S, bad, () => null), /no page/, bad);
+  assert.throws(() => targetPage(S, "draft:nope", (id) => s.get(id)), /no draft «nope»/);
+  // through the route (POST proto/ops), with a stand-in browser that says where it was asked to open
+  const calls = [], added = [];
+  const ctx = {
+    S, cfg, json: (res, code, body) => ({ code, body }), tokens: () => null, protoChanged() {}, pgen: () => 1, history: () => [],
+    store: { add: (ops) => { added.push(...ops); return { ok: true, ops }; } },
+    shooter: { evaluate: async (path, w, h, script, o = {}) => { calls.push({ path, query: o.query, page: /anchorOf\(el, ("[^"]*")\)/.exec(script)?.[1] }); return [{ page: "draft:catalog-calm", k: "catalog|h1|0", n: 0 }]; }, why: () => null, lastError: () => null },
+  };
+  const R = protoRoutes(ctx);
+  const ok = await R["POST proto/ops"]({}, {}, { body: { add: [{ kind: "text", target: { page: `draft:${d.id}`, selector: "h1" }, text: "Новое" }] } });
+  assert.equal(ok.code, 200, JSON.stringify(ok.body));
+  assert.deepEqual(calls, [{ path: "catalog/", query: "sk-draft=catalog-calm", page: '"draft:catalog-calm"' }], "the draft's page and ?sk-draft, the anchor still on draft:<id>");
+  assert.equal(added[0].target.page, "draft:catalog-calm");
+  for (const page of ["https://example.com/", "draft:nope", "gone/"]) {
+    const r = await R["POST proto/ops"]({}, {}, { body: { add: [{ kind: "text", target: { page, selector: "h1" }, text: "x" }] } });
+    assert.equal(r.code, 400, page); assert.match(r.body.message, /no (page|draft)/);
+  }
+  assert.equal(calls.length, 1, "a refused page never opens a browser");
+});
+
+test("drafts: keeping an option un-keeps only the options of the very same section (one helper writes several)", async () => {
+  const root = site(), cfg = await loadConfig(root);
+  const s = draftsStore(cfg, { viteRoot: join(root, "src") });
+  // the two cards: one key (promo|p.card|0), n 0 and 1; the two links' items: one key, other items
+  const a = s.createOption("", ".promo p:nth-of-type(1)", "first"), b = s.createOption("", ".promo p:nth-of-type(2)", "second");
+  const a2 = s.createOption("", ".promo p:nth-of-type(1)", "first again");
+  const l1 = s.createOption("", "li[data-sk-ik='0=Каталог']", "catalog"), l2 = s.createOption("", "li[data-sk-ik='0=Контакты']", "contacts");
+  assert.equal(a.section.k, b.section.k, "one helper's key");
+  assert.equal(sameSection(a.section, b.section), false);
+  assert.equal(sameSection(a.section, a2.section), true);
+  assert.equal(sameSection(l1.section, l2.section), false, "the same key and n, other data");
+  assert.equal(sameSection(null, null), true); assert.equal(sameSection(a.section, null), false);
+  assert.equal(sameSection({ path: "main > section" }, { path: "main > section" }), true, "no key: by its path");
+  assert.equal(sameSection({ path: "main > section" }, { path: "main > div" }), false);
+  s.keep(a.id); s.keep(b.id); s.keep(l1.id); s.keep(l2.id);
+  assert.deepEqual([a, b, l1, l2].map((x) => s.get(x.id).kept), [true, true, true, true], "each card and each link keeps its own option");
+  s.keep(a2.id);
+  assert.deepEqual([a, a2, b].map((x) => s.get(x.id).kept), [false, true, true], "the same card: the other option of it goes; the other card's stays");
+  // the board (app/drafts.js) groups and dims options by the same rule: its key function agrees with sameSection
+  const line = readFileSync(new URL("../studio/app/drafts.js", import.meta.url), "utf8").split("\n").find((l) => l.startsWith("const sectionKey = "));
+  const sectionKey = new Function(`${line}; return sectionKey;`)();
+  const all = [a, b, a2, l1, l2].map((x) => x.section).concat([null, { path: "main > section" }, { path: "main > div" }]);
+  for (const x of all) for (const y of all) assert.equal(sectionKey(x) === sectionKey(y), sameSection(x, y), `${JSON.stringify(x?.k ?? x)} / ${JSON.stringify(y?.k ?? y)}`);
 });
 
 test("drafts: what cannot be made says why", async () => {

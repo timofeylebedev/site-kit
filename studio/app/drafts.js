@@ -37,7 +37,10 @@ const sectionName = (d) => {
   return (c ? c.split("__")[0] : s.tag || "section").replace(/-/g, " ");
 };
 const shortName = (d) => { const n = String(d.name || d.id).replace(/^option\s+/i, ""); return n.length === 1 ? n.toLowerCase() : n; };
-const group = (d) => `${d.kind}|${d.page}|${d.section?.k || d.section?.path || ""}`;
+// the same section as drafts.mjs sameSection decides it: its key, its data items (an item by its own key in its list,
+// else its pointer) and its place among those; a section without a key by its path (one helper writes several sections)
+const sectionKey = (s) => (!s ? "" : s.k ? `${s.k}|${(s.items || []).map((x) => (x.ik ? `${String(x.ptr || "").replace(/\/[^/]*$/, "")}|${x.ik}` : x.ptr)).join(">")}|${s.n || 0}` : `path:${s.path || ""}`);
+const group = (d) => `${d.kind}|${d.page}|${sectionKey(d.section)}`;
 const urlOf = (d) => `/${d.page}?sk-draft=${d.id}`;
 
 function titleOf(d) {

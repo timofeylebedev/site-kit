@@ -15,9 +15,10 @@ import { settingsOf } from "../studio/settings.mjs";
 import { createServer } from "../studio/server.mjs";
 import { createShooter } from "../studio/shooter.mjs";
 import { commentsStore } from "../studio/comments.mjs";
+import { invalid } from "../studio/proto/store.mjs";
 import {
   plan, writeTokens, request, check, compare, masks, probesOf, pagesOf, keyOf, itemOf, srcOf, nameOf, declsAt, rolePath,
-  resolveIn, checkSizes, anchorScript, keptOptions, shooterSnap,
+  resolveIn, checkSizes, anchorScript, keptOptions, shooterSnap, sameChildren, tokenEdits,
 } from "../studio/proto/real.mjs";
 
 const SCALE = `{
@@ -96,6 +97,17 @@ test("real: the little helpers (keys, items, places, names, declarations, roles,
   assert.equal(checkSizes(S, "all").length, 6);
 });
 
+test("real: resolveIn counts as the browser does: a <template>'s content is left out", async () => {
+  const { parse } = await import("parse5");
+  const k = "src/templates/home.mjs|promo|p.card|0", at = ' data-sk="src/templates/home.mjs:3:1" data-sk-k="' + k + '"';
+  const tree = parse(`<!doctype html><html><body><template><p class="card"${at}>t</p></template><p class="card"${at}>a</p><p class="card"${at}>b</p></body></html>`);
+  const card = (n) => ({ page: "", k, src: "src/templates/home.mjs:3:1", items: [], n, tag: "p", classes: ["card"] });
+  const first = resolveIn(tree, card(0)), second = resolveIn(tree, card(1));
+  assert.equal(first.all, 2, "two cards on the page, not three");
+  assert.equal(first.el.childNodes[0].value, "a");
+  assert.equal(second.el.childNodes[0].value, "b");
+});
+
 test("real: plan — tokens, components, elements (refreshed from today's source), structure, text, kept options", async () => {
   const s = await site();
   assert.equal(resolveIn(null, contacts), null);
@@ -130,6 +142,21 @@ test("real: plan — tokens, components, elements (refreshed from today's source
   const made = await plan(s.S, [{ id: "o-9", kind: "style", scope: "element", targets: [{ ...note, p: "o-8:0" }], props: { color: { value: "red", off: true } } }]);
   assert.match(made.items[0].notes[0], /made by o-8, which is not picked/);
   assert.match(made.items[0].code, /off the system/);
+});
+
+test("real: a token op names its token, never a file or a path: refused when made, and read nowhere when already there", async () => {
+  const s = await site();
+  const bad = { id: "o-t", kind: "style", scope: "token", token: { kind: "role", name: "type/h1", file: "../../../package.json", path: ["name"], value: "x" } };
+  assert.match(invalid(bad), /not by a file or a path/);
+  assert.match(invalid({ ...bad, token: { kind: "colour", name: "ink", value: "#000000", path: ["colors", "ink"] } }), /not by a file or a path/);
+  assert.equal(invalid({ ...bad, token: { kind: "role", name: "type/h1", px: [28, 56] } }), null, "a named token is still fine");
+  const R = { json: () => { throw new Error("read"); } };
+  assert.throws(() => tokenEdits(s.S, bad, R), /not by a file or a path/);
+  // the plan (GET real/plan) of a prototype that holds one: a line that says why, and no file read outside the site's own
+  const reads = [];
+  const P = await plan(s.S, [bad], { read: (f) => { reads.push(f); return readFileSync(join(s.root, f), "utf8"); } });
+  assert.match(P.items[0].error, /not by a file or a path/);
+  assert.ok(!reads.some((f) => f.includes("package.json")), reads.join(", "));
 });
 
 test("real: writeTokens — written as text and built; refused → nothing changes and the ops stay", async () => {
@@ -193,6 +220,29 @@ test("real: request — a folder (request.md first, request.json) and a make-rea
   assert.equal((await request(s.S, OPS.filter((o) => o.scope === "token"))).id, null, "only tokens: nothing for Claude");
 });
 
+test("real: request — whole or not there: a throw on the way leaves no half-made folder and no comment", async () => {
+  const s = await site();
+  const rest = OPS.filter((o) => o.scope !== "token");
+  const now = new Date(2026, 11, 14, 21, 0, 0), dir = join(s.root, "design/requests");
+  const folders = () => (existsSync(dir) ? readdirSync(dir) : []);
+  const comments = () => (existsSync(join(s.root, "design/comments")) ? readdirSync(join(s.root, "design/comments")) : []);
+  // before the comment: a broken plan
+  await assert.rejects(request(s.S, rest, { now, plan: { items: null } }));
+  assert.deepEqual(folders(), []);
+  // the comment cannot be made
+  await assert.rejects(request(s.S, rest, { now, comments: { create: () => { throw new Error("no comments"); } } }), /no comments/);
+  assert.deepEqual(folders(), []);
+  // after the comment and request.json: request.md cannot be written (a plan without its groups)
+  const P = await plan(s.S, rest);
+  await assert.rejects(request(s.S, rest, { now, plan: { items: P.items } }));
+  assert.deepEqual(folders(), [], "the folder is gone with what was written in it");
+  assert.deepEqual(comments(), [], "and the comment made for it");
+  // and a whole one still is whole
+  const r = await request(s.S, rest, { now });
+  assert.deepEqual(folders(), [r.id]);
+  assert.ok(existsSync(join(dir, r.id, "request.md")) && existsSync(join(dir, r.id, "request.json")));
+});
+
 test("real: probes and pages — what is read on which element", () => {
   const p = probesOf(OPS, "");
   assert.deepEqual(p.map((x) => [x.op, x.kind]), [["o-1", "style"], ["o-2", "component"], ["o-5", "structure"], ["o-6", "text"]]);
@@ -230,6 +280,26 @@ test("real: compare — equal passes; a different value or a missing element doe
   // a component with no instance on this page: neither
   assert.deepEqual(compare([probes[3]], null, [{ found: 0, values: [] }], [{ found: 0, values: [] }]), { diffs: [], reached: [] });
   assert.equal(compare([{ ...probes[3], cannot: "a state" }], null, [{}], [{}]).diffs[0].kind, "cannot");
+});
+
+test("real: compare — structure: the code may add a modifier class where the prototype styled the element, nothing else", () => {
+  // a move and a style op on one element: the prototype showed a.x (styled through data-sk-s), the clean code a.x.x--lavender
+  assert.equal(sameChildren(["p.n", "a.x.x--lavender"], ["p.n", "a.x"]), true);
+  assert.equal(sameChildren(["a.x"], ["a.x"]), true);
+  assert.equal(sameChildren(["a.x.x--lavender.y--big"], ["a.x.y--big"]), true, "a modifier the prototype showed stays, another is added");
+  assert.equal(sameChildren(["p.n"], ["p.n", "a.x"]), false, "a child less");
+  assert.equal(sameChildren(["p.n", "a.x", "a.x"], ["p.n", "a.x"]), false, "a child more");
+  assert.equal(sameChildren(["span.x"], ["a.x"]), false, "another tag");
+  assert.equal(sameChildren(["a"], ["a.x"]), false, "a class dropped");
+  assert.equal(sameChildren(["a.x--lavender"], ["a.x"]), false, "the block class dropped, a modifier in its place");
+  assert.equal(sameChildren(["a.x.y"], ["a.x"]), false, "another class that is not a modifier");
+  assert.equal(sameChildren(["a.x.x--lavender", "p.n"], ["p.n", "a.x"]), false, "another order");
+  assert.equal(sameChildren(null, ["a.x"]), false);
+  // through compare: the move with a style op on the same element passes; a real difference still differs
+  const probe = [{ op: "o-5", kind: "structure", parent: note }];
+  const m = { before: [{ found: true, children: ["a.x", "p.n"] }], after: [{ found: true, children: ["p.n", "a.x"] }] };
+  assert.deepEqual(compare(probe, m, [{ found: true, children: ["p.n", "a.x.x--lavender"] }], [{ found: true, children: ["p.n", "a.x"] }]), { diffs: [], reached: ["o-5"] });
+  assert.equal(compare(probe, m, [{ found: true, children: ["a.x.x--lavender", "p.n"] }], [{ found: true, children: ["p.n", "a.x"] }]).diffs[0].kind, "differs");
 });
 
 test("real: masks — an op left in the prototype on the same element and property hides the code", () => {

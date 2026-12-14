@@ -18,7 +18,7 @@
 //
 // Every dependency comes in `deps` (the store, the comments, the shooter, the tokens build), so the routes, the CLI
 // and the tests give their own. What needs no browser (plan, writeTokens) never starts one.
-import { readFileSync, writeFileSync, existsSync, mkdirSync, readdirSync, statSync } from "node:fs";
+import { readFileSync, writeFileSync, existsSync, mkdirSync, readdirSync, statSync, rmSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { createRequire } from "node:module";
 import { pathToFileURL } from "node:url";
@@ -150,8 +150,9 @@ function reader(S, deps = {}) {
 
 // parse5's tree, read as a designer's page
 const attrOf = (el, n) => el?.attrs?.find((a) => a.name === n)?.value ?? null;
+// as the browser's querySelectorAll sees them: a <template>'s content (parse5's .content) is not in the document
 function elementsOf(node, out = []) {
-  for (const c of node.childNodes || []) { if (c.tagName) { out.push(c); elementsOf(c.content || c, out); } }
+  for (const c of node.childNodes || []) { if (c.tagName) { out.push(c); elementsOf(c, out); } }
   return out;
 }
 const itemChain = (el) => { const out = []; for (let n = el; n && n.tagName; n = n.parentNode) if (attrOf(n, "data-sk-item")) out.unshift({ ptr: attrOf(n, "data-sk-item"), ik: attrOf(n, "data-sk-ik") }); return out; };
@@ -216,10 +217,8 @@ export function rolePath(scale, name) {
 /** a token op as edits of primitive values: [{ file, path, from, to }] (a role: its two ends; a colour: its value) */
 export function tokenEdits(S, op, R) {
   const t = op.token || {};
-  if (Array.isArray(t.path) && t.value !== undefined) {
-    const file = t.file || S.scale;
-    return [{ file, path: t.path, from: getIn(R.json(file), t.path), to: t.value }];
-  }
+  // an op already in a prototype that names a file or a path (store.mjs invalid() refuses them now) reads nothing
+  if ("file" in t || "path" in t) throw new Error("a token is named by its kind and name, not by a file or a path");
   if (t.kind === "role") {
     const scale = R.json(S.scale), path = rolePath(scale, t.name);
     if (!path) throw new Error(`no role ${t.name} in ${S.scale}`);
@@ -638,6 +637,19 @@ export async function request(S, ops, deps = {}) {
   for (let n = 2; existsSync(resolve(S.root, S.requests, id)); n++) id = `make-real-${stampOf(now)}-${n}`;
   const rel = `${S.requests}/${id}`, dir = resolve(S.root, rel), shots = join(dir, "shots");
   mkdirSync(dir, { recursive: true });
+  // the folder is whole or not there: a throw on the way (the plan, a picture, the comment, a file) takes it away, and
+  // the comment made for it, before it is passed on
+  const comments = deps.comments || commentsStore(S);
+  let made = null;
+  try { return await requestIn({ S, deps, rest, options, now, id, rel, dir, shots, comments, made: (c) => { made = c; } }); }
+  catch (e) {
+    rmSync(dir, { recursive: true, force: true });
+    if (made) try { const f = comments.fileOf?.(made.id); if (f) rmSync(resolve(S.root, f), { force: true }); } catch {}
+    throw e;
+  }
+}
+
+async function requestIn({ S, deps, rest, options, now, id, rel, dir, shots, comments, made }) {
   const P = deps.plan || await plan(S, rest, { ...deps, options });
   const ids = rest.map((o) => o.id);
 
@@ -674,7 +686,6 @@ export async function request(S, ops, deps = {}) {
   if (!measured && !why && !rest.length) why = "nothing to measure before the code: an option is compared with the code element by element at the check";
   if (!measured && !why) why = deps.shooter?.why?.() || (deps.snap || deps.shooter ? "the pages could not be loaded" : "no browser was given");
 
-  const comments = deps.comments || commentsStore(S);
   const first = rest.find((o) => o.targets?.length || o.target) || null;
   const anchor = first ? (first.targets?.[0] || first.target) : null;
   const instructions0 = `Make these real (${plural(ids.length + options.length, "change", "changes")}): ${P.items.filter((i) => i.writes === "claude").map((i) => i.title).join("; ")}. Read ${rel}/request.md, write them in the site's code as it would be written by hand, then run \`site-kit ${S.slug} real check <this comment's id>\` (request.md names it).`;
@@ -685,6 +696,7 @@ export async function request(S, ops, deps = {}) {
     page: anchor?.page ?? pages[0] ?? "", anchor, point: null, frame: sizes[0] ? { w: sizes[0].w, h: sizes[0].h } : null,
     text: instructions, by: "Tim", forClaude: true, kind: "make-real", request: rel, ops: ids.length ? ids : undefined,
   });
+  made(c);
 
   const req = {
     id, created: now.toISOString(), status: "open", kind: "make-real", site: S.site, comment: c.id,
@@ -779,6 +791,22 @@ export function masks(picked, others) {
   return out;
 }
 
+/** Pure: the code's children (tag + classes, as snapshotInPage's sig writes them) are the prototype's: the same count,
+ *  in the same order, each the same tag with every class the prototype showed. The code may add BEM modifier classes
+ *  (`x--lavender`): the request's rules ask for one where the prototype styled the element through data-sk-s. Any other
+ *  class added, a class dropped, another tag, a child more or less, or another order still differs. */
+export function sameChildren(code, proto) {
+  if (!Array.isArray(code) || !Array.isArray(proto) || code.length !== proto.length) return false;
+  const split = (sig) => { const [tag, ...cls] = String(sig).split("."); return { tag, cls: new Set(cls.filter(Boolean)) }; };
+  return proto.every((w, i) => {
+    const a = split(code[i]), b = split(w);
+    if (a.tag !== b.tag) return false;
+    for (const c of b.cls) if (!a.cls.has(c)) return false;
+    for (const c of a.cls) if (!b.cls.has(c) && !c.includes("--")) return false;
+    return true;
+  });
+}
+
 /**
  * Pure: what differs. `m` is what the request measured on a page at a screen ({ probes, before, after }) or null;
  * `skip` and `full` are this check's two loads of the same probes. → { diffs: [{ op, kind, what, why }], reached: [op] }
@@ -800,7 +828,7 @@ export function compare(probes, m, skip, full) {
       const want = m && a ? a.children : f?.children;
       if (changed) reached.add(p.op);
       if (!s?.found) { if (changed || !m) diffs.push({ op: p.op, kind: "missing", why: "the container was not found on the page" }); return; }
-      if (want && !eq(s.children, want)) diffs.push({ op: p.op, kind: "differs", why: `the container's children are ${s.children.join(" ") || "(none)"}; the prototype shows ${want.join(" ") || "(none)"}` });
+      if (want && !sameChildren(s.children, want)) diffs.push({ op: p.op, kind: "differs", why: `the container's children are ${s.children.join(" ") || "(none)"}; the prototype shows ${want.join(" ") || "(none)"}` });
       return;
     }
     if (p.kind === "component") {

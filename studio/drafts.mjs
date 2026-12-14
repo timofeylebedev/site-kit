@@ -55,7 +55,9 @@ const isEl = (n) => n && n.tagName && n.nodeName !== "#text" && n.nodeName !== "
 const attr = (n, name) => n.attrs?.find((a) => a.name === name)?.value ?? null;
 const classesOf = (n) => (attr(n, "class") || "").split(/\s+/).filter(Boolean);
 const childEls = (n) => (n.childNodes || []).filter(isEl);
-function* walk(n) { for (const c of n.childNodes || []) { if (isEl(c)) { yield c; yield* walk(c); } if (c.content) yield* walk(c.content); } }
+// the elements of the document, as the browser's querySelectorAll sees them: a <template> itself, not its content (parse5
+// keeps that in .content), so an anchor's n is counted as anchor.js's stampPlaces counts it
+function* walk(n) { for (const c of n.childNodes || []) if (isEl(c)) { yield c; yield* walk(c); } }
 // as anchor.js reads an element's text: its words, else its aria-label or alt
 function words(n) { let t = ""; for (const c of n.childNodes || []) t += c.nodeName === "#text" ? c.value : isEl(c) && !["script", "style"].includes(c.tagName) ? words(c) : ""; return t; }
 const textOf = (n) => (words(n).trim() || attr(n, "aria-label") || attr(n, "alt") || "").trim().replace(/\s+/g, " ").slice(0, 60);
@@ -327,7 +329,7 @@ export function draftsStore(cfg, { viteRoot = null, by = "claude" } = {}) {
   /** keep one: it is the one to make real; the other options of the same page or section are no longer kept */
   function keep(id) {
     const d = update(id, (x) => { x.kept = true; x.seen = true; });
-    const same = (x) => x.id !== id && x.kind === d.kind && x.page === d.page && (x.section?.k || x.section?.path || null) === (d.section?.k || d.section?.path || null);
+    const same = (x) => x.id !== id && x.kind === d.kind && x.page === d.page && sameSection(x.section, d.section);
     for (const x of list()) if (x.kept && same(x)) update(x.id, (y) => { y.kept = false; });
     return read(id);
   }
@@ -388,6 +390,15 @@ function markOption(sec, id) {
     out = out.slice(0, at) + ` data-sk-option="${id}"` + out.slice(at);
   }
   return out;
+}
+
+/** the same section of a page: both the whole page (no section), or the whole anchor alike: its key, its data items
+ *  and its place among those (two sections one helper writes share a key and differ by n or items); a section with
+ *  no key by its CSS path */
+export function sameSection(a, b) {
+  if (!a || !b) return !a && !b;
+  if (a.k || b.k) return a.k === b.k && sameItems(a.items || [], b.items || []) && (a.n || 0) === (b.n || 0);
+  return !!a.path && a.path === b.path;
 }
 
 /** the anchors an op points at (targets, a move's place) */

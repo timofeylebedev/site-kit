@@ -42,6 +42,9 @@ export function invalid(op) {
     if (op.scope === "element" && !(Array.isArray(op.targets) && op.targets.length)) return "an element style needs targets";
     if (op.scope === "component" && !op.rule?.selector) return "a component style needs its rule's selector";
     if (op.scope === "token" && !op.token?.kind) return "a token change needs its token";
+    // a token is named (a role, a colour, the range), never a file and a path: the studio writes only the scale and
+    // the colours files, where the name says
+    if (op.token && typeof op.token === "object" && ("file" in op.token || "path" in op.token)) return "a token is named by its kind and name, not by a file or a path";
     if (op.scope !== "token" && (!op.props || !Object.keys(op.props).length)) return "a style needs props";
     for (const [p, v] of Object.entries(op.props || {})) if (!/^-{0,2}[a-z][\w-]*$/i.test(p) || !v || typeof v.value !== "string" || /[{};<]/.test(v.value)) return `a bad property ${p}`;
   }
