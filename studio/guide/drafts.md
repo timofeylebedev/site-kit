@@ -100,9 +100,14 @@ an option of a section when it is to one section.
 `npx site-kit studio page gifts/ "Подарочные наборы"` starts `index.html` from the site's layout: a page of the site
 as deep as the new one (here the first one-folder page, e.g. `catalog/`; `--from business/` picks another) with its
 `<main>` emptied, so the head, the navbar and the footer are the site's own. Fill `<main>` with sections, copying the
-markup of the site's sections (and their grounds: `data-ground` on each section) so the page looks like the site. It
-is served at its own address (`/gifts/?sk-draft=page-gifts`), and appears on the board in a row of its own, marked new
-until Tim has looked at it.
+markup of the site's sections (and their grounds: `data-ground` on each section) so the page looks like the site:
+read it from the dev server's pages (`curl http://localhost:<port>/business/`) or from the templates that write them
+(qq: `src/templates/blocks.mjs` for the shared blocks). Copied markup may keep its `data-sk…` attributes or lose them;
+new markup needs none. `<main>` may take a class of the page's own. It is served at its own address
+(`/gifts/?sk-draft=page-gifts`), and appears on the board in a row of its own, marked new until Tim has looked at it
+(one of its frames on his screen for a moment: an open board does that, your commands do not). Check it whole with
+`npx site-kit studio shoot --page draft:page-gifts --full` (each frame's whole page; a `--selector` shoot of the same
+page writes the same file names, so give each its own `--out`).
 
 ### Listing, keeping, discarding
 

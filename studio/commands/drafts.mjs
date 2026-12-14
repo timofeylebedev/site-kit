@@ -19,7 +19,8 @@ site-kit ${SLUG} page <path> [title] [--from <page>]   a new page from the site'
 site-kit ${SLUG} options [page] [--json]           list the drafts, options and new pages
 site-kit ${SLUG} keep <id> · discard <id>          keep one · discard one (nothing of it is left)
 site-kit ${SLUG} need <id> "<text>" [--clear]      a shared change it would need, waiting for Tim
-  <page>: as in the adapter's pages ("" or home, catalog/, coffee/keniya-kisii/)`;
+  <page>: as in the adapter's pages ("" or home, catalog/, coffee/keniya-kisii/)
+  every one takes --url <dev server> (one not on 5173), so the open board follows at once`;
 
 const VALUED = ["name", "section", "by", "url", "from"];
 function parseArgs(args) {
