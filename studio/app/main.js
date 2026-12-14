@@ -8,6 +8,7 @@ import { shell } from "./shell.js";
 import { sel } from "./selection.js";
 import { proto } from "./proto.js";
 import { initComments } from "./comments.js";
+import "./real.js";                                               // make it real: the pill's menu, the dialog, «Check now» (registers itself)
 
 const $ = (s) => document.querySelector(s);
 
