@@ -359,10 +359,13 @@ async function check(id) {
 function redrawChecks() { if (menu) drawMenu(); if (dlg && dlg.stage !== "plan") drawDialog(); injectThread(); }
 
 // ── «Check now» in a make-real comment's thread (comments.js draws the thread; this adds a row to it) ──
-/** the comment of the open thread: its number in the head is its place in app.comments.list() */
+/** the comment of the open thread: its id (comments.js sets data-id); else its number in the head, its place in
+ *  app.comments.list() */
 function threadComment(el) {
+  const list = app.comments?.list?.() || [];
+  if (el.dataset.id) return list.find((c) => c.id === el.dataset.id) || null;
   const n = parseInt($(".cpop__head .cnum", el)?.textContent || "", 10);
-  return (app.comments?.list?.() || [])[n - 1] || null;
+  return list[n - 1] || null;
 }
 function injectThread() {
   const el = $(".cthread"); if (!el) return;

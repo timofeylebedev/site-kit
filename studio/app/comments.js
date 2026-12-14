@@ -290,6 +290,7 @@ function drawThread({ focus = false } = {}) {
     document.body.appendChild(el);
   }
   el.setAttribute("aria-label", `Comment ${numOf(c)}`);
+  el.dataset.id = c.id;                                              // which comment (real.js adds «Check now» by it)
   const isGone = gone.get(c.id);
   el.innerHTML = `<header class="cpop__head">
       <span class="cnum is-${stateOf(c)}">${numOf(c)}</span>

@@ -256,7 +256,8 @@ async function start() {
 
   // ── the prototype: the pill counts what is changed but not in the code; its menu is the parts' (make it real) ──
   const drawProto = () => {
-    const n = proto.ops.length, b = $("#proto-btn");
+    // the ops and the kept options (an option alone must still have a way to be made real: real.js's menu)
+    const n = proto.ops.length + (app.real?.state?.()?.kept || 0), b = $("#proto-btn");
     b.hidden = !n; $("#proto-n").textContent = `Prototype · ${n}`;
     b.title = `The prototype: ${n} change${n === 1 ? "" : "s"} made in the studio or by Claude, not yet in the code`;
   };
