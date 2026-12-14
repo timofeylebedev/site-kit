@@ -25,6 +25,9 @@ import { pathToFileURL } from "node:url";
 import { setIn, getIn, findKey } from "../jsonedit.mjs";
 import { indexCss, locate, normSelector } from "../cssindex.mjs";
 import { instrument } from "../srcmap/transform.mjs";
+import { commentsStore } from "../comments.mjs";
+import { applyTokenOps } from "./tokens.mjs";
+import { format } from "./store.mjs";
 
 const pad = (n) => String(n).padStart(2, "0");
 const stampOf = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}${pad(d.getSeconds())}`;
@@ -43,14 +46,16 @@ export function srcOf(src) {
   return m ? { file: m[1], line: +m[2], col: +m[3] } : null;
 }
 
-/** an anchor's key as the page writes it (data-sk-k: "fn|sig|n") and the template file it belongs to. The contract's
- *  anchor.k carries the file first ("src/templates/home.mjs|hero|span|0"); the page's attribute does not. */
+/** an anchor's key split into the template file it belongs to and its place in it ("fn|sig|n"): the source map writes
+ *  data-sk-k="<file>|<fn>|<sig>|<n>" (CONTRACTS.md §1); an older page wrote the place alone (the file is then in src) */
 export function keyOf(anchor) {
   if (!anchor || !anchor.k) return null;
-  const parts = String(anchor.k).split("|");
-  if (parts.length >= 4) return { file: parts[0], key: parts.slice(1).join("|") };
-  return { file: srcOf(anchor.src)?.file || null, key: anchor.k };
+  return splitKey(anchor.k, srcOf(anchor.src)?.file || null);
 }
+const splitKey = (k, file = null) => {
+  const parts = String(k).split("|");
+  return parts.length >= 4 ? { file: parts.slice(0, -3).join("|"), key: parts.slice(-3).join("|") } : { file, key: String(k) };
+};
 
 /** "data/site.json#/hero/links/2" → { file, ptr, path: ["hero", "links", 2] } */
 export function itemOf(ptr) {
@@ -121,7 +126,7 @@ function reader(S, deps = {}) {
       const text = file && read(file), parse = text ? await parserOf(S.root) : null;
       if (parse) try {
         const { code } = instrument(text, file, parse);
-        for (const m of code.matchAll(/data-sk="([^"]*)" data-sk-k="([^"]*)"/g)) out.set(m[2], m[1]);
+        for (const m of code.matchAll(/data-sk="([^"]*)" data-sk-k="([^"]*)"/g)) out.set(splitKey(m[2]).key, m[1]);
       } catch {}
       places.set(file, out);
       return out;
@@ -156,7 +161,7 @@ const sameItems = (a, b) => a.length === b.length && a.every((x, i) => (x.ik && 
 export function resolveIn(tree, anchor) {
   const kk = keyOf(anchor);
   if (!tree || !kk) return null;
-  const all = elementsOf(tree).filter((el) => attrOf(el, "data-sk-k") === kk.key && (!kk.file || String(attrOf(el, "data-sk") || "").startsWith(kk.file + ":")));
+  const all = elementsOf(tree).filter((el) => { const k = attrOf(el, "data-sk-k"); return k && splitKey(k).key === kk.key && (!kk.file || String(attrOf(el, "data-sk") || "").startsWith(kk.file + ":")); });
   if (!all.length) return null;
   const items = anchor.items || [];
   let same = all.filter((el) => sameItems(itemChain(el), items));
@@ -229,6 +234,12 @@ export function tokenEdits(S, op, R) {
     if (!path) throw new Error(`no colour ${t.name} in ${S.colours}`);
     const from = getIn(data, path);
     return from === t.value ? [] : [{ file: S.colours, path, from, to: String(t.value).toLowerCase() }];
+  }
+  if (t.kind === "range") {
+    const scale = R.json(S.scale), out = [];
+    for (const k of ["from", "to"]) if (t[k] != null) out.push({ file: S.scale, path: ["range", k], from: getIn(scale, ["range", k]), to: t[k] });
+    for (const k of ["from", "to"]) if (t.height?.[k] != null) out.push({ file: S.scale, path: ["range", "height", k], from: getIn(scale, ["range", "height", k]), to: t.height[k] });
+    return out.filter((e) => e.from !== e.to);
   }
   throw new Error(`a token of kind ${t.kind} is not one the studio can write`);
 }
@@ -416,59 +427,49 @@ export function planText(groups) {
 // ── writing tokens ───────────────────────────────────────────────────────────────────────────────────────────────
 
 /**
- * The token ops written into the site's own files and built. deps: { store, commit } in the server (ctx.commit writes,
- * builds, puts the files back on a refusal and journals the step), or { store, runTokens, read, write } elsewhere.
- * → { ok, written: [{ file, path, from, to }], removed: [ids], message? }
+ * The token ops written into the site's own files and built, as the tokens check applied them on its copy
+ * (tokens.mjs applyTokenOps: only the values' characters change).
+ *   in the server: { store, commit, changed } — ctx.commit writes, builds, puts every file back on a refusal and
+ *     journals the step; the prototype's file goes into the same step, so one undo takes the tokens back into the
+ *     prototype; `changed()` tells the pages (ctx.protoChanged)
+ *   elsewhere: { store, runTokens } — written here, built, put back on a refusal; the ops leave through the store
+ * → { ok, written: [{ file, path, from, to }], removed: [ids], message?, label }
  */
 export async function writeTokens(S, ops, deps = {}) {
   const tok = (ops || []).filter(isToken);
   if (!tok.length) return { ok: true, written: [], removed: [] };
   const rd = deps.read || ((f) => readFileSync(resolve(S.root, f), "utf8"));
-  const texts = new Map(), edits = [];
-  const R = { read: (f) => (texts.has(f) ? texts.get(f) : rd(f)), json: (f) => JSON.parse(texts.has(f) ? texts.get(f) : rd(f)) };
-  try {
-    for (const op of tok) for (const e of tokenEdits(S, op, R)) {      // in order: a later op on the same token wins
-      texts.set(e.file, setIn(R.read(e.file), e.path, e.to));
-      const same = edits.find((x) => x.file === e.file && x.path.join(".") === e.path.join("."));
-      if (same) same.to = e.to; else edits.push({ ...e });
-    }
-  } catch (e) { return { ok: false, message: e.message, written: [], removed: [] }; }
+  const before = { scale: rd(S.scale), colours: S.colours ? rd(S.colours) : null };
+  const after = applyTokenOps(before, tok, S);
+  if (after.error) return { ok: false, message: after.error, written: [], removed: [] };
+  // what changed, value by value, for the answer (the plan's words, from the files as they were)
+  const R = { read: rd, json: (f) => JSON.parse(rd(f)) };
+  const edits = [];
+  for (const op of tok) {
+    let list = []; try { list = tokenEdits(S, op, R); } catch {}
+    for (const e of list) { const same = edits.find((x) => x.file === e.file && x.path.join(".") === e.path.join(".")); if (same) same.to = e.to; else edits.push({ ...e }); }
+  }
   const ids = tok.map((o) => o.id);
   const label = `Make real: ${tok.map((o) => o.label || o.token?.name || o.id).join(", ")}`.slice(0, 120);
-  const changes = [...texts].map(([file, text]) => ({ file, text }));
-  let r;
-  if (deps.commit) r = await deps.commit(changes, label);
-  else {
+  const changes = [{ file: S.scale, text: after.scale }, ...(S.colours ? [{ file: S.colours, text: after.colours }] : [])].filter((c) => c.text !== before[c.file === S.scale ? "scale" : "colours"]);
+  let r, viaStore = true;
+  if (deps.commit) {
+    if (deps.store?.file && deps.store.read) {
+      const p = deps.store.read();
+      changes.push({ file: deps.store.file, text: format({ version: p.version || 1, ops: p.ops.filter((o) => !ids.includes(o.id)) }) });
+      viaStore = false;
+    }
+    r = await deps.commit(changes, label);
+  } else {
     const wr = deps.write || ((f, t) => writeFileSync(resolve(S.root, f), t));
-    const before = changes.map((c) => ({ file: c.file, text: rd(c.file) }));
     for (const c of changes) wr(c.file, c.text);
     r = deps.runTokens ? await deps.runTokens() : { ok: true };
-    if (!r.ok) for (const b of before) wr(b.file, b.text);
+    if (!r.ok) { wr(S.scale, before.scale); if (S.colours) wr(S.colours, before.colours); }
   }
   if (!r.ok) return { ok: false, message: r.message || "the tokens build refused it", written: [], removed: [], ms: r.ms };
-  if (deps.store) await deps.store.remove(ids, label);
+  if (viaStore && deps.store) await deps.store.remove(ids, label);
+  deps.changed?.();
   return { ok: true, written: edits.filter((e) => e.from !== e.to).map((e) => ({ file: e.file, path: e.path.join("."), from: e.from, to: e.to })), removed: ids, ms: r.ms, label };
-}
-
-// ── the comments (design/comments/<id>.json, CONTRACTS.md §7) ───────────────────────────────────────────────────
-// used when the comments store is not given; the same files and fields
-
-export function commentFiles(S) {
-  const dir = resolve(S.root, S.comments);
-  const file = (id) => { if (!/^[\w.-]+$/.test(String(id))) throw new Error(`${id} is not a comment's id`); return join(dir, `${id}.json`); };
-  const read = (id) => { try { return JSON.parse(readFileSync(file(id), "utf8")); } catch { return null; } };
-  const save = (c) => { mkdirSync(dir, { recursive: true }); writeFileSync(file(c.id), JSON.stringify(c, null, 2) + "\n"); return c; };
-  const entryId = (c) => `t-${(c.thread || []).length + 1}`;
-  return {
-    read,
-    create(c) {
-      let id = c.id || `c-${stampOf(new Date())}`;
-      for (let n = 2; existsSync(file(id)); n++) id = `${c.id || `c-${stampOf(new Date())}`}-${n}`;
-      return save({ ...c, id, thread: (c.thread || []).map((t, i) => ({ id: t.id || `t-${i + 1}`, ...t })) });
-    },
-    reply(id, entry) { const c = read(id); if (!c) throw new Error(`no comment ${id}`); c.thread = [...(c.thread || []), { id: entryId(c), at: new Date().toISOString(), ...entry }]; return save(c); },
-    status(id, status) { const c = read(id); if (!c) throw new Error(`no comment ${id}`); c.status = status; return save(c); },
-  };
 }
 
 // ── what the browser measures ────────────────────────────────────────────────────────────────────────────────────
@@ -517,7 +518,7 @@ export function snapshotInPage({ probes, page }) {
   };
   const val = (el, prop) => { const cs = getComputedStyle(el); let v = cs.getPropertyValue(prop).trim(); if (LONG[prop]) v = LONG[prop].map((p) => cs.getPropertyValue(p).trim()).join(" "); return v; };
   const sig = (el) => el.tagName.toLowerCase() + [...el.classList].filter((c) => !c.startsWith("sk-")).map((c) => "." + c).join("");
-  const applied = (() => { try { const a = window.__skProto?.applied?.(); return a ? new Set(Array.isArray(a) ? a : a.ids || Object.keys(a)) : null; } catch { return null; } })();
+  const applied = (() => { try { const a = window.__skProto?.applied?.(); return Array.isArray(a) ? new Set(a.filter((x) => typeof x === "string" || x.ok).map((x) => (typeof x === "string" ? x : x.id))) : null; } catch { return null; } })();
   const find = (a) => { try { return a && A ? A.find(document, a) : null; } catch { return null; } };
   return probes.map((p, i) => {
     if (p.cannot) return { cannot: p.cannot };
@@ -650,15 +651,15 @@ export async function request(S, ops, deps = {}) {
   if (existsSync(shots)) for (const f of readdirSync(shots).sort()) pictures.push(`shots/${f}`);
   if (!measured && !why) why = deps.shooter?.why?.() || (deps.snap || deps.shooter ? "the pages could not be loaded" : "no browser was given");
 
-  const comments = deps.comments || commentFiles(S);
+  const comments = deps.comments || commentsStore(S);
   const first = rest.find((o) => o.targets?.length || o.target) || null;
   const anchor = first ? (first.targets?.[0] || first.target) : null;
   const instructions = `Make these real (${plural(ids.length + options.length, "change", "changes")}): ${P.items.filter((i) => i.writes === "claude").map((i) => i.title).join("; ")}. Read ${rel}/request.md, write them in the site's code as it would be written by hand, then run \`site-kit ${S.slug} real check <this comment's id>\` (request.md names it).`;
+  // made before the folder's files: the comments store then adds no «Answering» part of its own to request.md (a
+  // make-real comment is marked done by the check, not by hand)
   const c = comments.create({
-    created: now.toISOString(), by: "Tim", page: anchor?.page ?? pages[0] ?? "", anchor, point: null,
-    frame: sizes[0] ? { w: sizes[0].w, h: sizes[0].h } : null, forClaude: true, status: "open", kind: "make-real",
-    request: rel, ops: ids, options: options.map((d) => d.id),
-    thread: [{ by: "Tim", at: now.toISOString(), text: instructions, ops: ids }],
+    page: anchor?.page ?? pages[0] ?? "", anchor, point: null, frame: sizes[0] ? { w: sizes[0].w, h: sizes[0].h } : null,
+    text: instructions, by: "Tim", forClaude: true, kind: "make-real", request: rel, ops: ids.length ? ids : undefined,
   });
 
   const req = {
@@ -795,8 +796,9 @@ export function compare(probes, m, skip, full) {
  * → { ok, checked: [{ page, size }], diffs: [{ page, size, op, kind, what, why }], removed, comment }
  */
 export async function check(S, commentId, deps = {}) {
-  const comments = deps.comments || commentFiles(S);
-  const c = comments.read(commentId);
+  const comments = deps.comments || commentsStore(S);
+  let c;
+  try { c = comments.get(commentId); } catch (e) { return { ok: false, error: e.message }; }
   if (!c) return { ok: false, error: `no comment ${commentId} in ${S.comments}` };
   if (c.kind !== "make-real") return { ok: false, error: `${commentId} is not a make-real comment` };
   const ids = c.ops || [];

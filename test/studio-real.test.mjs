@@ -13,9 +13,10 @@ import { loadConfig } from "../lib/config.mjs";
 import { settingsOf } from "../studio/settings.mjs";
 import { createServer } from "../studio/server.mjs";
 import { createShooter } from "../studio/shooter.mjs";
+import { commentsStore } from "../studio/comments.mjs";
 import {
   plan, writeTokens, request, check, compare, masks, probesOf, pagesOf, keyOf, itemOf, srcOf, nameOf, declsAt, rolePath,
-  resolveIn, checkSizes, anchorScript, keptOptions, commentFiles, shooterSnap,
+  resolveIn, checkSizes, anchorScript, keptOptions, shooterSnap,
 } from "../studio/proto/real.mjs";
 
 const SCALE = `{
@@ -27,9 +28,9 @@ const SCALE = `{
 const COLOURS = `{\n  "colors": {\n    "ink":      "#2d2f33",\n    "paper":    "#ffffff",\n    "lavender": "#b190ec"\n  }\n}\n`;
 const TEMPLATE = "import data from \"../data/site.json\" with { type: \"json\" };\n\nexport function hero() {\n  return `<section class=\"hero\"><ul class=\"hero__links\">${data.links.map((l) => `<li><a class=\"hero__link\" href=\"${l[1]}\">${l[0]}</a></li>`).join(\"\")}</ul><p class=\"hero__note\">Hi</p></section>`;\n}\n";
 // the page as the source map writes it in development (data-sk, data-sk-k, data-sk-item, data-sk-ik)
-const PAGE = `<!doctype html><html><head><title>Home</title></head><body><section class="hero" data-sk="src/templates/home.mjs:4:11" data-sk-k="hero|section.hero|0"><ul class="hero__links" data-sk="src/templates/home.mjs:4:33" data-sk-k="hero|ul.hero__links|0">`
-  + [["Каталог", "catalog/"], ["Бизнесу", "business/"], ["Контакты", "contacts/"]].map(([t, h], i) => `<li data-sk-item="src/data/site.json#/links/${i}" data-sk-ik="0=${t}" data-sk="src/templates/home.mjs:4:91" data-sk-k="hero|li|0"><a class="hero__link" href="${h}" data-sk="src/templates/home.mjs:4:95" data-sk-k="hero|a.hero__link|0">${t}</a></li>`).join("")
-  + `</ul><p class="hero__note" data-sk="src/templates/home.mjs:4:185" data-sk-k="hero|p.hero__note|0">Hi</p></section></body></html>`;
+const PAGE = `<!doctype html><html><head><title>Home</title></head><body><section class="hero" data-sk="src/templates/home.mjs:4:11" data-sk-k="src/templates/home.mjs|hero|section.hero|0"><ul class="hero__links" data-sk="src/templates/home.mjs:4:33" data-sk-k="src/templates/home.mjs|hero|ul.hero__links|0">`
+  + [["Каталог", "catalog/"], ["Бизнесу", "business/"], ["Контакты", "contacts/"]].map(([t, h], i) => `<li data-sk-item="src/data/site.json#/links/${i}" data-sk-ik="0=${t}" data-sk="src/templates/home.mjs:4:91" data-sk-k="src/templates/home.mjs|hero|li|0"><a class="hero__link" href="${h}" data-sk="src/templates/home.mjs:4:95" data-sk-k="src/templates/home.mjs|hero|a.hero__link|0">${t}</a></li>`).join("")
+  + `</ul><p class="hero__note" data-sk="src/templates/home.mjs:4:185" data-sk-k="src/templates/home.mjs|hero|p.hero__note|0">Hi</p></section></body></html>`;
 
 const contacts = { page: "", k: "src/templates/home.mjs|hero|a.hero__link|0", src: "src/templates/home.mjs:2:95", items: [{ ptr: "src/data/site.json#/links/2", ik: "0=Контакты" }], n: 0, path: "ul.hero__links > li:nth-child(3) > a", tag: "a", classes: ["hero__link"], text: "Контакты" };
 const note = { page: "", k: "hero|p.hero__note|0", src: "src/templates/home.mjs:4:185", items: [], n: 0, path: "p.hero__note", tag: "p", classes: ["hero__note"], text: "Hi" };
@@ -179,7 +180,9 @@ test("real: request — a folder (request.md first, request.json) and a make-rea
   assert.equal(c.kind, "make-real"); assert.equal(c.forClaude, true); assert.equal(c.status, "open");
   assert.deepEqual(c.ops, req.ops); assert.equal(c.request, r.dir);
   assert.equal(c.thread.length, 1); assert.match(c.thread[0].text, /^Make these real \(5 changes\)/);
-  assert.deepEqual(c.anchor, contacts, "pinned to the first element it is about");
+  assert.deepEqual(commentsStore(s.S).list({ open: true, claude: true }).map((x) => x.id), [r.comment], "found as the guide finds open comments for Claude");
+  assert.doesNotMatch(md, /## Answering/, "marked done by the check, not by hand");
+  assert.deepEqual(c.anchor, { ...contacts, p: null }, "pinned to the first element it is about");
   const r2 = await request(s.S, rest, { now: new Date(2026, 11, 14, 20, 1, 2) });
   assert.equal(r2.id, "make-real-2026-12-14-200102-2", "two in a second");
   assert.equal((await request(s.S, OPS.filter((o) => o.scope === "token"))).id, null, "only tokens: nothing for Claude");
@@ -279,9 +282,11 @@ test("real: check — measured at the request; the old code fails with what diff
   assert.equal(c.status, "done");
   assert.match(c.thread.at(-1).text, /^Checked: 4 changes \(o-1, o-2, o-5, o-6\) on \/ at 320×568, 768×1024, 1440×900, 2560×1440/);
   assert.equal(c.thread.at(-1).by, "Studio");
+  assert.deepEqual(JSON.parse(s.read(`${r.dir}/request.json`)).status, "done", "the request follows its comment");
   // again: nothing left
   assert.match((await check(s.S, r.comment, { store, snap })).error, /no longer in the prototype/);
-  assert.match((await check(s.S, "nope", { store, snap })).error, /no comment nope/);
+  assert.match((await check(s.S, "c-20261214-2000-nope", { store, snap })).error, /no comment c-20261214-2000-nope/);
+  assert.match((await check(s.S, "../x", { store, snap })).error, /not a comment's id/);
 });
 
 test("real: check — an op left on the same element blocks the check instead of passing it", async () => {
@@ -320,6 +325,31 @@ test("real: the routes — plan, start (tokens written, the rest a request), che
   } finally { srv.close(); api.close(); }
 });
 
+test("real: the server's own store — tokens and the prototype in one step: one undo puts the ops back", async () => {
+  const s = await site();
+  const api = createServer(s.cfg);
+  await api.runTokens();
+  const srv = http.createServer((req, res) => api.handle(req, res, req.url.split("?")[0].replace(/^\/api\//, "")));
+  await new Promise((ok) => srv.listen(0, "127.0.0.1", ok));
+  const base = `http://127.0.0.1:${srv.address().port}/api/`;
+  const post = async (p, b) => (await fetch(base + p, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(b || {}) })).json();
+  try {
+    const added = api.store.add([{ id: "o-tokh1", kind: "style", scope: "token", label: "h1 28–56", token: { kind: "role", name: "type/h1", px: [28, 56] } }, { id: "o-elem1", kind: "style", scope: "element", targets: [contacts], props: { color: { value: "var(--c-lavender)", token: "lavender" } } }], "two edits");
+    assert.equal(added.ok, true, added.message);
+    const scale0 = s.read("design/scale.json"), proto0 = s.read("design/prototype/prototype.json");
+    const r = await post("real/start", { ids: ["o-tokh1"] });
+    assert.equal(r.ok, true, r.message || r.error);
+    assert.equal(r.request, null, "only a token: no request");
+    assert.match(s.read("design/scale.json"), /"px": \[28, 56\]/);
+    assert.deepEqual(api.store.read().ops.map((o) => o.id), ["o-elem1"]);
+    assert.equal(r.history.undo, r.tokens.label);
+    const u = await post("undo");
+    assert.equal(u.ok, true, u.message);
+    assert.equal(s.read("design/scale.json"), scale0, "the token's file as it was");
+    assert.equal(s.read("design/prototype/prototype.json"), proto0, "and the op back in the prototype, in the same undo");
+  } finally { srv.close(); api.close(); }
+});
+
 test("real: anchor.js as a page script", () => {
   const src = "export function find(doc, a) { return doc.querySelector(a.path); }\nexport const findAll = (doc, a) => [...doc.querySelectorAll(a.path)];\nfunction helper() {}\nexport { helper };\n";
   const js = anchorScript(src);
@@ -330,19 +360,6 @@ test("real: anchor.js as a page script", () => {
   assert.throws(() => anchorScript("import x from './y.js';\n"), /imports other modules/);
 });
 
-test("real: commentFiles — create, reply, status, as the contract's files", async () => {
-  const s = await site();
-  const cs = commentFiles(s.S);
-  const c = cs.create({ by: "Tim", forClaude: true, status: "open", thread: [{ by: "Tim", text: "a" }] });
-  assert.equal(c.thread[0].id, "t-1");
-  cs.reply(c.id, { by: "Claude", text: "b" });
-  cs.status(c.id, "done");
-  const back = cs.read(c.id);
-  assert.deepEqual([back.status, back.thread.map((t) => [t.id, t.by])], ["done", [["t-1", "Tim"], ["t-2", "Claude"]]]);
-  assert.throws(() => cs.read("../../etc/passwd") ?? cs.reply("../x", {}));
-  assert.ok(readdirSync(join(s.root, "design/comments")).length === 1);
-});
-
 // ── in a real browser: a page whose stand-in applier honours ?sk-proto-skip (the lead's applier.js does the same) ──
 const BROWSER = process.env.SITE_KIT_BROWSER === "1";
 test("real: check in Chromium — loads with and without the ops, computed values on the elements", { skip: !BROWSER && "set SITE_KIT_BROWSER=1" }, async () => {
@@ -350,17 +367,15 @@ test("real: check in Chromium — loads with and without the ops, computed value
   let code = "old";
   // the page: the hero's links; the stand-in applier paints o-1 (Контакты → lavender) unless skipped
   const page = () => `<!doctype html><html><head><style>.hero__link{color:#fff;background:#000}${code === "new" ? ".hero__link--lavender{color:#b190ec}" : ""}</style></head><body><ul class="hero__links">`
-    + ["Каталог", "Бизнесу", "Контакты"].map((t, i) => `<li data-sk-item="src/data/site.json#/links/${i}" data-sk-ik="0=${t}"><a class="hero__link${code === "new" && i === 2 ? " hero__link--lavender" : ""}" data-sk-k="hero|a.hero__link|0" href="#">${t}</a></li>`).join("")
-    + `</ul><script>(function(){var skip=(new URLSearchParams(location.search).get("sk-proto-skip")||"").split(",");var st=document.createElement("style");if(skip.indexOf("o-1")<0){st.textContent='[data-sk-s~="o-1"]{color:#b190ec !important}';var a=document.querySelectorAll(".hero__links a")[2];a.setAttribute("data-sk-s","o-1");}document.head.appendChild(st);window.__skProto={applied:function(){return skip.indexOf("o-1")<0?["o-1"]:[]}};})();</script></body></html>`;
+    + ["Каталог", "Бизнесу", "Контакты"].map((t, i) => `<li data-sk-item="src/data/site.json#/links/${i}" data-sk-ik="0=${t}"><a class="hero__link${code === "new" && i === 2 ? " hero__link--lavender" : ""}" data-sk-k="src/templates/home.mjs|hero|a.hero__link|0" href="#">${t}</a></li>`).join("")
+    + `</ul><script>(function(){var skip=(new URLSearchParams(location.search).get("sk-proto-skip")||"").split(",");var st=document.createElement("style");if(skip.indexOf("o-1")<0){st.textContent='[data-sk-s~="o-1"]{color:#b190ec !important}';var a=document.querySelectorAll(".hero__links a")[2];a.setAttribute("data-sk-s","o-1");}document.head.appendChild(st);window.__skProto={applied:function(){return []}};})();</script></body></html>`;
   const srv = http.createServer((req, res) => { res.writeHead(200, { "content-type": "text/html; charset=utf-8" }); res.end(page()); });
   await new Promise((ok) => srv.listen(0, "127.0.0.1", ok));
   const base = `http://127.0.0.1:${srv.address().port}/`;
   const shooter = createShooter(s.cfg, { baseUrl: () => base });
-  // a stand-in anchor.js: k + the item's ik (the lead's anchor.js resolves the same anchors, with more fallbacks)
-  const anchorSource = `export function find(doc, a) { const els = [...doc.querySelectorAll('[data-sk-k="' + a.k.split("|").slice(-3).join("|") + '"]')]; const ik = (a.items || []).at(-1)?.ik; return els.find((e) => !ik || e.closest('[data-sk-ik="' + ik + '"]')) || null; }\nexport function anchorOf(el) { return { k: el.getAttribute("data-sk-k") }; }\n`;
   const store = fakeStore([OPS[0]]);
   try {
-    const snap = shooterSnap(s.S, shooter, { anchorSource, shots: join(s.root, "shots") });
+    const snap = shooterSnap(s.S, shooter, { shots: join(s.root, "shots") });   // studio/anchor.js finds the elements
     const t0 = Date.now();
     const r = await request(s.S, [OPS[0]], { snap, sizes: [{ w: 390, h: 844 }, { w: 1440, h: 900 }] });
     assert.equal(r.expect, true, r.why);

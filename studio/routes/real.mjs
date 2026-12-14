@@ -10,7 +10,8 @@ import { boardsOf, boardOf } from "../settings.mjs";
 
 export default function real(ctx) {
   const { S } = ctx;
-  const store = () => ctx.store || ctx.extra?.store || null;
+  const store = () => ctx.extra?.store || ctx.store || null;                // a test may give its own
+  const comments = () => ctx.extra?.comments || undefined;
   const idsOf = (v) => (Array.isArray(v) ? v : String(v || "").split(",")).map((s) => String(s).trim()).filter((s) => /^[\w.:-]{1,80}$/.test(s));
   const pick = async (ids) => {
     const st = store();
@@ -37,19 +38,20 @@ export default function real(ctx) {
       const options = keptOptions(S, ids);
       if (!ops.length && !options.length) return ctx.json(res, 400, { ok: false, error: ids.length ? `none of ${ids.join(", ")} is in the prototype` : "the prototype is empty" });
       const t0 = Date.now();
-      const tokens = await writeTokens(S, ops, { store: store(), commit: ctx.commit });
+      const tokens = await writeTokens(S, ops, { store: store(), commit: ctx.commit, changed: () => ctx.protoChanged?.() });
       if (!tokens.ok) return ctx.json(res, 200, { ok: false, tokens, message: tokens.message, history: ctx.history?.() });
       const rest = ops.filter((o) => !isToken(o));
       const made = rest.length || options.length
-        ? await request(S, rest, { store: store(), shooter: ctx.shooter, options, componentPages: componentPages(), log: ctx.log, comments: ctx.extra?.comments })
+        ? await request(S, rest, { store: store(), shooter: ctx.shooter, options, componentPages: componentPages(), log: ctx.log, comments: comments() })
         : null;
       ctx.send({ type: "real", tokens: tokens.removed, request: made?.id || null, comment: made?.comment || null, gen: ctx.gen?.() });
       return ctx.json(res, 200, { ok: true, tokens, request: made, ms: Date.now() - t0, history: ctx.history?.() });
     }),
     "POST real/check": async (req, res, { body }) => one(async () => {
       const id = String(body.comment || "");
-      if (!/^[\w.-]{1,120}$/.test(id)) return ctx.json(res, 400, { ok: false, error: "name the comment: { comment: \"<id>\" }" });
-      const r = await check(S, id, { store: store(), shooter: ctx.shooter, componentPages: componentPages(), comments: ctx.extra?.comments });
+      if (!/^[\w.-]{1,120}$/.test(id) || id.startsWith(".")) return ctx.json(res, 400, { ok: false, error: "name the comment: { comment: \"<id>\" }" });
+      const r = await check(S, id, { store: store(), shooter: ctx.shooter, componentPages: componentPages(), comments: comments() });
+      if (r.ok) ctx.protoChanged?.();
       ctx.send({ type: "real-check", comment: id, ok: r.ok, gen: ctx.gen?.() });
       return ctx.json(res, r.error ? 400 : 200, r);
     }),
