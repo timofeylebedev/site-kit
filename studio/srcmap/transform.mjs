@@ -47,7 +47,7 @@ const attrEsc = (s) => String(s).replace(/&/g, "&amp;").replace(/"/g, "&quot;").
  * static part of its class attribute. A tag may run across quasis (`<a class="${x}" href="${y}">`); quotes are
  * followed across them.
  */
-function tagsOf(src, quasis) {
+function tagsOf(src, quasis, exprs = []) {
   const out = [];
   let inRaw = null;                                                        // inside <script> / <style> text: its name
   let open = null;                                                         // a tag whose «>» is not found yet
@@ -56,7 +56,7 @@ function tagsOf(src, quasis) {
     let i = 0;
     if (open) {                                                            // the rest of a tag begun in an earlier quasi
       i = scanEnd(raw, 0, open);
-      if (i < 0) { open.cls += open.inClass ? "\u0000" : ""; continue; }  // the «>» is further on (another value between)
+      if (i < 0) { open.cls += open.inClass ? mark(exprs[qi]) : ""; continue; }  // the «>» is further on (another value between)
       open.end = { qi, off: q.start + i }; out.push(open); open = null; i++;
       if (inRaw) continue;
     }
@@ -75,7 +75,7 @@ function tagsOf(src, quasis) {
       const t = { name, start: q.start + hit.index, nameEnd: q.start + hit.index + hit[0].length, quote: null, cls: "", inClass: false, attr: "", end: null };
       const e = scanEnd(raw, hit.index + hit[0].length, t);
       if (name === "script" || name === "style") inRaw = name;
-      if (e < 0) { open = t; break; }
+      if (e < 0) { if (t.inClass) t.cls += mark(exprs[qi]); open = t; break; }
       t.end = { qi, off: q.start + e }; out.push(t); i = e + 1;
     }
   }
@@ -99,6 +99,22 @@ function scanEnd(raw, i, t) {
   return -1;
 }
 
+/** a value that writes nothing or begins with a space whatever it is (`${mod ? ` x--${mod}` : ""}`): the class word
+ *  before it stays whole, so `class="x${…}"` keeps «x» as a static class */
+function spaced(e) {
+  if (!e) return false;
+  const str = (v) => typeof v === "string" && (v === "" || /^\s/.test(v));
+  if (e.type === "Literal" || e.type === "StringLiteral") return str(e.value);
+  if (e.type === "TemplateLiteral") { const first = e.quasis[0]?.value?.cooked ?? ""; return first === "" ? e.expressions.length === 0 : /^\s/.test(first); }
+  if (e.type === "ConditionalExpression") return spaced(e.consequent) && spaced(e.alternate);
+  if (e.type === "ParenthesizedExpression") return spaced(e.expression);
+  return false;
+}
+
+/** what a value inside a class attribute adds to the static text: a mark that takes the word it touches out of the
+ *  static classes («card--${mod}» is no class), after a space when the value is spaced («x${mod ? " x--a" : ""}»: x stays) */
+const mark = (e) => (spaced(e) ? " \u0000" : "\u0000");
+
 /** the static classes of a tag: the words of its class attribute that hold no value put in by the template */
 const staticClasses = (cls) => cls.split(/\s+/).filter((w) => w && !w.includes("\u0000") && !w.includes("${") && /^[\w-]+$/.test(w));
 
@@ -113,7 +129,7 @@ export function instrument(source, file, parse) {
     if (typeof node.type !== "string") return;
     if (node.type === "TemplateLiteral") {
       const fn = fnName(chain);
-      for (const t of tagsOf(source, node.quasis)) {
+      for (const t of tagsOf(source, node.quasis, node.expressions)) {
         if (SKIP.has(t.name)) continue;
         const classes = staticClasses(t.cls);
         const sig = t.name + classes.slice(0, 3).map((c) => "." + c).join("");

@@ -284,7 +284,8 @@ async function tokensWritten(r) {
   const s = await api("state");
   if (s?.scale) { Object.assign(app.state, { scale: s.scale, colours: s.colours, history: s.history }); }
   else if (r.history) app.state.history = r.history;
-  for (const ev of ["scale", "colours", "history"]) emitSafe(ev);
+  // «external»: the files changed under the dock's chart (its prototype key may have moved before the state came)
+  for (const ev of ["external", "scale", "colours", "history"]) emitSafe(ev);
   const decls = (r.tokens?.patches || []).flatMap((p) => p.decls || []);
   for (const f of app.board?.live?.() || []) if (r.tokens?.hmr || !decls.length || !patchFrame(f, decls)) reloadSheets(f);
 }

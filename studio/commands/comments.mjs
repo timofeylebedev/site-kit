@@ -16,9 +16,10 @@ site-kit ${SLUG} reply <id> "<text>" [--ops o-1,o-2] [--by <name>]       answer 
 site-kit ${SLUG} done <id> ["<text>"]                                    the change is made and checked
 site-kit ${SLUG} resolve <id> ["<text>"]                                 settled without a change
 site-kit ${SLUG} comment <page> "<text>" [--selector '<css>'] [--claude] [--by <name>]
-  pages are written as in the adapter («catalog/», or «/» for the home page); a draft is draft:<id>`;
+  pages are written as in the adapter («catalog/», or «/» for the home page); a draft is draft:<id>
+  these read and write design/comments/ directly (a running dev server shows each change at once); --url is accepted and not needed`;
 
-const VALUED = ["ops", "by", "selector", "page"];
+const VALUED = ["ops", "by", "selector", "page", "url"];   // --url: accepted as every studio command takes it; comments are files and need no server
 const FLAGS = ["open", "claude", "json", "help"];
 
 /** positional words and --options; a valued option takes the next word, even one that starts with a dash */
