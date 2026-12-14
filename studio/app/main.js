@@ -93,7 +93,9 @@ async function start() {
   // a step of the scale or the colours files goes through the dock (its previews and patches); a step of the prototype
   // is the server's journal, then the prototype read again
   async function undo(dir) {
-    const h = app.state.history || {};
+    let h = app.state.history || {};
+    // the page may not know of a step yet (an answer still on its way, an agent's change): ask the server first
+    if (!h[dir]) { const r = await api("proto"); if (r && r.history) { h = app.state.history = r.history; emit("history"); } }
     if (!h[dir]) { toast(`Nothing to ${dir}`, { ms: 1400 }); return; }
     if (h[dir + "Tokens"]) return dock.editors[dir]();
     const r = await api(dir, {});
