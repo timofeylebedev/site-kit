@@ -166,7 +166,7 @@ design/comments/<id>.json   { id, created, by, page, anchor: Anchor | null, poin
 
 design/prototype/drafts/<id>/draft.json
                             { id, kind: "draft" | "option" | "page", page, section: Anchor | null, name, by,
-                              created, seen: bool, kept: bool, needs: ["…"] }
+                              created, seen: bool, seenAt: ms, kept: bool, needs: ["…"] }   (seen: looked at since its files last changed)
                             + index.html (a whole page) or section.html (a section of `page`), and style.css
 ```
 

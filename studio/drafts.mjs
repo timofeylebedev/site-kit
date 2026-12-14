@@ -2,7 +2,7 @@
 // (studio.prototype + /drafts, default design/prototype/drafts/<id>/), apart from the site's code, served by the dev
 // server at /__studio/draft/<id>/ and never by the production build.
 //
-//   draft.json     { id, kind: "draft" | "option" | "page", page, section: Anchor | null, name, by, created, seen, kept,
+//   draft.json     { id, kind: "draft" | "option" | "page", page, section: Anchor | null, name, by, created, seen, seenAt, kept,
 //                    needs: ["…"], from? }        from: the page a new page's layout came from (one as deep as it)
 //   index.html     a whole page (a draft, an option of a page, a new page): a copy of the page as the dev server has it
 //   section.html   an option of one section: only that element's outer HTML; served as its base page, read fresh, with
@@ -220,13 +220,16 @@ export function draftsStore(cfg, { viteRoot = null, by = "claude" } = {}) {
     let d; try { d = JSON.parse(readFileSync(f, "utf8")); } catch { return null; }
     if (!d || d.id !== id || !KINDS.includes(d.kind)) return null;
     const files = readdirSync(folder(id)).filter((x) => x !== "draft.json" && !x.endsWith(".tmp")).sort();
+    // looked at since its files last changed: an agent still writing it makes it new again
+    const changed = Math.max(0, ...files.map((x) => { try { return statSync(join(folder(id), x)).mtimeMs; } catch { return 0; } }));
+    const looked = !!d.seen && (d.seenAt == null || d.seenAt >= changed);
     // url: the studio's address of it (it redirects); href: where it is served, relative to the site's base
-    return { ...d, section: d.section || null, seen: !!d.seen, kept: !!d.kept, needs: Array.isArray(d.needs) ? d.needs : [], files, url: `${ROUTE}draft/${id}/`, href: `${d.page}?sk-draft=${id}`, title: d.kind === "page" ? d.name : titleOf(d.page) };
+    return { ...d, section: d.section || null, seen: looked, kept: !!d.kept, needs: Array.isArray(d.needs) ? d.needs : [], files, url: `${ROUTE}draft/${id}/`, href: `${d.page}?sk-draft=${id}`, title: d.kind === "page" ? d.name : titleOf(d.page) };
   }
   const save = (d) => {
     const { files, url, href, title, ...rest } = d;
     const keep = {};                                                        // the contract's order, then anything else
-    for (const k of ["id", "kind", "page", "section", "name", "by", "created", "seen", "kept", "needs", "from"]) if (k in rest) keep[k] = rest[k];
+    for (const k of ["id", "kind", "page", "section", "name", "by", "created", "seen", "seenAt", "kept", "needs", "from"]) if (k in rest) keep[k] = rest[k];
     Object.assign(keep, rest);
     const f = join(folder(d.id), "draft.json"), tmp = f + ".tmp";
     writeFileSync(tmp, JSON.stringify(keep, null, 2) + "\n");                // draft.json last and whole: a folder is a draft once it has one
@@ -328,12 +331,12 @@ export function draftsStore(cfg, { viteRoot = null, by = "claude" } = {}) {
   function update(id, fn) { const d = read(id); if (!d) throw new Error(`no draft «${id}» (site-kit ${SLUG} options)`); fn(d); return save(d); }
   /** keep one: it is the one to make real; the other options of the same page or section are no longer kept */
   function keep(id) {
-    const d = update(id, (x) => { x.kept = true; x.seen = true; });
+    const d = update(id, (x) => { x.kept = true; x.seen = true; x.seenAt = Date.now(); });
     const same = (x) => x.id !== id && x.kind === d.kind && x.page === d.page && sameSection(x.section, d.section);
     for (const x of list()) if (x.kept && same(x)) update(x.id, (y) => { y.kept = false; });
     return read(id);
   }
-  const seen = (id) => update(id, (x) => { x.seen = true; });
+  const seen = (id) => update(id, (x) => { x.seen = true; x.seenAt = Date.now(); });
   /** a shared change the draft would need (a component, a token): it says so and waits for Tim, never makes it */
   const need = (id, text) => update(id, (x) => { if (text == null) x.needs = []; else if (!x.needs.includes(String(text))) x.needs.push(String(text).slice(0, 300)); });
 

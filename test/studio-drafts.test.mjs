@@ -4,7 +4,7 @@
 // exactly like its original, an edit to its file reloads it, and the server's events tell the board.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, writeFileSync, mkdirSync, readFileSync, existsSync, readdirSync } from "node:fs";
+import { mkdtempSync, writeFileSync, mkdirSync, readFileSync, existsSync, readdirSync, utimesSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import http from "node:http";
@@ -275,6 +275,12 @@ test("drafts: a draft of a page, a new page from the layout, seen, kept, needs, 
   assert.equal(s.get(o1.id).kept, false, "keeping one option of a section un-keeps the others");
   assert.equal(s.get(o3.id).kept, true, "an option of another section is not touched");
   s.seen("page-gifts"); assert.equal(s.get("page-gifts").seen, true);
+  // the agent writes it again after Tim looked: new again, until he looks at what it is now
+  const later = new Date(Date.now() + 60000);
+  utimesSync(join(s.dir, "page-gifts", "index.html"), later, later);
+  assert.equal(s.get("page-gifts").seen, false, "a file changed since the look");
+  s.seen("page-gifts"); utimesSync(join(s.dir, "page-gifts", "index.html"), new Date(Date.now() - 1000), new Date(Date.now() - 1000));
+  assert.equal(s.get("page-gifts").seen, true);
   s.need(o2.id, "the shared .btn would need a smaller gap"); s.need(o2.id, "the shared .btn would need a smaller gap"); s.need(o2.id, "a token");
   assert.deepEqual(s.get(o2.id).needs, ["the shared .btn would need a smaller gap", "a token"]);
   s.need(o2.id, null); assert.deepEqual(s.get(o2.id).needs, []);

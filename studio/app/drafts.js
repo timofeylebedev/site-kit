@@ -27,7 +27,7 @@ const pending = new Map();       // draft id → timer: discarded, waiting for U
 const seenSent = new Set();      // ids whose seen POST is out
 const onScreen = new Map();      // draft id → since when its frames have been readable on screen
 
-const kindWord = (d) => (d.kind === "page" ? "new page" : d.kind);
+const kindWord = (d) => d.kind;   // after a look: its kind (page, option, draft); «new» before
 const pageName = (page) => (app.state.pages.find((p) => p.path === page) || {}).title || (page ? "/" + page : "Home");
 // the section's word: its block class (hero, card), else its tag
 const sectionName = (d) => {

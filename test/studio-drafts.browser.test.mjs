@@ -134,7 +134,7 @@ describe("drafts on the board", { skip }, () => {
     assert.deepEqual(await badge(), { text: "new", seen: false });
     await s.until(() => draft("page-gifts").seen, { timeout: 12000, what: "seen after it was looked at" });
     await s.until(async () => (await badge())?.seen, { what: "the badge greys" });
-    assert.equal((await badge()).text, "new page");
+    assert.equal((await badge()).text, "page", "after the look: its kind, not «new page»");
   });
 
   test("needs shows live in the row's label; a click on an unseen row's label marks it seen; a discard takes its selection", async () => {
