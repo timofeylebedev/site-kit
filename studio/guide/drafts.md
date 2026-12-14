@@ -1,8 +1,8 @@
-# For an agent: options, drafts and new pages
+## Options, drafts and new pages
 
 Tim asks for something to look at on the studio's board: «make three options of the hero», «add a section about
 delivery to the home page», «make a page for gift sets». The request comes from a comment for Claude on the board
-(see the comments guide) or from Tim in a session. What you make is a **prototype**: it lives in
+(`studio/guide/comments.md`) or from Tim in a session. What you make is a **prototype**: it lives in
 `design/prototype/drafts/` (the adapter's `studio.prototype` + `/drafts`), apart from the site's code, and the studio
 shows it on the board at once, with no reload. It becomes the site's code only when Tim keeps it and makes it real.
 So never touch the site's templates, styles, data or tokens for this.
@@ -10,7 +10,7 @@ So never touch the site's templates, styles, data or tokens for this.
 All commands run in the site's folder (`npx site-kit studio …`; inside the kit, `node bin/site-kit.mjs studio …`).
 They work with or without a dev server.
 
-## Which kind
+### Which kind
 
 | Tim asks for | make | the command |
 |---|---|---|
@@ -19,13 +19,13 @@ They work with or without a dev server.
 | a change to an existing page («add a section about delivery to the home page») | a **draft** of that page | `draft <page> [name]` |
 | a new page («a page for gift sets») | a **new page** | `page <path> [title] [--from <page>]` |
 
-`<page>` is a page as the adapter lists it: `home` (or `""`), `catalog/`, `coffee/keniya-kisii/`. The section is a CSS
+`<page>` is a page as the adapter lists it: `home` (or `/`, or `""`), `catalog/`, `coffee/keniya-kisii/`. The section is a CSS
 selector that names exactly **one** element of the page: `.hero`, `.promo`, `main > section:nth-of-type(3)`,
 `#business` (tag, `.class`, `#id`, `[attr]`, `[attr=value]`, `:nth-of-type(n)`, `:nth-child(n)`, spaces and `>`). If it
 matches none or several, the command says so and lists them: pick one. A name is optional (`"Tight title"`, Russian
 is fine; it is transliterated for the id). Without a name, options are lettered: the original is A, yours are B, C, D.
 
-## Three options of the hero, start to end
+### Three options of the hero, start to end
 
 ```sh
 npx site-kit studio option home .hero "Big title"
@@ -78,7 +78,7 @@ Then, for each option:
 Rough is fine: an option is for Tim to compare and choose, not to ship. Make the options truly different from each
 other (not three shades of one idea), and name each by its idea.
 
-## A draft of a page
+### A draft of a page
 
 `npx site-kit studio draft home "Delivery section"` copies the whole page into `index.html` in the draft's folder.
 Edit that copy (add the section where it goes, copying the markup of a similar section of the site so it looks like
@@ -86,7 +86,7 @@ the site), with `style.css` for anything new. The original page is untouched; th
 The copy does not follow later changes to the page's templates: make a draft when the change is to the page as a whole,
 an option of a section when it is to one section.
 
-## A new page
+### A new page
 
 `npx site-kit studio page gifts/ "Подарочные наборы" --from business/` starts `index.html` from the site's layout: the
 page named by `--from` (default: the home page) with its `<main>` emptied, so the head, the navbar and the footer are
@@ -95,7 +95,7 @@ the site's own. Fill `<main>` with sections, copying the markup of the site's se
 take `--from` a page at the same depth as the new one's place when you can. It appears on the board in a row of its
 own, marked new until Tim has looked at it.
 
-## Listing, keeping, discarding
+### Listing, keeping, discarding
 
 ```sh
 npx site-kit studio options [page]        # id · kind · page · name · new/seen · kept · needs   (--json for all of it)
@@ -106,12 +106,12 @@ npx site-kit studio discard <id> [<id>…]  # the folder goes, and any prototype
 Keep and discard are Tim's choices (he makes them on the board); run them only when he asks. Making a kept option
 real, so that the original's code becomes it, is `site-kit studio real` (the make-it-real guide).
 
-## When you answer
+### When you answer
 
 Say which options you made (their ids and names, one line each on the idea), what each needs if anything, and that
 they are on the board. Do not commit the drafts' folders unless Tim asks: they are a prototype.
 
-## What is where
+### What is where
 
 ```
 design/prototype/drafts/<id>/
