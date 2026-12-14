@@ -61,6 +61,13 @@ export function studio(options = {}) {
         if (!base) setBase();
         const path = decodeURIComponent(url.slice(ROUTE.length).split("?")[0]);
         if (path.startsWith("api/")) return api.handle(req, res, path.slice(4));
+        // drafts, options and new pages (CONTRACTS.md §7): studio/drafts.mjs serves them through Vite's own HTML transform
+        if (path.startsWith("draft/")) {
+          let drafts = null;
+          try { drafts = await import("./drafts.mjs"); } catch (e) { if (e.code !== "ERR_MODULE_NOT_FOUND") logger.warn(`${NAME}: drafts: ${e.message}`); }
+          if (drafts?.serve) return drafts.serve({ server, api, req, res, path: path.slice(6), cfg });
+          res.writeHead(404); res.end("no drafts here yet"); return;
+        }
         // the page and its modules: only files inside studio/app/ and scale/
         const [dir, ...rest] = path === "" ? ["app", "index.html"] : path.split("/");
         const root = DIRS[dir];
