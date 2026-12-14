@@ -197,6 +197,13 @@ test("routes: list, create, reply, status through the server; the page hears eve
     assert.equal((await s.get(`comments?id=${id}`)).comment.thread[1].ops[0], "o-9");
     assert.equal((await s.get("comments?id=c-20990101-0000-none")).status, 404);
 
+    // what the page may change besides the thread: for Claude, a better anchor, the point (with its place on the element)
+    const up = await s.post("comments/update", { id: other.comment.id, forClaude: true, anchor: { k: "f|g|h2.card__title|0", tag: "h2", classes: ["card__title"], items: [{ ptr: "src/data/items.json#/items/1", ik: "slug=b" }] }, point: { x: 10, y: 20, dx: 3, dy: 4, junk: 1 } });
+    assert.equal(up.status, 200);
+    assert.deepEqual([up.comment.forClaude, up.comment.anchor.k, up.comment.anchor.page, up.comment.point], [true, "f|g|h2.card__title|0", "catalog/", { x: 10, y: 20, dx: 3, dy: 4 }]);
+    assert.equal(up.comment.thread.length, 1, "the thread is untouched");
+    assert.equal((await s.post("comments/update", { id: other.comment.id, anchor: { classes: [] } })).status, 400);
+    assert.equal((await s.get("comments?page=catalog/")).comments[0].place, "card › title (slug=b)", "the list's words for the element");
     const bad = await s.post("comments", { page: "nope/", text: "x" });
     assert.equal(bad.status, 400); assert.match(bad.error, /no page «nope\/»/);
     assert.equal((await s.post("comments/reply", { id: "../../x", text: "x" })).status, 400);

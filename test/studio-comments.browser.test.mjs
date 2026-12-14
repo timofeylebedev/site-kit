@@ -5,7 +5,7 @@
 //   SITE_KIT_BROWSER=1 node --test test/studio-comments.browser.test.mjs   (PLAYWRIGHT_CHROMIUM names the binary)
 import { test, describe, before, after } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync, readdirSync, existsSync } from "node:fs";
+import { readFileSync, readdirSync, existsSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
 import { on, openStudio, KIT } from "./studio-harness.mjs";
@@ -99,6 +99,44 @@ describe("comments on the canvas", { skip }, () => {
     await s.page.waitForFunction(() => document.querySelector(".cthread [data-act=status]")?.title === "Resolve", null, { timeout: 5000 });
     assert.equal(comment(id).status, "open");
     await s.page.waitForFunction((cid) => window.__studio.board.frames().filter((f) => f.page === "" && f.kind === "board" && f.hl.querySelector(`.cpin[data-id="${cid}"]`)).length === 3, id, { timeout: 5000 });
+  });
+
+  test("a click on a pin opens its thread; done stays in view with a ✓ until Tim resolves it", async () => {
+    await s.press("Escape");
+    const p = await s.page.evaluate((cid) => { const f = window.__studio.board.byId("board::1440x900"); const r = f.hl.querySelector(`.cpin[data-id="${cid}"]`).getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; }, id);
+    await s.page.mouse.click(p.x, p.y);
+    await s.page.waitForSelector('.cthread[aria-label="Comment 1"]', { timeout: 3000 });
+    assert.equal(cli("done", id, "Checked at every screen.").status, 0);
+    await s.page.waitForFunction((cid) => document.querySelector(`.cpin.is-done[data-id="${cid}"]`)?.textContent === "✓", id, { timeout: 8000 });
+    assert.match(await s.page.innerText(".cthread .cpop__status"), /Done: Claude made the change/);
+    assert.match(await s.page.innerText('.cfilter [data-f="open"]'), /1/, "a done comment is still in the open list");
+    assert.equal(await s.page.getAttribute(".cthread [data-act=status]", "title"), "Resolve");
+  });
+
+  test("⌥-click: a spot on the page, shown only at its screen; an element that is gone keeps its pin by its point", async () => {
+    await s.press("Escape");
+    await s.press("c");
+    await s.clickIn(HOME, ".hero__label", { index: 1, modifiers: ["Alt"] });
+    await s.page.waitForSelector(".ccompose textarea:focus", { timeout: 3000 });
+    assert.match(await s.page.innerText(".ccompose .cpop__where"), /a spot on the page/);
+    await s.page.keyboard.type("Too much air here");
+    await s.page.keyboard.press("Enter");
+    await s.page.waitForFunction(() => !document.querySelector(".ccompose"), null, { timeout: 5000 });
+    const spot = comments().find((c) => c.thread[0].text === "Too much air here");
+    assert.equal(spot.anchor, null);
+    assert.ok(spot.point.x > 0 && spot.point.y > 0 && spot.point.dx == null);
+    await s.page.waitForFunction((cid) => document.querySelector(`.cpin[data-id="${cid}"]`), spot.id, { timeout: 5000 });
+    assert.deepEqual(await pins(spot.id), ["board::1440x900"], "a point means a place only at the screen it was made at");
+
+    // the first comment's element is gone (its anchor names nothing now): its pin stays at its point, dashed
+    const file = join(s.root, "design/comments", id + ".json");
+    const c = comment(id);
+    c.anchor = { ...c.anchor, k: "src/templates/home.mjs|render|span.gone|0", path: "span.gone", classes: ["gone"], items: [], text: "Gone" };
+    writeFileSync(file, JSON.stringify(c, null, 2) + "\n");
+    await s.page.waitForFunction((cid) => document.querySelector(`#board-view .cpin.is-gone[data-id="${cid}"]`) || document.querySelector(`.cpin.is-gone[data-id="${cid}"]`), id, { timeout: 8000 });
+    assert.deepEqual(await pins(id), ["board::1440x900"]);
+    await s.page.click('.cfilter [data-f="open"]');
+    await s.page.waitForFunction((cid) => /element not found/.test(document.querySelector(`.crow[data-id="${cid}"]`)?.innerText || ""), id, { timeout: 5000 });
   });
 
   test("Send to Claude (⇧C) keeps its dialog and pictures, and leaves a comment for Claude with the request", { timeout: 120000 }, async () => {

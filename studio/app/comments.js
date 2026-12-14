@@ -27,7 +27,8 @@ const docs = new WeakSet();       // frame documents whose scroll redraws the pi
 const pageTitle = (p) => String(p).startsWith("draft:") ? p.slice(6) : (app.state.pages.find((x) => x.path === p) || {}).title || "/" + p;
 const numOf = (c) => list.indexOf(c) + 1;
 const byId = (id) => list.find((c) => c.id === id);
-const closed = (c) => c.status !== "open";
+// resolved is put away; done (Claude made the change) stays in view, with its ✓, until Tim resolves it
+const closed = (c) => c.status === "resolved";
 const stateOf = (c) => (c.status === "done" ? "done" : c.status === "resolved" ? "resolved" : c.forClaude ? "claude" : "open");
 const shownOnBoard = (c) => !closed(c) || filter === "resolved" || thread?.id === c.id;
 const when = (iso) => {
@@ -92,8 +93,12 @@ function placeIn(c, f) {
       return { x, y, el };
     }
   }
-  // a spot, or an element that is gone: the page's own point keeps the pin where it was
-  if (p) return { x: p.x - win.scrollX, y: p.y - win.scrollY, gone: !!c.anchor };
+  // a spot, or an element that is gone: the page's own point keeps the pin where it was, in the frames of the screen
+  // it was made at (the same point means another place at another width)
+  if (p) {
+    if (c.frame && (c.frame.w !== f.w || c.frame.h !== f.h)) return { gone: !!c.anchor, elsewhere: true };
+    return { x: p.x - win.scrollX, y: p.y - win.scrollY, gone: !!c.anchor };
+  }
   if (!c.anchor) return { x: 14, y: 14 + 30 * (list.filter((x) => x.page === c.page && !x.anchor && !x.point).indexOf(c)), page: true };
   return { gone: true };
 }
@@ -108,7 +113,7 @@ function drawFrame(f) {
       if (c.page !== page) continue;
       const at = placeIn(c, f);
       if (!at) continue;
-      seen[c.id] = !!at.el;
+      if (!at.elsewhere) seen[c.id] = !!at.el;
       if (at.el && c.anchor && !c.anchor.k && !c.anchor.p && at.el.hasAttribute("data-sk-k") && !upgraded.has(c.id)) upgrade(c, at.el, page);
       if (at.x == null || !shownOnBoard(c)) continue;
       let pin = old.get(c.id);
@@ -270,7 +275,8 @@ function drawThread({ focus = false } = {}) {
   const c = byId(thread.id);
   if (!c) { closeThread(); return; }
   let el = thread.el;
-  const draft = el ? $(".cpop__text", el)?.value || "" : "";
+  const was = el ? $(".cpop__text", el) : null;
+  const draft = was?.value || "", caret = was ? [was.selectionStart, was.selectionEnd] : null;
   const hadFocus = el && el.contains(document.activeElement) && document.activeElement.matches("textarea");
   if (!el) {
     el = thread.el = document.createElement("div");
@@ -307,11 +313,12 @@ function drawThread({ focus = false } = {}) {
   ta.addEventListener("input", () => { $("[data-act=reply]", el).disabled = !ta.value.trim(); });
   $("[data-act=close]", el).onclick = closeThread;
   $("[data-act=reply]", el).onclick = reply;
-  $("[data-act=status]", el).onclick = async () => took(await api("comments/status", { id: c.id, status: closed(c) ? "open" : "resolved" }));
+  $("[data-act=status]", el).onclick = async () => took(await api("comments/status", { id: c.id, status: closed(c) ? "open" : "resolved" }));   // done → resolved
   $("[data-act=claude]", el).onchange = async (e) => took(await api("comments/update", { id: c.id, forClaude: e.target.checked }));
   const list_ = $(".centries", el); list_.scrollTop = list_.scrollHeight;
   positionThread();
-  if (focus || hadFocus) setTimeout(() => ta.focus(), 0);
+  if (hadFocus) { ta.focus(); if (caret) ta.setSelectionRange(caret[0], caret[1]); }   // an answer arriving mid-sentence
+  else if (focus) setTimeout(() => ta.focus(), 0);
 }
 async function reply() {
   const c = byId(thread?.id); if (!c) return;
