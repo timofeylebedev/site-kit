@@ -51,11 +51,20 @@ Then, for each option:
    the option always sits in today's page. Keep the outer element (one root), and leave the `data-sk…` attributes
    where they are on what you keep: they tie the markup to its template for making it real later. New elements need
    none.
+   **Tim sees every save at once**: the board shows the option the moment a file changes. Write `style.css` before a
+   `section.html` that needs it (or work in a copy and move both in together), so he never looks at a half-made option.
+   Keep the hooks the page's scripts use (the selectors in the site's scripts for this block; qq's `hero.js` reads
+   `[data-hero]`, `.hero__links`, `[data-roast-*]`, …): an option that drops one breaks its entrance or its live parts,
+   which a picture may not show.
 2. **Style it in `style.css`** (create it when you need it). It is linked after the site's own styles, only on this
    option's page. Scope every rule to the option's markup, so it changes nothing else on the page: the page's `<html>`
    says `data-sk-draft="<id>"`, so `[data-sk-draft="home-hero-big-title"] .hero__title { … }` touches only this
    option's title. Use the site's tokens (`var(--type-h2)`, `var(--c-lavender)`, `var(--gutter)`) as the site's own CSS
-   does; a value off the system is allowed in a prototype, but say so in your answer.
+   does; a value off the system is allowed in a prototype, but say so in your answer. The scope adds weight: such a
+   rule beats the site's own container steps for the same element, so set the property again at each step where it
+   must change. The file is served as written (no build step): plain CSS, no custom media; write the site's steps out
+   as `@container` / `@media` queries. A class you rename leaves the site's rules for the old one behind, states
+   included (`[hidden]`, `:has()`, `container-type`): carry over what you still need.
 3. **Shared changes wait.** If the option only works with a change to something shared (a component's rule, a token, a
    template other pages use), do not make that change: it would change the original and every other page too. Write
    the option as far as it goes without it, and record what it would need:
