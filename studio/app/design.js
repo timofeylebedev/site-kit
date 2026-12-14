@@ -356,7 +356,7 @@ function empty() {
   return `<div class="dz-empty">
     <p><b>Nothing selected.</b></p>
     <p>Click an element on the board to edit it here. ⇧-click adds more; the values they share can be edited together.</p>
-    <ul class="hint-list"><li><kbd>↑</kbd><kbd>↓</kbd> step along the scale · <kbd>⇧</kbd> three steps</li><li>Drag a field's label to scrub</li><li><kbd>⇥</kbd> next field · <kbd>Esc</kbd> back to the board</li></ul>
+    <ul class="hint-list"><li><kbd>↑↓</kbd> next role or ladder step (<kbd>⇧</kbd> three)</li><li><kbd>⌥↓</kbd> the list of roles · drag a label to scrub</li><li><kbd>⇥</kbd> next field · <kbd>Esc</kbd> back to the board</li></ul>
   </div>`;
 }
 
