@@ -69,6 +69,13 @@ test("stepRoles: the next role of the kind by its value at this screen; from a r
   assert.equal(M.stepRoles(roles, null, 20, 1), "m", "from 20px up: the first role above");
   assert.equal(M.stepRoles(roles, null, 20, -1), "s");
   assert.equal(M.stepRoles(roles, null, 100, -1), "xl");
+  // two roles of the same value at this screen are one step: the first of them going up, the first of them going down
+  const same = [{ name: "a", now: 20, px: [12, 20] }, { name: "b", now: 24, px: [12, 24] }, { name: "c", now: 24, px: [16, 32] }, { name: "d", now: 32, px: [24, 40] }];
+  assert.equal(M.stepRoles(same, "a", 20, 1), "b");
+  assert.equal(M.stepRoles(same, "b", 24, 1), "d", "c is the same 24 here: not a step");
+  assert.equal(M.stepRoles(same, "c", 24, 1), "d");
+  assert.equal(M.stepRoles(same, "d", 32, -1), "b");
+  assert.equal(M.stepRoles(same, "a", 20, 1, 2), "d");
 });
 
 test("parseLen: numbers, roles by name, css name or a unique part; keywords; nothing understood", () => {
@@ -85,7 +92,8 @@ test("parseLen: numbers, roles by name, css name or a unique part; keywords; not
 });
 
 test("shared: one value across a multi-selection, or Mixed; tokens compare by name across frames of other sizes", () => {
-  const a = { token: "space/m", px: 24 }, b = { token: "space/m", px: 32 }, c = { declared: "10px" };
+  const a = { token: "space/m", px: 24 }, b = { token: { name: "space/m" }, px: 32 }, c = { declared: "10px" };
+  assert.notEqual(M.valueKey({ token: { name: "hero/cell-y" } }), M.valueKey({ token: { name: "page/gutter" } }), "tokens as objects compare by name");
   assert.equal(M.shared([a, b], M.valueKey), a, "the same role is the same value at any screen");
   assert.equal(M.shared([a, c], M.valueKey), M.MIXED);
   assert.equal(M.shared([], M.valueKey), null);

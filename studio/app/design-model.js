@@ -112,11 +112,22 @@ export function stepRoles(roles, current, px, dir, n = 1) {
   if (!list.length) return null;
   let i = list.findIndex((r) => r.name === current);
   if (i < 0) {
-    // from a raw value: the first role past it counts as one step
-    if (dir > 0) { i = list.findIndex((r) => r.now > px + 1e-9); if (i < 0) return list[list.length - 1].name; i--; }
-    else { i = list.length - 1 - [...list].reverse().findIndex((r) => r.now < px - 1e-9); if (i >= list.length) return list[0].name; i++; }
+    // from a raw value: the first role past it counts as one step (going down, the first of its equals)
+    if (dir > 0) { i = list.findIndex((r) => r.now > px + 1e-9); if (i < 0) return list[list.length - 1].name; }
+    else { const k = [...list].reverse().findIndex((r) => r.now < px - 1e-9); if (k < 0) return list[0].name; i = list.length - 1 - k; while (i > 0 && Math.abs(list[i - 1].now - list[i].now) < 0.05) i--; }
+    n--;
   }
-  const j = Math.max(0, Math.min(list.length - 1, i + dir * n));
+  // a step goes to the next value, not the next name: roles equal at this screen (they differ elsewhere) are one step,
+  // and the first of them in the order is taken; the list of roles offers every one of them
+  let j = i;
+  for (let k = 0; k < n; k++) {
+    const here = list[j].now;
+    let m = j + dir;
+    while (m >= 0 && m < list.length && Math.abs(list[m].now - here) < 0.05) m += dir;
+    if (m < 0 || m >= list.length) break;
+    if (dir < 0) while (m > 0 && Math.abs(list[m - 1].now - list[m].now) < 0.05) m--;
+    j = m;
+  }
   return list[j].name;
 }
 
@@ -161,7 +172,7 @@ export function shared(values, key = (v) => v) {
 }
 
 /** the key a field's value compares by: its token when it has one (frames of other sizes give other px), else its text */
-export const valueKey = (v) => (v == null ? "" : v.token ? "t:" + v.token : "v:" + (v.declared ?? v.text ?? v.value ?? ""));
+export const valueKey = (v) => (v == null ? "" : v.token ? "t:" + (v.token.name || v.token) : v.declared != null ? "d:" + v.declared : "v:" + (v.text ?? v.value ?? (v.px != null ? Math.round(v.px * 10) / 10 : "")));
 
 /** the words of an op's label: «hero › link: padding → space/m»; several elements: «hero › link + 2: …» */
 export function labelOf(names, prop, value) {

@@ -48,7 +48,14 @@ function mount(el) {
 
 const inComponents = () => !!compTarget && shell.currentView() === "components";
 /** redraw now, or after the gesture in progress ends */
-function schedule() { if (!root) return; if (busy) { dirty = true; return; } draw(); }
+function schedule() { if (!root) return; if (busy || typingNow()) { dirty = true; return; } draw(); }
+/** a field is being typed into and not yet written: a redraw now would throw the typing away */
+function typingNow() {
+  const a = document.activeElement;
+  return !!(root && a && a.tagName === "INPUT" && root.contains(a) && a.value !== a.defaultValue && !a.dataset.written);
+}
+/** a redraw put off while typing happens when the typing ends */
+function afterTyping() { if (dirty && !busy) { dirty = false; draw(); } }
 function settle() { busy = Math.max(0, busy - 1); if (!busy && dirty) { dirty = false; draw(); } }
 
 export function guardKeys(e) {
@@ -233,11 +240,20 @@ function findRule(rule) {
   const docs = [];
   for (const f of app.board ? app.board.live() : []) { const d = f.doc(); if (d) docs.push({ doc: d, frame: f }); }
   for (const ifr of document.querySelectorAll("iframe")) { try { const d = ifr.contentDocument; if (d && !docs.some((x) => x.doc === d)) docs.push({ doc: d, frame: null }); } catch {} }
+  // every page carries the same stylesheet: prefer one that also has an instance (its computed values to show)
+  let first = null;
   for (const { doc, frame } of docs) {
     const hit = rulesIn(doc, want, at);
-    if (hit) return { doc, frame, css: hit };
+    if (!hit) continue;
+    const el = instanceIn(doc, rule.selector);
+    if (el) return { doc, frame, css: hit, el };
+    first = first || { doc, frame, css: hit, el: null };
   }
-  return null;
+  return first;
+}
+/** an element the rule styles: its selector without states and pseudo-elements (a :hover rule still names its element) */
+function instanceIn(doc, selector) {
+  try { return doc.querySelector(String(selector).replace(/::?(before|after|hover|focus-visible|focus-within|focus|active|visited|marker|placeholder|checked|disabled)\b(\([^)]*\))?/g, "").trim() || "*"); } catch { return null; }
 }
 const normSel = (s) => String(s || "").replace(/\s*([>+~,])\s*/g, "$1").replace(/["']/g, "").replace(/\s+/g, " ").trim();
 const normAt = (s) => String(s || "").replace(/^@(media|container|supports)\s*/, "").replace(/\s+/g, " ").replace(/\(\s*/g, "(").replace(/\s*\)/g, ")").trim();
@@ -268,8 +284,7 @@ function targetNow() {
   if (inComponents()) {
     const t = compTarget, rule = t.rule || {};
     const hit = findRule(rule);
-    let el = null;
-    if (hit) { try { el = hit.doc.querySelector(String(rule.selector).replace(/::?(before|after|hover|focus-visible|focus|active|marker|placeholder)\b(\([^)]*\))?/g, "").trim() || "*"); } catch {} }
+    const el = hit ? hit.el : null;
     const compRules = hit ? [{ active: true, decls: declsOfRule(hit.css) }] : [];
     const ctx = ctxOf(hit?.frame || null, el, { compRules });
     if (!el && hit) ctx.w = hit.doc.defaultView.innerWidth, ctx.h = hit.doc.defaultView.innerHeight;
@@ -439,7 +454,7 @@ function sizeField(ax, key, v) {
 
 function colourField(f, label, v) {
   const mixed = MIX(v);
-  const sw = mixed ? "transparent" : v.hex || "transparent";
+  const sw = mixed ? "transparent" : v.token ? v.token.value : v.hex || "transparent";
   const clear = !mixed && (!v.hex || /^#[\da-f]{6}00$/.test(v.hex));   // fully transparent: nothing painted
   const name = mixed ? "Mixed" : v.token ? v.token.name : clear ? "none" : v.hex;
   const sub = mixed ? "" : v.token ? (v.token.via ? `via ${v.token.via.join(" → ")}` : "") : v.near ? `= ${v.near}, not written as it` : v.declared ? v.declared : "";
@@ -569,6 +584,8 @@ function wireLen(box) {
   const field = T.vals[{ "padding-top": "pad-top", "padding-right": "pad-right", "padding-bottom": "pad-bottom", "padding-left": "pad-left", gap: "rowGap", "row-gap": "rowGap", "column-gap": "colGap", "font-size": "fontSize", "border-width": "borderWidth", "border-radius": "radius", width: "width", height: "height", "letter-spacing": "track", opacity: "opacity" }[f]];
   const start = () => (MIX(field) ? valueOfMixed(group) : group === "track" ? (field.token ? { track: field.token.name, em: parseFloat(field.token.value) } : { em: field.em || 0 }) : group === "pct" ? { pct: field.value } : field.token ? { role: field.token.name, px: field.token.now } : { px: field.px || 0 });
   let cur = null;                                                   // the value shown while it moves
+  let written = false;                                              // this field's value is on its way: a blur (the redraw
+                                                                    // that follows removes the field) must not write it again
   const show = (v) => {
     cur = v;
     input.value = v.role || v.track || (v.em != null ? String(v.em) : v.pct != null ? String(v.pct) : v.raw ? v.raw : String(M.r1(v.px)));
@@ -594,6 +611,8 @@ function wireLen(box) {
   };
   const write = async (v) => {
     const pd = pending.get(f); if (pd) { clearTimeout(pd.timer); pending.delete(f); settle(); }
+    if (written) return;
+    written = true; input.dataset.written = "1";
     const { props, word, words } = toProps(v);
     await commit(props, word, words);
   };
@@ -608,19 +627,22 @@ function wireLen(box) {
     if (e.altKey && e.key === "ArrowDown") { e.preventDefault(); openRoles(box, group, (v) => { show(v); write(v); }); return; }
     if (e.key === "ArrowUp" || e.key === "ArrowDown") {
       e.preventDefault();
+      if (written) return;                                          // the last value is being kept; the field redraws
       const base = cur || parseTyped() || start();
       const v = step(base, e.key === "ArrowUp" ? 1 : -1, e.shiftKey ? 3 : 1);
       show(v); preview(toProps(v).props); later(v);
       return;
     }
     if (e.key === "Enter") { e.preventDefault(); const v = parseTyped(); if (v) { show(v); write(v); } else input.classList.add("bad"); return; }
-    if (e.key === "Escape") { e.preventDefault(); const pd = pending.get(f); if (pd) { clearTimeout(pd.timer); pending.delete(f); settle(); } endPreview(); cur = null; input.value = input.defaultValue; input.blur(); document.getElementById("canvas")?.focus(); }
+    if (e.key === "Escape") { e.preventDefault(); const pd = pending.get(f); if (pd) { clearTimeout(pd.timer); pending.delete(f); settle(); } endPreview(); cur = null; input.value = input.defaultValue; input.blur(); document.getElementById("canvas")?.focus(); afterTyping(); }
   });
-  input.addEventListener("input", () => input.classList.remove("bad"));
+  input.addEventListener("input", () => { input.classList.remove("bad"); written = false; delete input.dataset.written; });
   input.addEventListener("blur", () => {
+    if (written || !input.isConnected) return;
     const pd = pending.get(f);
     if (pd) { write(pd.v); return; }
-    if (input.value !== input.defaultValue && input.value.trim()) { const v = parseTyped(); if (v) write(v); else { input.value = input.defaultValue; } }
+    if (input.value !== input.defaultValue && input.value.trim()) { const v = parseTyped(); if (v) { write(v); return; } input.value = input.defaultValue; }
+    setTimeout(afterTyping, 0);
   });
   function parseTyped() {
     const t = input.value.trim();

@@ -16,6 +16,7 @@ export function initPanel(el, eds) {
   side = el; editors = eds;
   // the panel's own keys (Tab between fields, Enter on a button) stay the panel's: the board's window keys would take them
   side.addEventListener("keydown", guardKeys);
+  current = app.selection || null;                                   // mounted late (the tab shown first): what is selected now
   on("selection", (s) => { current = s; draw(); });
   on("scale", () => { if (current) drawTokens(); else draw(); });
   on("colours", () => { if (current) drawTokens(); });
