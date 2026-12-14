@@ -1,19 +1,21 @@
 // The comments' routes (CONTRACTS.md §6, §7): the page reads and writes comments here; the CLI writes the same files
 // directly (studio/commands/comments.mjs), and the server's watcher tells the page about those.
 //
-//   GET  api/comments[?open=1][&claude=1][&page=<path>][&id=<id>]   { comments, broken } (or { comment } for an id)
+//   GET  api/comments[?open=1][&claude=1][&page=<path>][&id=<id>]   { comments (each with `place`, the element in
+//                              words), broken, dir } (or { comment } for an id)
 //   POST api/comments          { page, anchor, point, frame, text, by, forClaude, kind, ops }        a new comment
 //                              { request: true, selection, board, note, page?, anchor?, point?, frame? }
 //                                «Send to Claude»: the request folder, as api/request writes it, and a comment for
 //                                Claude whose first entry is the note and whose `request` is that folder
 //   POST api/comments/reply    { id, text, by, ops }
 //   POST api/comments/status   { id, status: "open" | "resolved" | "done" }
+//   POST api/comments/update   { id, forClaude?, anchor?, point? }      for Claude or not; a better anchor for the element
 //
 // After every write the page hears { type: "comments", id } on api/events (the watcher's { type: "files" } for the
 // same file follows it: both mean «read the comments again»).
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { commentsStore, CommentError, pageOf, cleanAnchor } from "../comments.mjs";
+import { commentsStore, CommentError, pageOf, cleanAnchor, placeOf } from "../comments.mjs";
 import { writeRequest } from "../request.mjs";
 import { indexCss, usesOf } from "../cssindex.mjs";
 
@@ -59,7 +61,8 @@ export default function comments(ctx) {
         const open = q("open") === "1" || q("open") === "true", claude = q("claude") === "1" || q("claude") === "true";
         const page = q("page");
         const list = all.filter((c) => (!open || c.status === "open") && (!claude || c.forClaude) && (page == null || c.page === page));
-        return json(res, 200, { comments: list, broken, dir: store.rel });
+        // `place`: the element in words, for the list (not stored: the anchor is the truth)
+        return json(res, 200, { comments: list.map((c) => ({ ...c, place: placeOf(c) })), broken, dir: store.rel });
       } catch (e) { return fail(res, e); }
     },
 
@@ -84,6 +87,11 @@ export default function comments(ctx) {
 
     "POST comments/reply": async (req, res, { body }) => {
       try { return await serial(() => done(res, store.reply(body.id, { by: body.by, text: body.text, ops: body.ops }))); }
+      catch (e) { return fail(res, e); }
+    },
+
+    "POST comments/update": async (req, res, { body }) => {
+      try { return await serial(() => done(res, store.update(body.id, { forClaude: body.forClaude, anchor: body.anchor, point: body.point }))); }
       catch (e) { return fail(res, e); }
     },
 

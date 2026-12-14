@@ -2,8 +2,12 @@
 // design/comments/<id>.json; the format is CONTRACTS.md §7), so a person, the studio and an agent all read and write
 // the same thing and git keeps it. The studio's server and the CLI write them only through this module.
 //
-//   { id, created, updated, by, page, anchor: Anchor | null, point: { x, y } | null, frame: { w, h } | null,
+//   { id, created, updated, by, page, anchor: Anchor | null, point: { x, y, dx?, dy? } | null, frame: { w, h } | null,
 //     forClaude, status: "open" | "resolved" | "done", kind?, request?, ops?, thread: [{ id, at, by, text, ops? }] }
+//
+// The point is where the comment was pinned, in the page's own coordinates (scrolled to the top) in the frame it was
+// made in; dx, dy is the same point from the top left of its element's box, so the pin sits on the element where it
+// was clicked, in every frame, and the page's point keeps it in place when the element is gone.
 //
 // Ids are readable and ASCII: c-<yyyymmdd>-<hhmm>-<first words> (a Russian text is transliterated), unique in the
 // folder. Every write goes to a temporary file in the same folder, then is renamed (or, for a new comment, linked, so
@@ -70,6 +74,12 @@ export function cleanAnchor(a, page) {
   return out;
 }
 
+const cleanPoint = (p) => {
+  if (!p || num(p.x) == null || num(p.y) == null) return null;
+  const out = { x: num(p.x), y: num(p.y) };
+  if (num(p.dx) != null && num(p.dy) != null) { out.dx = num(p.dx); out.dy = num(p.dy); }
+  return out;
+};
 const cleanOps = (ops) => {
   if (ops == null) return undefined;
   const list = (Array.isArray(ops) ? ops : String(ops).split(",")).map((o) => String(o).trim()).filter(Boolean);
@@ -185,7 +195,7 @@ export function commentsStore(S, { now = () => new Date() } = {}) {
         id: null, created: date.toISOString(), updated: date.toISOString(),
         by: cleanBy(by, "Tim"), page: p,
         anchor: cleanAnchor(anchor, p),
-        point: point && num(point.x) != null && num(point.y) != null ? { x: num(point.x), y: num(point.y) } : null,
+        point: cleanPoint(point),
         frame: frame && frame.w > 0 && frame.h > 0 ? { w: Math.round(frame.w), h: Math.round(frame.h) } : null,
         forClaude: !!forClaude, status: "open",
       };
@@ -220,6 +230,16 @@ export function commentsStore(S, { now = () => new Date() } = {}) {
       c.thread.push(e);
       if (e.ops) c.ops = [...new Set([...(c.ops || []), ...e.ops])];
       if (who !== "Claude" && c.status !== "open") { c.status = "open"; touchRequest(c, (r) => { r.status = "open"; }); }
+      return save(c);
+    },
+
+    /** what the page may change on a comment besides its thread: for Claude or not, and its anchor (a CSS path the
+     *  studio found the element by becomes the element's full anchor) */
+    update(id, { forClaude, anchor, point } = {}) {
+      const c = must(id);
+      if (forClaude != null) c.forClaude = !!forClaude;
+      if (anchor !== undefined) c.anchor = cleanAnchor(anchor, c.page);
+      if (point !== undefined) c.point = cleanPoint(point);
       return save(c);
     },
 
