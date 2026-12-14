@@ -79,7 +79,7 @@ async function start() {
   on("proto", () => setTimeout(refresh, 60));
   on("frame-live", (f) => { if (sel.items.some((i) => i.frame.id === f.id)) setTimeout(refresh, 100); });
   on("claude", () => openSend());
-  on("snaps-off", (why) => toast("Sleeping frames show their size only: the server could not take pictures", { kind: "err", detail: `${why || "No browser."}\nLive frames work as usual; Send to Claude and shoot need the same browser.` }));
+  on("snaps-off", ({ why, command } = {}) => toast("Sleeping frames show their size only: the server could not take pictures", { kind: "err", copy: command, detail: `${why || "No browser."}\n\nLive frames work as usual; Send to Claude and shoot need the same browser.` }));
 
   // ── undo, redo ──
   const drawHistory = () => {
