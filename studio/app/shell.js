@@ -9,17 +9,19 @@ const views = new Map(), lefts = new Map(), rights = new Map(), keys = [];
 /** a tab strip over a body: one pane shown at a time; mounts each pane the first time it is shown */
 function tabs(map, strip, body, storeKey, onShow) {
   let current = null;
+  const wanted = store.get(storeKey);                              // the tab chosen last time: shown once it registers
   const draw = () => {
     const list = [...map.values()].sort((a, b) => (a.order ?? 50) - (b.order ?? 50));
     strip.innerHTML = list.map((p) => `<button type="button" role="tab" data-id="${esc(p.id)}" aria-selected="${p.id === current}"${p.key ? ` title="${esc(p.title)} (${esc(p.key)})"` : ""}>${esc(p.title)}${p.badge ? `<span class="badge">${esc(p.badge)}</span>` : ""}</button>`).join("");
     strip.hidden = list.length < 2 && !strip.dataset.always;
   };
-  const show = (id) => {
+  // remember: a choice (a click, a part's showView); the first tab shown while the others register is not one
+  const show = (id, remember = true) => {
     const p = map.get(id); if (!p) return;
     if (current === id) return;
     const was = map.get(current);
     if (was) { was.el.hidden = true; try { was.hide?.(); } catch (e) { console.error(e); } }
-    current = id; store.set(storeKey, id);
+    current = id; if (remember) store.set(storeKey, id);
     if (!p.mounted) { p.mounted = true; try { p.mount?.(p.el); } catch (e) { console.error(`studio: ${id}:`, e); p.el.innerHTML = `<p class="mount-err">${esc(id)} did not start: ${esc(e.message)}</p>`; } }
     p.el.hidden = false;
     try { p.show?.(); } catch (e) { console.error(e); }
@@ -31,7 +33,7 @@ function tabs(map, strip, body, storeKey, onShow) {
     if (!el.parentNode) body.appendChild(el);
     map.set(id, { id, el, mounted: false, ...spec });
     draw();
-    if (!current || store.get(storeKey) === id) show(id);
+    if (!current || (wanted === id && current !== wanted)) show(id, false);
     return map.get(id);
   };
   strip.addEventListener("click", (e) => { const b = e.target.closest("button[data-id]"); if (b) show(b.dataset.id); });

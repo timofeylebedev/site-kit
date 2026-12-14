@@ -140,7 +140,4 @@ body.dz-scrubbing, body.dz-scrubbing * { cursor: ew-resize !important; user-sele
 .ix-multi { color: var(--accent-2); font-weight: 600; margin-bottom: 4px; }
 .rule.proto .rule__sel { color: var(--proto); }
 
-/* a swatch: the colour over a checkerboard (its alpha shows). app.css's .sw puts a size into background-image, which
-   makes that declaration invalid (no colour shows); the shorthand here is the valid form, for both tabs */
-.side .sw, .dz-pop .sw { background: linear-gradient(var(--c), var(--c)), repeating-conic-gradient(#888 0 25%, #ccc 0 50%) 0 0 / 8px 8px; }
 .dz-cls { font-family: var(--mono); font-size: 10.5px; color: var(--muted); }

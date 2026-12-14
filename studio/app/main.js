@@ -199,6 +199,9 @@ async function start() {
     down(e, fromFrame) {
       if (!$("#modal").hidden) return;
       if (!fromFrame && typing(e) && e.key !== "Escape") return;
+      // a focused control of the studio (a tab, a button, a panel's field, a dialog) keeps its own keys: Enter and Space
+      // press it, Tab and the arrows move through the panel; only the board's own letters and ⌘-keys go on
+      if (!fromFrame && /^(Enter| |Tab|ArrowUp|ArrowDown|ArrowLeft|ArrowRight)$/.test(e.key) && !e.metaKey && !e.ctrlKey && e.target?.closest?.("button, a[href], [role=tab], summary, #left, #side, [role=dialog], .cpop")) return;
       const mod = e.metaKey || e.ctrlKey;
       if (e.code === "KeyE" && !mod && !e.altKey) {
         e.preventDefault();
