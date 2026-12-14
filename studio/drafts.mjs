@@ -20,6 +20,8 @@
 import { readFileSync, writeFileSync, existsSync, mkdirSync, readdirSync, rmSync, statSync, renameSync } from "node:fs";
 import { resolve, join, sep, extname, relative } from "node:path";
 import { settingsOf, ROUTE, SLUG } from "./settings.mjs";
+import { sameItems, STATE_CLASS } from "./anchor.js";
+import { createStore, pagesOf } from "./proto/store.mjs";
 
 let parse5 = null;
 try { parse5 = await import("parse5"); } catch {}
@@ -50,39 +52,43 @@ const attr = (n, name) => n.attrs?.find((a) => a.name === name)?.value ?? null;
 const classesOf = (n) => (attr(n, "class") || "").split(/\s+/).filter(Boolean);
 const childEls = (n) => (n.childNodes || []).filter(isEl);
 function* walk(n) { for (const c of n.childNodes || []) { if (isEl(c)) { yield c; yield* walk(c); } if (c.content) yield* walk(c.content); } }
-function textOf(n) { let s = ""; for (const c of n.childNodes || []) s += c.nodeName === "#text" ? c.value : isEl(c) && !["script", "style"].includes(c.tagName) ? textOf(c) : ""; return s; }
+// as anchor.js reads an element's text: its words, else its aria-label or alt
+function words(n) { let t = ""; for (const c of n.childNodes || []) t += c.nodeName === "#text" ? c.value : isEl(c) && !["script", "style"].includes(c.tagName) ? words(c) : ""; return t; }
+const textOf = (n) => (words(n).trim() || attr(n, "aria-label") || attr(n, "alt") || "").trim().replace(/\s+/g, " ").slice(0, 60);
 const findTag = (doc, tag) => { for (const n of walk(doc)) if (n.tagName === tag) return n; return null; };
 const ancestors = (n) => { const out = []; for (let p = n; p && isEl(p); p = p.parentNode) out.unshift(p); return out; };
 
 /** the data items around an element, outermost first (CONTRACTS.md §2) */
 const itemsOf = (n) => ancestors(n).filter((a) => attr(a, "data-sk-item")).map((a) => ({ ptr: attr(a, "data-sk-item"), ik: attr(a, "data-sk-ik") }));
-const itemKey = (items) => items.map((i) => i.ik || i.ptr).join("/");
-const sameItems = (a, b) => a.length === b.length && a.every((x, i) => (x.ik && b[i].ik ? x.ik === b[i].ik : x.ptr === b[i].ptr));
 
-/** a CSS path from <body> down: tag, id or up to three classes, :nth-of-type where a sibling has the same tag */
-export function cssPath(n) {
+/** a CSS path that finds this element and only it, as anchor.js's pathOf makes it in the browser: a unique id, else
+ *  tag + two classes (not states) + :nth-of-type where a sibling would match too, from the element up until unique */
+export function cssPath(n, doc = rootOf(n)) {
+  const cssId = (id) => /^[A-Za-z_][\w-]*$/.test(id);
+  const unique = (sel) => { try { const all = select(doc, sel); return all.length === 1 && all[0] === n; } catch { return false; } };
+  const id = attr(n, "id");
+  if (id && cssId(id) && unique("#" + id)) return "#" + id;
   const parts = [];
-  for (const a of ancestors(n)) {
-    if (a.tagName === "html") continue;
-    if (a.tagName === "body") { parts.length = 0; parts.push("body"); continue; }
-    const id = attr(a, "id");
-    if (id && /^[A-Za-z][\w-]*$/.test(id)) { parts.length = 0; parts.push(`${a.tagName}#${id}`); continue; }
-    const cls = classesOf(a).filter((c) => /^[A-Za-z_][\w-]*$/.test(c)).slice(0, 3);
-    let s = a.tagName + cls.map((c) => "." + c).join("");
-    // :nth-of-type only where a sibling would match too (a reader sees section.hero, not section.hero:nth-of-type(1))
-    const sibs = childEls(a.parentNode), same = sibs.filter((c) => c.tagName === a.tagName);
-    if (sibs.filter((c) => c.tagName === a.tagName && cls.every((x) => classesOf(c).includes(x))).length > 1) s += `:nth-of-type(${same.indexOf(a) + 1})`;
-    parts.push(s);
+  for (let a = n; isEl(a) && a.tagName !== "html"; a = a.parentNode) {
+    const aid = attr(a, "id");
+    if (a !== n && aid && cssId(aid) && unique("#" + aid)) { parts.unshift("#" + aid); break; }
+    const cls = classesOf(a).filter((c) => !STATE_CLASS.test(c) && cssId(c)).slice(0, 2);
+    let part = a.tagName + cls.map((c) => "." + c).join("");
+    const sibs = childEls(a.parentNode);
+    if (sibs.filter((c) => c.tagName === a.tagName && cls.every((x) => classesOf(c).includes(x))).length > 1) part += `:nth-of-type(${sibs.filter((c) => c.tagName === a.tagName).indexOf(a) + 1})`;
+    parts.unshift(part);
+    if (unique(parts.join(" > "))) return parts.join(" > ");
   }
   return parts.join(" > ");
 }
+const rootOf = (n) => { let r = n; while (r.parentNode) r = r.parentNode; return r; };
 
 /** the anchor of an element of a parsed page (CONTRACTS.md §2), as studio/anchor.js makes it in the browser */
 export function anchorOfNode(doc, n, page) {
   const k = attr(n, "data-sk-k"), items = itemsOf(n);
   let idx = 0;
-  if (k) { const key = itemKey(items); for (const m of walk(doc)) { if (m === n) break; if (attr(m, "data-sk-k") === k && itemKey(itemsOf(m)) === key) idx++; } }
-  return { page, k, src: attr(n, "data-sk"), items, n: idx, p: attr(n, "data-sk-p"), path: cssPath(n), tag: n.tagName, classes: classesOf(n), text: textOf(n).replace(/\s+/g, " ").trim().slice(0, 60) };
+  if (k) idx = Math.max(0, [...walk(doc)].filter((m) => attr(m, "data-sk-k") === k && sameItems(itemsOf(m), items)).indexOf(n));
+  return { page, k, src: attr(n, "data-sk"), items, n: idx, p: attr(n, "data-sk-p"), path: cssPath(n, doc), tag: n.tagName, classes: classesOf(n).filter((c) => !STATE_CLASS.test(c)), text: textOf(n) };
 }
 
 /** an anchor's element in a parsed page: by p, by k + items + n, by its CSS path, by tag + classes + text */
@@ -95,10 +101,11 @@ export function findNode(doc, a) {
     if (hits[a.n || 0]) return hits[a.n || 0];
     if (hits.length === 1) return hits[0];
   }
-  if (a.path) { const hits = select(doc, a.path); if (hits.length) return hits[0]; }
-  if (a.tag) {
-    const cls = a.classes || [], text = (a.text || "").trim();
-    for (const m of walk(doc)) if (m.tagName === a.tag && cls.every((c) => classesOf(m).includes(c)) && (!text || textOf(m).replace(/\s+/g, " ").trim().startsWith(text))) return m;
+  if (a.path && !a.p) { let hit = null; try { hit = select(doc, a.path)[0]; } catch {} if (hit && (!a.tag || hit.tagName === a.tag)) return hit; }
+  if (a.tag) {                                                              // what it looked like: one element of that tag, classes and text
+    const cls = a.classes || [];
+    const hits = [...walk(doc)].filter((m) => m.tagName === a.tag && cls.every((c) => classesOf(m).includes(c)) && (!a.text || textOf(m) === a.text));
+    if (hits.length === 1) return hits[0];
   }
   return null;
 }
@@ -323,17 +330,10 @@ export function draftsStore(cfg, { viteRoot = null, by = "claude" } = {}) {
     const f = folder(id);
     if (!existsSync(f)) throw new Error(`no draft «${id}»`);
     rmSync(f, { recursive: true, force: true });
-    return { ok: true, id, ops: dropOps(`draft:${id}`) };
-  }
-  function dropOps(page) {
-    const pf = resolve(S.root, S.prototype, "prototype.json");
-    if (!existsSync(pf)) return 0;
-    let p; try { p = JSON.parse(readFileSync(pf, "utf8")); } catch { return 0; }
-    const on = (op) => [op.target, ...(op.targets || []), op.to?.parent, op.from].some((a) => a && a.page === page);
-    const ops = (p.ops || []).filter((op) => !on(op));
-    if (ops.length === (p.ops || []).length) return 0;
-    writeFileSync(pf, JSON.stringify({ ...p, ops }, null, 2) + "\n");
-    return (p.ops || []).length - ops.length;
+    const proto = createStore(S), page = `draft:${id}`;
+    const ids = proto.read().ops.filter((op) => (pagesOf(op) || []).includes(page)).map((op) => op.id);
+    if (ids.length) proto.remove(ids, `Discard ${id}`);
+    return { ok: true, id, ops: ids.length };
   }
 
   /** the HTML a draft is served as, before the site's HTML transform: the page with the section put in, or the copy */

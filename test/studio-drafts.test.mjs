@@ -85,7 +85,7 @@ test("drafts: an anchor in a parsed page (k, items outermost first, n) finds its
   assert.deepEqual(anc.items, [{ ptr: "data/site.json#/hero/links/1", ik: "0=Контакты" }]);
   assert.equal(anc.n, 0, "the only hero|a inside its item");
   assert.equal(anc.text, "Контакты");
-  assert.match(anc.path, /^main#main > section\.hero > ul\.hero__links > li:nth-of-type\(2\) > a$/);
+  assert.equal(anc.path, "li:nth-of-type(2) > a", "the shortest path that is unique, as anchor.js makes it");
   // the list reordered (and a pointer changed): still the same element, by its item's key
   const swapped = html.replace(/(<li data-sk-item="data\/site.json#\/hero\/links\/0"[^]*?<\/li>)\s*(<li data-sk-item="data\/site.json#\/hero\/links\/1"[^]*?<\/li>)/, "$2\n$1").replace("links/1\" data-sk-ik=\"0=Контакты", "links/0\" data-sk-ik=\"0=Контакты");
   const doc2 = parse(swapped, { sourceCodeLocationInfo: true });
@@ -133,7 +133,7 @@ test("drafts: an option of a section is its outer HTML only; served, the page is
 test("drafts: what cannot be made says why", async () => {
   const root = site(), cfg = await loadConfig(root);
   const s = draftsStore(cfg, { viteRoot: join(root, "src") });
-  assert.throws(() => s.createOption("", ".card"), /matches 2 elements[^]*section\.section\.promo > p\.card:nth-of-type\(1\)/);
+  assert.throws(() => s.createOption("", ".card"), /matches 2 elements in home; name one:\n  p\.card:nth-of-type\(1\)\n  p\.card:nth-of-type\(2\)$/);
   assert.throws(() => s.createOption("", ".nope"), /no element «.nope»/);
   assert.throws(() => s.createOption("about/"), /no page «about\/»[^]*the site's pages: home, catalog\//);
   assert.throws(() => s.createPage("catalog/"), /there is a page at catalog\/ already/);
@@ -267,7 +267,7 @@ test("drafts: the commands make, list, keep, discard; a bare word that is a clas
     assert.equal(await cli("option", "home", "section"), 2, "a tag that matches several elements fails, listing them");
     assert.match(err.join("\n"), /matches 2 elements/);
     assert.equal(await cli("option", "catalog/", "h1"), 0);
-    assert.match(out[0], /the section main#main > h1/);
+    assert.match(out[0], /\(the section h1\)$/);
     assert.equal(await cli("draft", "catalog/", "Wide"), 0);
     assert.equal(await cli("page", "gifts/", "Подарки"), 0);
     assert.match(out[0], /a new page «Подарки» at gifts\//);
@@ -326,6 +326,14 @@ test("drafts in a browser: an option looks exactly like the original; an edit to
     }
     assert.equal(await page.evaluate(() => document.querySelector('meta[name="sk-page"]').content), "draft:catalog-draft");
     assert.equal(await page.evaluate(() => document.querySelector("main a").href), url + "/", "the site's relative addresses, from the page's own place");
+    // the anchors made here from the HTML are the ones anchor.js makes from the page in the browser
+    await page.goto(url + "/");
+    await page.addScriptTag({ content: readFileSync(new URL("../studio/anchor.js", import.meta.url), "utf8").replace(/^export /gm, "") });
+    const doc = parse(read(root, "src/index.html"), { sourceCodeLocationInfo: true });
+    for (const sel of [".hero", ".hero__links li:nth-of-type(2) a", ".promo .card:last-child", "footer p", ".nav__logo"]) {
+      const inBrowser = await page.evaluate((sel) => anchorOf(document.querySelector(sel), ""), sel);
+      assert.deepEqual(anchorOfNode(doc, select(doc, sel)[0], ""), inBrowser, sel);
+    }
     // an edit to the option's files: its open page reloads by itself
     await page.goto(url + "/__studio/draft/home-hero-b/");
     await page.waitForTimeout(300);

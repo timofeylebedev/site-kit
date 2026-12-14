@@ -15,6 +15,7 @@ export default function (ctx) {
     if (!ID.test(String(id || ""))) return ctx.json(res, 400, { ok: false, error: "a draft's id: lowercase letters, digits and dashes" });
     let r;
     try { r = fn(store(), id); } catch (e) { return ctx.json(res, 404, { ok: false, error: e.message }); }
+    if (r.ops) ctx.protoChanged?.();                                        // a discard took ops off the prototype: the pages hear it
     ctx.send({ type: "drafts", id });
     return ctx.json(res, 200, { ok: true, draft: r.id && r.kind ? r : null, ...(r.ops != null ? { ops: r.ops } : {}), drafts: store().list() });
   };
