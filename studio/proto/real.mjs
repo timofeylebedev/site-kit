@@ -1,0 +1,853 @@
+// «Make it real»: the prototype, or the changes picked from it, turned into the site's code (CONTRACTS.md §3, §6).
+//
+//   plan(S, ops, deps?)         → { items, groups, text }   what will change, in words, grouped, a list Tim can read:
+//                                 tokens (file, the value's path, from → to), components (the rule's file:line,
+//                                 property: from → to), elements (the template's file:line, refreshed from the current
+//                                 source, the element in words, where its data comes from, what clean code it becomes),
+//                                 structure, text, kept options
+//   writeTokens(S, ops, deps)   token ops written by the studio itself into the site's scale and colours files (as
+//                                 text, jsonedit's setIn), then the site's own tokens build; refused → nothing changes;
+//                                 accepted → those ops leave the prototype
+//   request(S, ops, deps)       everything else: a request folder for Claude (design/requests/<id>/, request.md first)
+//                                 with every source place, the computed values at the board's screens, pictures, and
+//                                 what clean code looks like; and a comment for Claude, kind "make-real"
+//   check(S, commentId, deps)   Claude's code checked in a browser: each page an op touches loaded with the whole
+//                                 prototype and with ?sk-proto-skip=<the request's ops>; the values the ops set must
+//                                 be equal on every target. Equal → the ops leave the prototype and the comment is
+//                                 done; else the thread says what differs, element by element, and nothing moves
+//
+// Every dependency comes in `deps` (the store, the comments, the shooter, the tokens build), so the routes, the CLI
+// and the tests give their own. What needs no browser (plan, writeTokens) never starts one.
+import { readFileSync, writeFileSync, existsSync, mkdirSync, readdirSync, statSync } from "node:fs";
+import { join, resolve } from "node:path";
+import { createRequire } from "node:module";
+import { pathToFileURL } from "node:url";
+import { setIn, getIn, findKey } from "../jsonedit.mjs";
+import { indexCss, locate, normSelector } from "../cssindex.mjs";
+import { instrument } from "../srcmap/transform.mjs";
+
+const pad = (n) => String(n).padStart(2, "0");
+const stampOf = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}${pad(d.getSeconds())}`;
+const short = (s, n = 60) => { s = String(s ?? "").replace(/\s+/g, " ").trim(); return s.length > n ? s.slice(0, n - 1) + "…" : s; };
+const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+
+export const isToken = (op) => op && op.kind === "style" && op.scope === "token";
+const isElementStyle = (op) => op && op.kind === "style" && (op.scope === "element" || !op.scope);
+const isComponent = (op) => op && op.kind === "style" && op.scope === "component";
+
+// ── where things are ─────────────────────────────────────────────────────────────────────────────────────────────
+
+/** "src/templates/home.mjs:47:87" → { file, line, col } (the file may hold a colon; the numbers are the last two) */
+export function srcOf(src) {
+  const m = /^(.*):(\d+):(\d+)$/.exec(String(src || ""));
+  return m ? { file: m[1], line: +m[2], col: +m[3] } : null;
+}
+
+/** an anchor's key as the page writes it (data-sk-k: "fn|sig|n") and the template file it belongs to. The contract's
+ *  anchor.k carries the file first ("src/templates/home.mjs|hero|span|0"); the page's attribute does not. */
+export function keyOf(anchor) {
+  if (!anchor || !anchor.k) return null;
+  const parts = String(anchor.k).split("|");
+  if (parts.length >= 4) return { file: parts[0], key: parts.slice(1).join("|") };
+  return { file: srcOf(anchor.src)?.file || null, key: anchor.k };
+}
+
+/** "data/site.json#/hero/links/2" → { file, ptr, path: ["hero", "links", 2] } */
+export function itemOf(ptr) {
+  const [file, p = ""] = String(ptr || "").split("#");
+  const path = p.split("/").slice(1).map((s) => s.replace(/~1/g, "/").replace(/~0/g, "~")).map((s) => (/^\d+$/.test(s) ? +s : s));
+  return { file, ptr: p, path };
+}
+
+/** a designer's name for an element: its block and element from the classes ("hero › link"), its text when short */
+export function nameOf(anchor) {
+  if (!anchor) return "the page";
+  const cls = (anchor.classes || []).find((c) => c.includes("__")) || (anchor.classes || [])[0];
+  const text = short(anchor.text, 32);
+  const base = cls ? cls.replace(/--.*$/, "").replace("__", " › ") : anchor.tag || "element";
+  return text ? `${base} «${text}»` : base;
+}
+
+const walk = (S, dirs, test) => {
+  const out = [];
+  const go = (p) => { const a = resolve(S.root, p); if (!existsSync(a)) return; if (statSync(a).isDirectory()) { for (const f of readdirSync(a).sort()) go(join(p, f)); } else if (test(p)) out.push(p); };
+  dirs.forEach(go);
+  return out;
+};
+
+/** the parser the source map uses: the site's Vite (parseAst), else acorn; null when neither is there */
+const parsers = new Map();
+async function parserOf(root) {
+  if (parsers.has(root)) return parsers.get(root);
+  const req = createRequire(join(root, "package.json"));
+  let parse = null;
+  try { const vite = await import(pathToFileURL(req.resolve("vite")).href); if (typeof vite.parseAst === "function") parse = (s) => vite.parseAst(s); } catch {}
+  if (!parse) try { const acorn = await import(pathToFileURL(req.resolve("acorn")).href); parse = (s) => acorn.parse(s, { ecmaVersion: "latest", sourceType: "module" }); } catch {}
+  parsers.set(root, parse);
+  return parse;
+}
+
+/** parse5, from the site or the kit; null when neither has it */
+async function parse5Of(root) {
+  try { return await import(pathToFileURL(createRequire(join(root, "package.json")).resolve("parse5")).href); } catch {}
+  try { return await import("parse5"); } catch { return null; }
+}
+
+/** the page's HTML as the dev server serves it: the written page in the site (Vite's root, src/, or the root), or a
+ *  draft's own page. null when it is not on disk. */
+export function pageHtml(S, page) {
+  const p = String(page ?? "");
+  const cands = p.startsWith("draft:")
+    ? [join(S.prototype, "drafts", p.slice(6), "index.html"), join(S.prototype, "drafts", p.slice(6), "section.html")]
+    : [...(S.pagesRoot ? [join(S.pagesRoot, p, "index.html")] : []), join("src", p, "index.html"), join(p, "index.html")];
+  for (const c of cands) { const a = resolve(S.root, c); if (existsSync(a)) return readFileSync(a, "utf8"); }
+  return null;
+}
+
+/** what the plan reads, once per call: files, the template places, the pages' trees, the stylesheets' index */
+function reader(S, deps = {}) {
+  const texts = new Map();
+  const own = deps.read ? (f) => { try { return deps.read(f); } catch { return null; } } : null;
+  const read = own || ((f) => { if (!texts.has(f)) texts.set(f, existsSync(resolve(S.root, f)) ? readFileSync(resolve(S.root, f), "utf8") : null); return texts.get(f); });
+  const json = (f) => { try { const t = read(f); return t == null ? null : JSON.parse(t); } catch { return null; } };
+  const places = new Map(), trees = new Map();
+  let css = null;
+  return {
+    read, json,
+    /** every tag's current locator in a template file, by its key (the source map run on today's text) */
+    async places(file) {
+      if (places.has(file)) return places.get(file);
+      const out = new Map();
+      const text = file && read(file), parse = text ? await parserOf(S.root) : null;
+      if (parse) try {
+        const { code } = instrument(text, file, parse);
+        for (const m of code.matchAll(/data-sk="([^"]*)" data-sk-k="([^"]*)"/g)) out.set(m[2], m[1]);
+      } catch {}
+      places.set(file, out);
+      return out;
+    },
+    async tree(page) {
+      if (trees.has(page)) return trees.get(page);
+      let t = null;
+      const html = deps.html ? await deps.html(page) : pageHtml(S, page);
+      if (html) { const p5 = await parse5Of(S.root); if (p5) try { t = p5.parse(html); } catch {} }
+      trees.set(page, t);
+      return t;
+    },
+    css() {
+      if (css) return css;
+      const files = {};
+      for (const f of walk(S, S.styles || ["src/styles"], (p) => p.endsWith(".css"))) files[f] = read(f);
+      return (css = { files, index: indexCss(files) });
+    },
+  };
+}
+
+// parse5's tree, read as a designer's page
+const attrOf = (el, n) => el?.attrs?.find((a) => a.name === n)?.value ?? null;
+function elementsOf(node, out = []) {
+  for (const c of node.childNodes || []) { if (c.tagName) { out.push(c); elementsOf(c.content || c, out); } }
+  return out;
+}
+const itemChain = (el) => { const out = []; for (let n = el; n && n.tagName; n = n.parentNode) if (attrOf(n, "data-sk-item")) out.unshift({ ptr: attrOf(n, "data-sk-item"), ik: attrOf(n, "data-sk-ik") }); return out; };
+const sameItems = (a, b) => a.length === b.length && a.every((x, i) => (x.ik && b[i].ik ? x.ik === b[i].ik : x.ptr === b[i].ptr));
+
+/** the anchor's element in a written page (k, then its items, then n), its siblings from the same template place */
+export function resolveIn(tree, anchor) {
+  const kk = keyOf(anchor);
+  if (!tree || !kk) return null;
+  const all = elementsOf(tree).filter((el) => attrOf(el, "data-sk-k") === kk.key && (!kk.file || String(attrOf(el, "data-sk") || "").startsWith(kk.file + ":")));
+  if (!all.length) return null;
+  const items = anchor.items || [];
+  let same = all.filter((el) => sameItems(itemChain(el), items));
+  if (!same.length) same = all;                                            // the data moved: the template place still holds
+  const el = same[Math.min(anchor.n || 0, same.length - 1)];
+  return { el, src: attrOf(el, "data-sk"), all: all.length, same: same.length, index: all.indexOf(el) };
+}
+
+/** where an element is written today, how many its template place writes, and the data it comes from */
+async function placeOf(S, R, page, anchor) {
+  if (!anchor) return null;
+  if (!anchor.k) return { src: null, script: true, name: nameOf(anchor) };
+  const kk = keyOf(anchor);
+  let src = null, stale = false;
+  const map = await R.places(kk.file);
+  if (map.has(kk.key)) src = map.get(kk.key);
+  const hit = resolveIn(await R.tree(page), anchor);
+  if (!src && hit?.src) src = hit.src;
+  if (!src) { src = anchor.src || null; stale = true; }
+  const out = { src, stale, moved: !stale && !!anchor.src && anchor.src !== src, was: anchor.src || null, name: nameOf(anchor), repeat: null, data: null };
+  const last = (anchor.items || []).at(-1);
+  if (last?.ptr) {
+    const it = itemOf(last.ptr);
+    const list = getIn(R.json(it.file), it.path.slice(0, -1));
+    const i = it.path.at(-1);
+    out.data = { file: it.file, ptr: it.ptr, ik: last.ik || null, source: S.sources?.[it.file] || null };
+    if (Array.isArray(list) && Number.isInteger(i)) out.repeat = { i: i + 1, of: list.length };
+  } else if (hit && hit.all > 1) out.repeat = { i: hit.index + 1, of: hit.all, sameLine: true };
+  return out;
+}
+
+/** "1 of 25, from src/data/products.json (written from data/products.csv)" */
+function repeatWords(pl) {
+  if (!pl) return "";
+  const parts = [];
+  if (pl.repeat) parts.push(`${pl.repeat.i} of ${pl.repeat.of}`);
+  if (pl.data) parts.push(`from ${pl.data.file}${pl.data.ik ? ` (${pl.data.ik})` : ""}${pl.data.source ? `, written from ${pl.data.source}` : ""}`);
+  else if (pl.repeat?.sameLine) parts.push("written by the same template line");
+  if (pl.script) parts.push("written by a script in the browser");
+  return parts.join(", ");
+}
+
+// ── tokens ───────────────────────────────────────────────────────────────────────────────────────────────────────
+
+/** the path of a role in the scale, whatever group holds it (type.roles, space.roles, …) */
+export function rolePath(scale, name) {
+  if (!scale) return null;
+  for (const [g, v] of Object.entries(scale)) if (!g.startsWith("$") && v && typeof v === "object" && v.roles && v.roles[name]) return [g, "roles", name, "px"];
+  return null;
+}
+
+/** a token op as edits of primitive values: [{ file, path, from, to }] (a role: its two ends; a colour: its value) */
+export function tokenEdits(S, op, R) {
+  const t = op.token || {};
+  if (Array.isArray(t.path) && t.value !== undefined) {
+    const file = t.file || S.scale;
+    return [{ file, path: t.path, from: getIn(R.json(file), t.path), to: t.value }];
+  }
+  if (t.kind === "role") {
+    const scale = R.json(S.scale), path = rolePath(scale, t.name);
+    if (!path) throw new Error(`no role ${t.name} in ${S.scale}`);
+    const from = getIn(scale, path);
+    return (t.px || []).map((v, i) => ({ file: S.scale, path: [...path, i], from: from?.[i], to: v })).filter((e) => e.from !== e.to);
+  }
+  if (t.kind === "colour" || t.kind === "color") {
+    if (!S.colours) throw new Error("the adapter names no colours file");
+    const data = R.json(S.colours);
+    const listed = S.readColours ? S.readColours(data).find((c) => c.name === t.name) : null;
+    const path = listed?.path || findKey(data, t.name);
+    if (!path) throw new Error(`no colour ${t.name} in ${S.colours}`);
+    const from = getIn(data, path);
+    return from === t.value ? [] : [{ file: S.colours, path, from, to: String(t.value).toLowerCase() }];
+  }
+  throw new Error(`a token of kind ${t.kind} is not one the studio can write`);
+}
+
+// ── components ───────────────────────────────────────────────────────────────────────────────────────────────────
+
+/** the declarations of the rule that starts at `line` of a stylesheet (its own, not its nested rules'): Map(prop → value) */
+export function declsAt(text, line) {
+  const out = new Map();
+  if (!text) return out;
+  let i = 0;
+  for (let l = 1; l < line && i >= 0; l++) i = text.indexOf("\n", i) + 1;
+  if (i < 0) return out;
+  const clean = text.replace(/\/\*[\s\S]*?\*\//g, (m) => m.replace(/[^\n]/g, " "));
+  const open = clean.indexOf("{", i);
+  if (open < 0) return out;
+  let depth = 0, buf = "";
+  for (let k = open + 1; k < clean.length; k++) {
+    const c = clean[k];
+    if (c === "{") { depth++; buf = ""; continue; }
+    if (c === "}") { if (depth === 0) { flush(); break; } depth--; buf = ""; continue; }
+    if (depth > 0) continue;
+    if (c === ";") { flush(); continue; }
+    buf += c;
+  }
+  function flush() { const s = buf.trim(); buf = ""; const at = s.indexOf(":"); if (at > 0 && !/[{}]/.test(s)) out.set(s.slice(0, at).trim(), s.slice(at + 1).trim()); }
+  return out;
+}
+
+/** a rule's place today (its file:line moves when lines are added above it) and its declarations */
+function ruleNow(R, rule) {
+  if (!rule?.file) return { file: null, line: null, decls: new Map(), stale: true };
+  const text = R.read(rule.file);
+  if (text == null) return { file: rule.file, line: rule.line, decls: new Map(), stale: true, missing: true };
+  const hit = locate(indexCss({ [rule.file]: text }), rule.selector, rule.at || [])[0];
+  const line = hit?.line || rule.line;
+  return { file: rule.file, line, decls: declsAt(text, line), stale: !hit, moved: !!hit && rule.line != null && hit.line !== rule.line, was: rule.line };
+}
+
+/** the stylesheet where a class's block is styled (its first rule naming the class), for a modifier's new rule */
+function homeOf(R, cls) {
+  if (!cls) return null;
+  const block = cls.split("__")[0].replace(/--.*$/, "");
+  const { index } = R.css();
+  const re = (c) => new RegExp(`\\.${c.replace(/[-]/g, "\\-")}(?![\\w-])`);
+  const has = (e, c) => e.selectors.some((s) => re(c).test(s));
+  // the class's own rule first (`.hero__link`), then one where it is the subject, then any that names it
+  const own = (e, c) => !e.at.length && e.selectors.includes(`.${c}`);
+  const subject = (e, c) => e.selectors.some((s) => re(c).test(s.split(/[\s>+~]+/).pop()));
+  const hit = index.find((e) => own(e, cls)) || index.find((e) => subject(e, cls)) || index.find((e) => has(e, cls)) || index.find((e) => own(e, block)) || index.find((e) => has(e, block));
+  return hit ? { file: hit.file, line: hit.line, selector: hit.selector } : null;
+}
+
+// ── words ────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+const valueWords = (v) => {
+  if (v == null) return "(none)";
+  if (typeof v !== "object") return String(v);
+  return `${v.value}${v.token ? ` (${v.token})` : ""}${v.off ? " — off the system" : ""}`;
+};
+const propsWords = (props) => Object.entries(props || {}).map(([p, v]) => `${p} → ${valueWords(v)}`);
+const modName = (props) => {
+  const [p, v] = Object.entries(props || {})[0] || [];
+  if (!p) return "changed";
+  return String(v?.token || p).split("/").pop().replace(/[^a-z0-9-]+/gi, "-").replace(/^-|-$/g, "").toLowerCase() || "changed";
+};
+
+/** what clean code an element's change becomes: a modifier at the template's place, or a change to its item's data */
+function elementCode(R, pl, anchor, props) {
+  const at = pl?.src ? srcOf(pl.src) : null, where = at ? `${at.file}:${at.line}` : "the template that writes it";
+  const cls = (anchor?.classes || []).find((c) => !c.includes("--")) || null;
+  const mod = cls ? `${cls}--${modName(props)}` : null;
+  const home = homeOf(R, cls);
+  const decls = Object.entries(props || {}).map(([p, v]) => `${p}: ${v?.value ?? v}`).join("; ");
+  const off = Object.values(props || {}).some((v) => v?.off);
+  const rule = mod ? `\`.${mod} { ${decls} }\`${home ? ` in ${home.file}, next to \`${home.selector}\` (line ${home.line})` : " in its block's stylesheet"}` : `a rule with \`${decls}\``;
+  const lines = [];
+  if (!pl || pl.script) lines.push(`Written by a script in the browser: change the script that writes it, ${rule}.`);
+  else if (pl.data) lines.push(`A change to that item's data: in ${pl.data.file}${pl.data.source ? ` (written from ${pl.data.source})` : ""}, item ${pl.data.ik || pl.data.ptr}, a field the template at ${where} turns into a modifier class${mod ? ` \`${mod}\`` : ""}; ${rule}. Only this item changes${pl.repeat ? `; the other ${pl.repeat.of - 1} stay as they are` : ""}.`);
+  else if (pl.repeat && pl.repeat.of > 1) lines.push(`The line at ${where} writes ${pl.repeat.of} elements and only this one changes: give it a modifier${mod ? ` \`${mod}\`` : ""} through the function's parameters or a condition there, never by its order; ${rule}.`);
+  else lines.push(`${mod ? `A modifier class \`${mod}\`` : "A class of its block (BEM)"} on the tag at ${where}; ${rule}.`);
+  if (off) lines.push("A value is off the system: keep it local and record why (a decision), or pick a token instead.");
+  return lines.join(" ");
+}
+
+function structureWords(op, pls) {
+  const t = pls.target, n = t ? `${t.name}${repeatWords(t) ? ` (${repeatWords(t)})` : ""}` : "an element";
+  const to = op.to ? ` into ${pls.parent ? pls.parent.name : "its container"}${op.to.before ? `, before ${pls.before ? pls.before.name : "an element"}` : ", at the end"}` : "";
+  switch (op.op) {
+    case "duplicate": return { title: `Duplicate ${n}${op.to ? to : ", right after itself"}`, code: t?.data ? `Add an item to ${t.data.file}${t.data.source ? ` (written from ${t.data.source})` : ""} next to ${t.data.ik || t.data.ptr}.` : `Write the element once more in the template${t?.src ? ` at ${srcOf(t.src).file}:${srcOf(t.src).line}` : ""} (or the loop that writes it).` };
+    case "move": return { title: `Move ${n}${to}`, code: t?.data && pls.parent && !pls.parent.data ? `Reorder the items in ${t.data.file}${t.data.source ? ` (written from ${t.data.source})` : ""}.` : `Move its markup in the template${t?.src ? ` from ${srcOf(t.src).file}:${srcOf(t.src).line}` : ""}${pls.parent?.src ? ` into the element written at ${srcOf(pls.parent.src).file}:${srcOf(pls.parent.src).line}` : ""}.` };
+    case "delete": return { title: `Delete ${n}`, code: t?.data ? `Remove the item ${t.data.ik || t.data.ptr} from ${t.data.file}${t.data.source ? ` (written from ${t.data.source})` : ""}, or a field the template reads to leave it out.` : `Remove its markup from the template${t?.src ? ` at ${srcOf(t.src).file}:${srcOf(t.src).line}` : ""}.` };
+    case "insert": return { title: `Insert new markup${to}: ${short(op.html, 80)}${pls.from ? ` (a copy of ${pls.from.name})` : ""}`, code: `Write it in the template that writes ${pls.parent ? pls.parent.name : "the container"}${pls.parent?.src ? ` (${srcOf(pls.parent.src).file}:${srcOf(pls.parent.src).line})` : ""}, with the site's own classes, as hand-written markup.` };
+    default: return { title: `${op.op} ${n}`, code: "Change the markup in the template." };
+  }
+}
+
+// ── the plan ─────────────────────────────────────────────────────────────────────────────────────────────────────
+
+/** the drafts kept as options (or pages), by id; all of them when `ids` is empty */
+export function keptOptions(S, ids = []) {
+  const dir = resolve(S.root, S.prototype, "drafts");
+  if (!existsSync(dir)) return [];
+  const out = [];
+  for (const id of readdirSync(dir).sort()) {
+    if (ids.length && !ids.includes(id)) continue;
+    try {
+      const d = JSON.parse(readFileSync(join(dir, id, "draft.json"), "utf8"));
+      if (d.kept) out.push({ ...d, id: d.id || id, files: ["section.html", "index.html", "style.css"].filter((f) => existsSync(join(dir, id, f))).map((f) => `${S.prototype}/drafts/${id}/${f}`) });
+    } catch {}
+  }
+  return out;
+}
+
+const GROUPS = [
+  ["tokens", "Tokens", "written by the studio itself, through the site's tokens build"],
+  ["components", "Components", "every instance changes: the rule in the stylesheet"],
+  ["elements", "Elements", "only these elements: a local change where the template writes them"],
+  ["structure", "Structure", "elements added, moved or taken away"],
+  ["text", "Text", ""],
+  ["options", "Options", "a kept option becomes the original"],
+];
+
+/** what making these ops real will change, in words (and data for the dialog) */
+export async function plan(S, ops = [], deps = {}) {
+  const R = deps.R || reader(S, deps);
+  const items = [];
+  const picked = new Set(ops.map((o) => o.id));
+  const madeBy = (a) => (a?.p ? String(a.p).split(":")[0] : null);
+  const notes = (anchors) => anchors.map(madeBy).filter((id) => id && !picked.has(id)).map((id) => `made by ${id}, which is not picked: pick it too`);
+  for (const op of ops) {
+    const base = { id: op.id, label: op.label || null, by: op.by || null };
+    try {
+      if (isToken(op)) {
+        const edits = tokenEdits(S, op, R);
+        const t = op.token || {};
+        const range = R.json(S.scale)?.range || {};
+        const words = t.kind === "role" ? edits.map((e) => `${e.from} → ${e.to} px at ${e.path.at(-1) === 0 ? range.from ?? "the smallest screen" : range.to ?? "the largest screen"}`).join(", ") : edits.map((e) => `${e.from} → ${e.to}`).join(", ");
+        items.push({ ...base, group: "tokens", title: `${t.name || edits[0]?.path.join(".")}: ${words || "no change"}`, edits: edits.map((e) => ({ file: e.file, path: e.path.join("."), from: e.from, to: e.to })), where: edits[0] ? edits[0].file : null, writes: "studio" });
+      } else if (isComponent(op)) {
+        const now = ruleNow(R, op.rule);
+        const changes = Object.entries(op.props || {}).map(([p, v]) => ({ prop: p, from: now.decls.get(p) ?? null, to: v?.value ?? v, token: v?.token || null, off: !!v?.off }));
+        items.push({ ...base, group: "components", title: `\`${op.rule?.selector}\`${op.rule?.at?.length ? ` in ${op.rule.at.join(" ")}` : ""}: ${changes.map((c) => `${c.prop}: ${c.from ?? "(not set here)"} → ${c.to}${c.token ? ` (${c.token})` : ""}${c.off ? " — off the system" : ""}`).join("; ")}`, where: now.file ? `${now.file}:${now.line}` : null, moved: now.moved ? `was line ${now.was}` : null, stale: now.stale, changes, code: `Change the declaration${changes.length > 1 ? "s" : ""} in \`${op.rule?.selector}\` at ${now.file}:${now.line}${changes.some((c) => c.from == null) ? " (a property it does not set yet: add it there)" : ""}; every instance on every page follows.`, writes: "claude" });
+      } else if (isElementStyle(op)) {
+        const targets = op.targets || [];
+        const pls = [];
+        for (const a of targets) pls.push(await placeOf(S, R, a.page, a));
+        const els = targets.map((a, i) => ({ page: a.page, name: pls[i]?.name, src: pls[i]?.src || null, moved: pls[i]?.moved ? `was ${pls[i].was}` : null, stale: !!pls[i]?.stale, repeat: repeatWords(pls[i]) || null, data: pls[i]?.data || null, code: elementCode(R, pls[i], a, op.props) }));
+        const who = els.length === 1 ? `${els[0].name}${els[0].repeat ? `, ${els[0].repeat}` : ""}` : `${els.length} elements (${[...new Set(els.map((e) => e.name))].slice(0, 3).join(", ")})`;
+        items.push({ ...base, group: "elements", title: `${who}: ${propsWords(op.props).join("; ")}`, moved: els.length === 1 ? els[0].moved : null, stale: els.length === 1 && els[0].stale, where: els[0]?.src ? `${srcOf(els[0].src).file}:${srcOf(els[0].src).line}` : null, elements: els, props: op.props, code: els.map((e) => e.code).filter((v, i, a) => a.indexOf(v) === i).join("\n"), notes: notes(targets), writes: "claude" });
+      } else if (op.kind === "structure") {
+        const page = op.target?.page ?? op.to?.parent?.page;
+        const pls = { target: await placeOf(S, R, page, op.target), parent: await placeOf(S, R, page, op.to?.parent), before: await placeOf(S, R, page, op.to?.before), from: await placeOf(S, R, page, op.from) };
+        const w = structureWords(op, pls);
+        items.push({ ...base, group: "structure", title: w.title, where: pls.target?.src ? `${srcOf(pls.target.src).file}:${srcOf(pls.target.src).line}` : pls.parent?.src ? `${srcOf(pls.parent.src).file}:${srcOf(pls.parent.src).line}` : null, code: w.code, notes: notes([op.target, op.to?.parent, op.to?.before].filter(Boolean)), writes: "claude" });
+      } else if (op.kind === "text") {
+        const pl = await placeOf(S, R, op.target?.page, op.target);
+        items.push({ ...base, group: "text", title: `Text of ${pl?.name || "an element"}${repeatWords(pl) ? ` (${repeatWords(pl)})` : ""} → «${short(op.text, 80)}»`, where: pl?.src ? `${srcOf(pl.src).file}:${srcOf(pl.src).line}` : null, code: pl?.data ? `The text is the item's data: change it in ${pl.data.file}${pl.data.source ? ` (written from ${pl.data.source})` : ""}, item ${pl.data.ik || pl.data.ptr}.` : `Change the text in the template${pl?.src ? ` at ${srcOf(pl.src).file}:${srcOf(pl.src).line}` : ""}.`, notes: notes([op.target]), writes: "claude" });
+      } else items.push({ ...base, group: "structure", title: `${op.kind}: ${op.label || op.id}`, code: "An op the studio does not know: read it in the prototype.", writes: "claude" });
+    } catch (e) { items.push({ ...base, group: isToken(op) ? "tokens" : "elements", title: `${op.label || op.id}: ${e.message}`, error: e.message }); }
+  }
+  for (const d of deps.options || []) {
+    const sec = d.section ? await placeOf(S, R, d.page, d.section) : null;
+    items.push({ id: d.id, label: d.name || d.id, group: "options", title: `Option «${d.name || d.id}» of /${d.page || ""}${sec ? `, the section ${sec.name}` : ""}: the original becomes it`, where: sec?.src ? `${srcOf(sec.src).file}:${srcOf(sec.src).line}` : null, files: d.files || [], needs: d.needs || [], code: `Make the original's code${sec?.src ? ` (the section written at ${srcOf(sec.src).file}:${srcOf(sec.src).line})` : ""} write what the option shows (${(d.files || []).join(", ") || "its files"}); its styles go into the site's stylesheets on tokens.${d.needs?.length ? ` It needs a change to shared code: ${d.needs.join("; ")}.` : ""}`, writes: "claude" });
+  }
+  const groups = GROUPS.map(([id, title, about]) => ({ id, title, about, items: items.filter((i) => i.group === id) })).filter((g) => g.items.length);
+  return { items, groups, text: planText(groups) };
+}
+
+/** the plan as Markdown, «a list I can read» */
+export function planText(groups) {
+  if (!groups.length) return "Nothing to make real: the prototype is empty.\n";
+  return groups.map((g) => `## ${g.title}${g.about ? ` (${g.about})` : ""}\n\n` + g.items.map((i) => {
+    const head = `- ${i.title}${i.where ? ` — ${i.where}` : ""}${i.moved ? ` (moved; ${i.moved})` : ""}${i.stale ? " (its place could not be confirmed in today's source)" : ""} [${i.id}]`;
+    const sub = [
+      ...(i.edits || []).map((e) => `${e.file} \`${e.path}\`: ${JSON.stringify(e.from)} → ${JSON.stringify(e.to)}`),
+      ...(i.elements && i.elements.length > 1 ? i.elements.map((e) => `${e.name}${e.repeat ? `, ${e.repeat}` : ""}${e.src ? ` — ${e.src}` : ""}`) : []),
+      ...(i.code ? [`Clean code: ${i.code.replace(/\n/g, " ")}`] : []),
+      ...(i.notes || []), ...(i.error ? [`Cannot: ${i.error}`] : []),
+    ];
+    return head + sub.map((s) => `\n  - ${s}`).join("");
+  }).join("\n")).join("\n\n") + "\n";
+}
+
+// ── writing tokens ───────────────────────────────────────────────────────────────────────────────────────────────
+
+/**
+ * The token ops written into the site's own files and built. deps: { store, commit } in the server (ctx.commit writes,
+ * builds, puts the files back on a refusal and journals the step), or { store, runTokens, read, write } elsewhere.
+ * → { ok, written: [{ file, path, from, to }], removed: [ids], message? }
+ */
+export async function writeTokens(S, ops, deps = {}) {
+  const tok = (ops || []).filter(isToken);
+  if (!tok.length) return { ok: true, written: [], removed: [] };
+  const rd = deps.read || ((f) => readFileSync(resolve(S.root, f), "utf8"));
+  const texts = new Map(), edits = [];
+  const R = { read: (f) => (texts.has(f) ? texts.get(f) : rd(f)), json: (f) => JSON.parse(texts.has(f) ? texts.get(f) : rd(f)) };
+  try {
+    for (const op of tok) for (const e of tokenEdits(S, op, R)) {      // in order: a later op on the same token wins
+      texts.set(e.file, setIn(R.read(e.file), e.path, e.to));
+      const same = edits.find((x) => x.file === e.file && x.path.join(".") === e.path.join("."));
+      if (same) same.to = e.to; else edits.push({ ...e });
+    }
+  } catch (e) { return { ok: false, message: e.message, written: [], removed: [] }; }
+  const ids = tok.map((o) => o.id);
+  const label = `Make real: ${tok.map((o) => o.label || o.token?.name || o.id).join(", ")}`.slice(0, 120);
+  const changes = [...texts].map(([file, text]) => ({ file, text }));
+  let r;
+  if (deps.commit) r = await deps.commit(changes, label);
+  else {
+    const wr = deps.write || ((f, t) => writeFileSync(resolve(S.root, f), t));
+    const before = changes.map((c) => ({ file: c.file, text: rd(c.file) }));
+    for (const c of changes) wr(c.file, c.text);
+    r = deps.runTokens ? await deps.runTokens() : { ok: true };
+    if (!r.ok) for (const b of before) wr(b.file, b.text);
+  }
+  if (!r.ok) return { ok: false, message: r.message || "the tokens build refused it", written: [], removed: [], ms: r.ms };
+  if (deps.store) await deps.store.remove(ids, label);
+  return { ok: true, written: edits.filter((e) => e.from !== e.to).map((e) => ({ file: e.file, path: e.path.join("."), from: e.from, to: e.to })), removed: ids, ms: r.ms, label };
+}
+
+// ── the comments (design/comments/<id>.json, CONTRACTS.md §7) ───────────────────────────────────────────────────
+// used when the comments store is not given; the same files and fields
+
+export function commentFiles(S) {
+  const dir = resolve(S.root, S.comments);
+  const file = (id) => { if (!/^[\w.-]+$/.test(String(id))) throw new Error(`${id} is not a comment's id`); return join(dir, `${id}.json`); };
+  const read = (id) => { try { return JSON.parse(readFileSync(file(id), "utf8")); } catch { return null; } };
+  const save = (c) => { mkdirSync(dir, { recursive: true }); writeFileSync(file(c.id), JSON.stringify(c, null, 2) + "\n"); return c; };
+  const entryId = (c) => `t-${(c.thread || []).length + 1}`;
+  return {
+    read,
+    create(c) {
+      let id = c.id || `c-${stampOf(new Date())}`;
+      for (let n = 2; existsSync(file(id)); n++) id = `${c.id || `c-${stampOf(new Date())}`}-${n}`;
+      return save({ ...c, id, thread: (c.thread || []).map((t, i) => ({ id: t.id || `t-${i + 1}`, ...t })) });
+    },
+    reply(id, entry) { const c = read(id); if (!c) throw new Error(`no comment ${id}`); c.thread = [...(c.thread || []), { id: entryId(c), at: new Date().toISOString(), ...entry }]; return save(c); },
+    status(id, status) { const c = read(id); if (!c) throw new Error(`no comment ${id}`); c.status = status; return save(c); },
+  };
+}
+
+// ── what the browser measures ────────────────────────────────────────────────────────────────────────────────────
+
+/** the probes of a set of ops on one page: what to read on which element (CSS longhands as the browser computes) */
+export function probesOf(ops, page) {
+  const out = [];
+  for (const op of ops) {
+    if (isElementStyle(op)) for (const a of op.targets || []) { if ((a.page ?? "") === page) out.push({ op: op.id, kind: "style", anchor: a, props: Object.keys(op.props || {}) }); }
+    else if (isComponent(op)) {
+      const sel = String(op.rule?.selector || "");
+      const state = /:(hover|focus|focus-visible|focus-within|active|visited|checked|target)\b|::/.test(sel);
+      out.push({ op: op.id, kind: "component", selector: sel, props: Object.keys(op.props || {}), cannot: state ? `\`${sel}\` names a state or a pseudo-element: a browser check cannot put the page in it` : op.rule?.at?.length ? null : null });
+    } else if (op.kind === "text" && (op.target?.page ?? "") === page) out.push({ op: op.id, kind: "text", anchor: op.target });
+    else if (op.kind === "structure") {
+      const p = op.target?.page ?? op.to?.parent?.page;
+      if ((p ?? "") !== page) continue;
+      // the containers whose children change: where it comes from, and where it goes
+      if (op.target && op.op !== "insert") out.push({ op: op.id, kind: "structure", parentOf: op.target });
+      if (op.to?.parent) out.push({ op: op.id, kind: "structure", parent: op.to.parent });
+    }
+  }
+  return out;
+}
+
+/** the pages an op touches: its targets' pages; for a component, `componentPages` (the board's) */
+export function pagesOf(ops, componentPages = []) {
+  const set = new Set();
+  for (const op of ops) {
+    if (isComponent(op)) componentPages.forEach((p) => set.add(p));
+    for (const a of [...(op.targets || []), op.target, op.to?.parent].filter(Boolean)) set.add(a.page ?? "");
+  }
+  return [...set];
+}
+
+/** runs in the page (Playwright serialises it: nothing from outside). Reads every probe; marks found elements with
+ *  data-sk-real="<probe>" for pictures. */
+export function snapshotInPage({ probes, page }) {
+  const A = window.__skRealAnchor;
+  const LONG = {
+    padding: ["padding-top", "padding-right", "padding-bottom", "padding-left"], margin: ["margin-top", "margin-right", "margin-bottom", "margin-left"],
+    gap: ["row-gap", "column-gap"], inset: ["top", "right", "bottom", "left"], "border-radius": ["border-top-left-radius", "border-top-right-radius", "border-bottom-right-radius", "border-bottom-left-radius"],
+    border: ["border-top-width", "border-top-style", "border-top-color", "border-right-width", "border-bottom-width", "border-left-width"], "border-width": ["border-top-width", "border-right-width", "border-bottom-width", "border-left-width"],
+    "border-color": ["border-top-color", "border-right-color", "border-bottom-color", "border-left-color"], background: ["background-color", "background-image"],
+    font: ["font-size", "font-weight", "font-family", "line-height", "font-style"], "text-decoration": ["text-decoration-line", "text-decoration-color", "text-decoration-style"],
+  };
+  const val = (el, prop) => { const cs = getComputedStyle(el); let v = cs.getPropertyValue(prop).trim(); if (LONG[prop]) v = LONG[prop].map((p) => cs.getPropertyValue(p).trim()).join(" "); return v; };
+  const sig = (el) => el.tagName.toLowerCase() + [...el.classList].filter((c) => !c.startsWith("sk-")).map((c) => "." + c).join("");
+  const applied = (() => { try { const a = window.__skProto?.applied?.(); return a ? new Set(Array.isArray(a) ? a : a.ids || Object.keys(a)) : null; } catch { return null; } })();
+  const find = (a) => { try { return a && A ? A.find(document, a) : null; } catch { return null; } };
+  return probes.map((p, i) => {
+    if (p.cannot) return { cannot: p.cannot };
+    if (p.kind === "component") {
+      let els = []; try { els = [...document.querySelectorAll(p.selector)].slice(0, 6); } catch {}
+      return { found: els.length, values: els.map((el) => Object.fromEntries(p.props.map((pr) => [pr, val(el, pr)]))) };
+    }
+    if (p.kind === "structure") {
+      const t = p.parentOf ? find(p.parentOf) : null;
+      const parent = p.parent ? find(p.parent) : t ? t.parentElement : null;
+      return { found: !!parent, children: parent ? [...parent.children].map(sig) : null, parentAnchor: p.parentOf && parent && A?.anchorOf ? A.anchorOf(parent, page) : null, applied: applied ? applied.has(p.op) : null };
+    }
+    const el = find(p.anchor);
+    if (!el) return { found: false };
+    el.setAttribute("data-sk-real", String(i));
+    const r = el.getBoundingClientRect();
+    if (p.kind === "text") return { found: true, text: el.textContent.replace(/\s+/g, " ").trim(), shown: r.width > 0 && r.height > 0 };
+    return { found: true, shown: r.width > 0 && r.height > 0, values: Object.fromEntries(p.props.map((pr) => [pr, val(el, pr)])), applied: el.matches(`[data-sk-s~="${p.op}"]`) || (applied ? applied.has(p.op) : false) };
+  });
+}
+
+/** anchor.js as a classic script for the page (it is a plain module with no imports): window.__skRealAnchor */
+export function anchorScript(source) {
+  if (/^\s*import\s/m.test(source)) throw new Error("studio/anchor.js imports other modules: it cannot be put into a page as one script");
+  const body = source.replace(/^export\s+default\s+/gm, "").replace(/^export\s+(?=(async\s+)?(function|const|let|var|class)\b)/gm, "").replace(/^export\s*\{[^}]*\};?\s*$/gm, "");
+  return `(() => { if (window.__skRealAnchor) return; ${body}\n;window.__skRealAnchor = { find: typeof find === "function" ? find : null, findAll: typeof findAll === "function" ? findAll : null, anchorOf: typeof anchorOf === "function" ? anchorOf : null }; })()`;
+}
+
+/** the screens a check reads: the smallest, the largest, and the board's screens nearest 768 and 1440 (a phone, a
+ *  tablet, a laptop, a wide screen: every container step), unless `sizes` says otherwise */
+export function checkSizes(S, sizes) {
+  const all = S.sizes || [];
+  if (sizes === "all") return all;
+  if (Array.isArray(sizes) && sizes.length) return sizes;
+  if (all.length <= 4) return all;
+  const byW = [...all].sort((a, b) => a.w - b.w);
+  const near = (w) => byW.reduce((b, z) => (Math.abs(z.w - w) < Math.abs(b.w - w) ? z : b), byW[0]);
+  const out = [];
+  for (const z of [byW[0], near(768), near(1440), byW.at(-1)]) if (!out.includes(z)) out.push(z);
+  return out;
+}
+
+/** a snapshot function on the shooter's browser: (page, size, probes, { skip }) → results (null: no browser) */
+export function shooterSnap(S, shooter, { anchorSource, shots } = {}) {
+  let script = null;
+  return async (page, z, probes, { skip = null, picture = null } = {}) => {
+    if (!shooter?.withPage) return null;
+    if (!script) {
+      const src = anchorSource ?? (() => { try { return readFileSync(new URL("../anchor.js", import.meta.url), "utf8"); } catch { return null; } })();
+      if (!src) throw new Error("studio/anchor.js is not here: the elements cannot be found in the page");
+      script = anchorScript(src);
+    }
+    const path = page.startsWith("draft:") ? `${S.route.replace(/^\//, "")}draft/${page.slice(6)}/` : page;
+    return shooter.withPage(path, z.w, z.h, async (pg) => {
+      await pg.waitForFunction(() => !!window.__skProto, null, { timeout: 4000 }).catch(() => {});
+      await pg.waitForTimeout(150);
+      await pg.evaluate(script);
+      const res = await pg.evaluate(snapshotInPage, { probes, page });
+      if (picture && shots) {
+        for (let i = 0; i < probes.length; i++) {
+          if (!res[i]?.found || !res[i].shown) continue;
+          const el = await pg.$(`[data-sk-real="${i}"]`);
+          if (!el) continue;
+          const name = picture(i);
+          if (!name || existsSync(join(shots, name))) continue;
+          await el.scrollIntoViewIfNeeded().catch(() => {});
+          const png = await el.screenshot({ type: "png" }).catch(() => null);
+          if (png) { mkdirSync(shots, { recursive: true }); writeFileSync(join(shots, name), png); }
+        }
+      }
+      return res;
+    }, { query: skip && skip.length ? `sk-proto-skip=${skip.join(",")}` : "", dpr: 1 });
+  };
+}
+
+// ── the request for Claude ───────────────────────────────────────────────────────────────────────────────────────
+
+const RULES = [
+  "Write the code as it would be written by hand: the site's own templates, stylesheets and data, never generated files (the pages) and never the prototype.",
+  "Sizes and colours come only from the site's tokens (its scale and colours, as `var(--…)`); a value off the system is a decision to record, not a literal.",
+  "A change to one element is local: a modifier class (BEM, `block__element--modifier`) at the place in the template that writes it, or a field in that item's data that the template turns into a modifier. Never an inline style, never `!important`, never a selector by order.",
+  "A change to a component is its rule: the declaration where the rule is written, next to its states and steps.",
+  "Structure is markup: change the template (or the data list it maps), not a script.",
+];
+
+/**
+ * The request for Claude: the ops that are not tokens (and kept options), as a folder and a comment.
+ * deps: { store, comments, snap, componentPages, sizes, plan, now, log }
+ * → { ok, id, dir, comment, ops, pictures, expect }
+ */
+export async function request(S, ops, deps = {}) {
+  const rest = (ops || []).filter((o) => !isToken(o));
+  const options = deps.options || [];
+  if (!rest.length && !options.length) return { ok: true, id: null, ops: [], note: "nothing for Claude: only tokens" };
+  const now = deps.now || new Date();
+  let id = `make-real-${stampOf(now)}`;
+  for (let n = 2; existsSync(resolve(S.root, S.requests, id)); n++) id = `make-real-${stampOf(now)}-${n}`;
+  const rel = `${S.requests}/${id}`, dir = resolve(S.root, rel), shots = join(dir, "shots");
+  mkdirSync(dir, { recursive: true });
+  const P = deps.plan || await plan(S, rest, { ...deps, options });
+  const ids = rest.map((o) => o.id);
+
+  // what the browser sees now, before the code: each page at the check's screens, without the ops (the code as it is)
+  // and with the whole prototype (what the code must become). The check compares Claude's code with this.
+  const sizes = checkSizes(S, deps.sizes);
+  const pages = pagesOf(rest, deps.componentPages || []);
+  const expect = { sizes: sizes.map((z) => ({ w: z.w, h: z.h })), pages: {} };
+  const pictures = [];
+  let measured = false, why = null;
+  const snap = deps.snap || shooterSnap(S, deps.shooter, { shots });
+  for (const page of pages) {
+    const probes = probesOf(rest, page);
+    if (!probes.length) continue;
+    const per = {};
+    try {
+      await Promise.all(sizes.map(async (z, zi) => {
+        const before = await snap(page, z, probes, { skip: ids });
+        if (!before) return;
+        // a deleted or moved element's container is found in the code as it is, and named for the next loads
+        const probes2 = probes.map((p, i) => (p.parentOf && before[i]?.parentAnchor ? { ...p, parent: before[i].parentAnchor, parentOf: null, from: p.parentOf } : p));
+        const pic = zi === 0 || zi === sizes.length - 1 ? (i) => (probes2[i].anchor ? `${(page || "home").replace(/[^a-z0-9]+/gi, "-").replace(/^-|-$/g, "") || "home"}--${probes2[i].op}-${i}--${z.w}x${z.h}.png` : null) : null;
+        const after = await snap(page, z, probes2, { picture: pic });
+        if (!after) return;
+        per[`${z.w}x${z.h}`] = { probes: probes2, before, after };
+        measured = true;
+      }));
+    } catch (e) { why = e.message; deps.log?.(`make it real: ${page || "/"}: ${e.message}`); }
+    if (Object.keys(per).length) expect.pages[page] = per;
+  }
+  if (existsSync(shots)) for (const f of readdirSync(shots).sort()) pictures.push(`shots/${f}`);
+  if (!measured && !why) why = deps.shooter?.why?.() || (deps.snap || deps.shooter ? "the pages could not be loaded" : "no browser was given");
+
+  const comments = deps.comments || commentFiles(S);
+  const first = rest.find((o) => o.targets?.length || o.target) || null;
+  const anchor = first ? (first.targets?.[0] || first.target) : null;
+  const instructions = `Make these real (${plural(ids.length + options.length, "change", "changes")}): ${P.items.filter((i) => i.writes === "claude").map((i) => i.title).join("; ")}. Read ${rel}/request.md, write them in the site's code as it would be written by hand, then run \`site-kit ${S.slug} real check <this comment's id>\` (request.md names it).`;
+  const c = comments.create({
+    created: now.toISOString(), by: "Tim", page: anchor?.page ?? pages[0] ?? "", anchor, point: null,
+    frame: sizes[0] ? { w: sizes[0].w, h: sizes[0].h } : null, forClaude: true, status: "open", kind: "make-real",
+    request: rel, ops: ids, options: options.map((d) => d.id),
+    thread: [{ by: "Tim", at: now.toISOString(), text: instructions, ops: ids }],
+  });
+
+  const req = {
+    id, created: now.toISOString(), status: "open", kind: "make-real", site: S.site, comment: c.id,
+    note: instructions, ops: ids, options: options.map((d) => ({ id: d.id, page: d.page, section: d.section || null, files: d.files, needs: d.needs || [] })),
+    prototype: rest, plan: P.items, rules: RULES, guides: ["CLAUDE.md", "AGENTS.md"].filter((f) => existsSync(resolve(S.root, f))),
+    expect: measured ? expect : null, measuredWhy: measured ? null : why, pictures,
+    check: `npx site-kit ${S.slug} real check ${c.id}`,
+  };
+  writeFileSync(join(dir, "request.json"), JSON.stringify(req, null, 2) + "\n");
+  writeFileSync(join(dir, "request.md"), requestMd(S, req, P, rel));
+  return { ok: true, id, dir: rel, comment: c.id, ops: ids, options: options.map((d) => d.id), pictures: pictures.length, expect: measured, why: measured ? null : why };
+}
+
+function valuesMd(req, op) {
+  const out = [];
+  for (const [page, per] of Object.entries(req.expect?.pages || {})) {
+    for (const [size, m] of Object.entries(per)) {
+      m.probes.forEach((p, i) => {
+        if (p.op !== op.id) return;
+        const b = m.before[i], a = m.after[i];
+        if (p.kind === "structure") { if (b?.children && a?.children) out.push(`/${page} ${size}: children of the container ${b.children.join(" ")} → ${a.children.join(" ")}`); return; }
+        if (p.kind === "text") { out.push(`/${page} ${size}: «${short(b?.text, 40)}» → «${short(a?.text, 40)}»`); return; }
+        const bv = p.kind === "component" ? b?.values?.[0] : b?.values, av = p.kind === "component" ? a?.values?.[0] : a?.values;
+        if (!bv || !av) { out.push(`/${page} ${size}: ${a?.cannot || "not found on the page"}`); return; }
+        out.push(`/${page} ${size}: ${Object.keys(av).map((k) => `${k} ${bv[k]} → **${av[k]}**`).join(", ")}${p.kind === "component" ? ` (${plural(a.found, "instance", "instances")})` : ""}`);
+      });
+    }
+  }
+  return out;
+}
+
+function requestMd(S, req, P, rel) {
+  const claude = P.items.filter((i) => i.writes === "claude");
+  const byOp = new Map(req.prototype.map((o) => [o.id, o]));
+  const sections = claude.map((i) => {
+    const op = byOp.get(i.id);
+    const vals = op ? valuesMd(req, op) : [];
+    const pics = req.pictures.filter((p) => p.includes(`--${i.id}-`));
+    return `### ${i.title} [${i.id}]
+
+${i.where ? `- Where: ${i.where}${i.moved ? ` (moved; ${i.moved})` : ""}\n` : ""}${(i.elements || []).map((e) => `- Element: ${e.name}${e.repeat ? `, ${e.repeat}` : ""} on /${e.page || ""} — written at ${e.src || "an unknown place"}${e.stale ? " (not confirmed in today's source)" : ""}\n`).join("")}${(i.changes || []).map((c) => `- \`${c.prop}\`: ${c.from ?? "(not set in this rule)"} → \`${c.to}\`${c.token ? ` (the token ${c.token})` : ""}${c.off ? " — off the system" : ""}\n`).join("")}${i.files?.length ? `- Files: ${i.files.join(", ")}\n` : ""}${i.code ? `- Clean code: ${i.code.replace(/\n/g, " ")}\n` : ""}${(i.notes || []).map((n) => `- Note: ${n}\n`).join("")}${vals.length ? `- In the browser (now → with the prototype):\n${vals.map((v) => `  - ${v}`).join("\n")}\n` : ""}${pics.length ? `- Pictures (with the prototype): ${pics.map((p) => `[${p.split("/").pop()}](${p})`).join(" · ")}\n` : ""}${op ? `- The op: \`${JSON.stringify(op).slice(0, 600)}\`\n` : ""}`;
+  }).join("\n");
+  return `# Make it real: ${req.id}
+
+${req.note}
+
+The comment for Claude: \`${S.comments}/${req.comment}.json\` (kind make-real). Answer in its thread with
+\`site-kit ${S.slug} reply ${req.comment} "<text>"\` when something is unclear; never edit the prototype by hand.
+
+## What will change
+
+${planText(P.groups)}
+## Each change
+
+${sections || "Only kept options: see «What will change».\n"}
+## How the code should be
+
+${req.rules.map((r) => `- ${r}`).join("\n")}
+${req.guides.length ? `- The site's own rules win: ${req.guides.map((g) => `\`${g}\``).join(" and ")}. Run its checks before you finish.\n` : ""}
+## Checking it
+
+\`\`\`bash
+${req.check}
+\`\`\`
+
+The studio loads each page an op touches at ${req.expect ? req.expect.sizes.map((z) => `${z.w}×${z.h}`).join(", ") : "the board's screens"} from the dev
+server twice, with the whole prototype and without these ops (\`?sk-proto-skip=${req.ops.join(",")}\`), and compares
+the values the ops set on every element they touch${req.expect ? " (and, for structure, the container's children with what the prototype showed when this request was made)" : ""}.
+All equal: the ops leave the prototype and the comment is done. Otherwise the thread says what differs, element by
+element. ${req.expect ? "" : `The values were not measured when the request was made (${req.measuredWhy}): the check compares the two loads only.`}
+`;
+}
+
+// ── the check ────────────────────────────────────────────────────────────────────────────────────────────────────
+
+const sameAnchor = (a, b) => a && b && (a.page ?? "") === (b.page ?? "") && a.k === b.k && (a.n || 0) === (b.n || 0) && (a.p || null) === (b.p || null) && JSON.stringify((a.items || []).map((x) => x.ik || x.ptr)) === JSON.stringify((b.items || []).map((x) => x.ik || x.ptr));
+
+/** ops left in the prototype that set the same property on the same element (or rule) as a picked one: while they
+ *  stay, the page shows their value whatever the code says, so the picked op cannot be checked */
+export function masks(picked, others) {
+  const out = [];
+  for (const op of picked) {
+    for (const o of others) {
+      if (o.kind !== "style" || op.kind !== "style" || isToken(o) || isToken(op)) continue;
+      const props = Object.keys(op.props || {}).filter((p) => p in (o.props || {}));
+      if (!props.length) continue;
+      const hit = isComponent(op) ? isComponent(o) && normSelector(o.rule?.selector || "") === normSelector(op.rule?.selector || "")
+        : isElementStyle(o) && (o.targets || []).some((a) => (op.targets || []).some((b) => sameAnchor(a, b)));
+      if (hit) out.push({ op: op.id, by: o.id, props });
+    }
+  }
+  return out;
+}
+
+/**
+ * Pure: what differs. `m` is what the request measured on a page at a screen ({ probes, before, after }) or null;
+ * `skip` and `full` are this check's two loads of the same probes. → [{ op, kind, what, why }]
+ */
+export function compare(probes, m, skip, full) {
+  const out = [];
+  const eq = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  probes.forEach((p, i) => {
+    const s = skip?.[i], f = full?.[i], b = m?.before?.[i], a = m?.after?.[i];
+    const what = p.kind === "component" ? `\`${p.selector}\`` : null;
+    if (p.cannot || s?.cannot) { out.push({ op: p.op, kind: "cannot", what, why: p.cannot || s.cannot }); return; }
+    if (p.kind === "structure") {
+      const want = a ? a.children : f?.children;
+      if (m && a && b && eq(a.children, b.children)) { out.push({ op: p.op, kind: "cannot", why: "the prototype changed nothing in this container when the request was made (did it apply?)" }); return; }
+      if (!s?.found) { out.push({ op: p.op, kind: "missing", why: "the container was not found on the page" }); return; }
+      if (!eq(s.children, want)) out.push({ op: p.op, kind: "differs", why: `the container's children are ${s.children.join(" ") || "(none)"}; the prototype shows ${want ? want.join(" ") || "(none)" : "(unknown)"}` });
+      return;
+    }
+    if (p.kind === "component") {
+      if (!s?.found) { out.push({ op: p.op, kind: "missing", what, why: "no element on the page matches the rule" }); return; }
+      if (m && a && b && eq(a.values, b.values)) { out.push({ op: p.op, kind: "cannot", what, why: "the prototype changed nothing measurable when the request was made" }); return; }
+      (s.values || []).forEach((v, k) => { for (const prop of p.props) { const w = f?.values?.[k]?.[prop]; if (w !== undefined && v[prop] !== w) out.push({ op: p.op, kind: "differs", what: `${what} #${k + 1}`, why: `${prop} is ${v[prop]}; the prototype shows ${w}` }); } });
+      return;
+    }
+    const name = nameOf(p.anchor);
+    if (!s?.found) { out.push({ op: p.op, kind: "missing", what: name, why: `not found on the page without the prototype${p.anchor?.src ? ` (it was written at ${p.anchor.src})` : ""}: did its markup change so the studio cannot tell it is the same element?` }); return; }
+    if (!f?.found) { out.push({ op: p.op, kind: "missing", what: name, why: "not found on the page with the prototype" }); return; }
+    if (p.kind === "text") { if (s.text !== f.text) out.push({ op: p.op, kind: "differs", what: name, why: `the text is «${short(s.text, 60)}»; the prototype shows «${short(f.text, 60)}»` }); return; }
+    // the op must have reached the element, or both loads show the code and agree for nothing
+    const reached = m && a && b ? !eq(a.values, b.values) || a.applied : f.applied;
+    if (!reached) { out.push({ op: p.op, kind: "cannot", what: name, why: "the prototype's change did not reach this element (nothing to compare with)" }); return; }
+    for (const prop of p.props) if (s.values?.[prop] !== f.values?.[prop]) out.push({ op: p.op, kind: "differs", what: name, why: `${prop} is ${s.values?.[prop] || "(none)"}; the prototype shows ${f.values?.[prop] || "(none)"}` });
+  });
+  return out;
+}
+
+/**
+ * Checks Claude's code for a make-real comment. deps: { store, comments, snap | shooter, componentPages, sizes }
+ * → { ok, checked: [{ page, size }], diffs: [{ page, size, op, kind, what, why }], removed, comment }
+ */
+export async function check(S, commentId, deps = {}) {
+  const comments = deps.comments || commentFiles(S);
+  const c = comments.read(commentId);
+  if (!c) return { ok: false, error: `no comment ${commentId} in ${S.comments}` };
+  if (c.kind !== "make-real") return { ok: false, error: `${commentId} is not a make-real comment` };
+  const ids = c.ops || [];
+  let req = null;
+  if (c.request) try { req = JSON.parse(readFileSync(resolve(S.root, c.request, "request.json"), "utf8")); } catch {}
+  const all = deps.store ? (await deps.store.read()).ops || [] : [];
+  const picked = all.filter((o) => ids.includes(o.id));
+  const gone = ids.filter((id) => !picked.some((o) => o.id === id));
+  const others = all.filter((o) => !ids.includes(o.id));
+  if (!picked.length) {
+    const text = gone.length ? `Nothing left to check: ${gone.join(", ")} ${gone.length === 1 ? "is" : "are"} no longer in the prototype.` : "Nothing to check: the comment names no ops.";
+    return { ok: false, error: text, removed: [] };
+  }
+  const blocked = masks(picked, others);
+  const snap = deps.snap || shooterSnap(S, deps.shooter);
+  const sizes = req?.expect ? req.expect.sizes : checkSizes(S, deps.sizes).map((z) => ({ w: z.w, h: z.h }));
+  const pages = req?.expect ? Object.keys(req.expect.pages) : pagesOf(picked, deps.componentPages || []);
+  const diffs = [], checked = [];
+  let loaded = 0;
+  const t0 = Date.now();
+  for (const page of pages) {
+    await Promise.all(sizes.map(async (z) => {
+      const size = `${z.w}x${z.h}`;
+      const m = req?.expect?.pages?.[page]?.[size] || null;
+      // only the picked ops' probes (a request may hold ops that were made real since)
+      const probes = (m ? m.probes : probesOf(picked, page)).filter((p) => ids.includes(p.op) && picked.some((o) => o.id === p.op));
+      if (!probes.length) return;
+      const skip = await snap(page, z, probes, { skip: ids });
+      const full = await snap(page, z, probes, {});
+      if (!skip || !full) { diffs.push({ page, size, op: null, kind: "cannot", why: deps.shooter?.why?.() || deps.shooter?.lastError?.() || "the page could not be loaded" }); return; }
+      loaded += 2;
+      const mm = m ? { before: m.before.filter((_, i) => probes.includes(m.probes[i])), after: m.after.filter((_, i) => probes.includes(m.probes[i])) } : null;
+      for (const d of compare(probes, mm, skip, full)) diffs.push({ page, size, ...d });
+      checked.push({ page, size, probes: probes.length });
+    }));
+  }
+  for (const b of blocked) diffs.push({ page: null, size: null, op: b.op, kind: "cannot", why: `not checkable while ${b.by} stays in the prototype: it sets ${b.props.join(", ")} on the same ${isComponent(picked.find((o) => o.id === b.op)) ? "rule" : "element"}` });
+  const ok = !diffs.length && checked.length > 0;
+  const s = ((Date.now() - t0) / 1000).toFixed(1);
+  const where = [...new Set(checked.map((x) => `/${x.page}`))].join(", ");
+  let text;
+  if (ok) {
+    const label = `Made real: ${picked.map((o) => o.label || o.id).join(", ")}`.slice(0, 120);
+    if (deps.store) await deps.store.remove(ids, label);
+    text = `Checked: ${plural(picked.length, "change", "changes")} (${ids.join(", ")}) on ${where} at ${sizes.map((z) => `${z.w}×${z.h}`).join(", ")} — ${loaded} loads, the page with the whole prototype and the page without these ops show the same values on every element they touch${req?.expect ? " (structure: the same children as the prototype showed)" : ""}. They are no longer in the prototype.${gone.length ? ` Already gone before: ${gone.join(", ")}.` : ""}`;
+    comments.reply(commentId, { by: "Studio", text, ops: ids });
+    comments.status(commentId, "done");
+  } else {
+    const lines = diffs.slice(0, 40).map((d) => `- ${d.op || ""}${d.what ? ` ${d.what}` : ""}${d.page != null ? ` on /${d.page}` : ""}${d.size ? ` at ${d.size.replace("x", "×")}` : ""}: ${d.why}`);
+    text = `Not yet: ${plural(new Set(diffs.map((d) => d.op)).size, "change differs or cannot be checked", "changes differ or cannot be checked")} (${loaded} loads, ${s} s). The prototype is left as it is.\n${lines.join("\n")}${diffs.length > 40 ? `\n- … and ${diffs.length - 40} more` : ""}`;
+    comments.reply(commentId, { by: "Studio", text });
+  }
+  return { ok, checked, diffs, removed: ok ? ids : [], gone, comment: commentId, text, ms: Date.now() - t0 };
+}
