@@ -136,4 +136,37 @@ describe("the Design tab on the test site", { skip }, () => {
     assert.equal((await ops()).length, 0, "looking is not editing");
     assert.deepEqual(s.errors, []);
   });
+
+  test("on the components page the tab edits the component's rule: one component op, every .btn follows; back on the board it is the selection again", async () => {
+    await s.clickIn(HOME, ".hero__label", { index: 0 });
+    await s.waitPanel(/hero › label/, { tab: "design" });
+    await s.page.click('#view-tabs button[data-id="components"]');
+    await s.page.waitForFunction(() => window.__studio.app.components?.data(), null, { timeout: 30000 });
+    await s.page.fill(".cv__search", "btn");
+    await s.page.keyboard.press("Enter");
+    await s.waitPanel(/Component[\s\S]*\.btn[\s\S]*components\/btn\.css:\d+/i, { tab: "design" });
+    await s.page.waitForFunction(() => document.querySelector('.dz [data-f="font-size"] input')?.value === "type/control", null, { timeout: 30000 });
+    const sizes = () => s.page.evaluate(() => window.__studio.board.live().flatMap((f) => { const d = f.doc(); return d ? [...d.querySelectorAll(".btn")].map((el) => d.defaultView.getComputedStyle(el).fontSize) : []; }));
+    const was = await sizes();
+    assert.ok(was.length >= 1, "buttons on the board");
+    await s.page.focus('.dz [data-f="font-size"] input');
+    await s.press("ArrowUp");
+    await waitOps(1);
+    const [op] = await s.page.evaluate(() => window.__studio.proto.ops.map((o) => ({ scope: o.scope, rule: o.rule, label: o.label, props: o.props })));
+    assert.equal(op.scope, "component");
+    assert.equal(op.rule.selector, ".btn");
+    assert.match(op.rule.file, /components\/btn\.css$/);
+    assert.match(op.label, /^\.btn: .+ → type\/\S+ \(component\)$/);
+    await s.page.waitForFunction((was) => { const now = window.__studio.board.live().flatMap((f) => { const d = f.doc(); return d ? [...d.querySelectorAll(".btn")].map((el) => d.defaultView.getComputedStyle(el).fontSize) : []; }); return now.length && now.every((x, i) => x !== was[i]); }, was, { timeout: 10000 });
+    assert.deepEqual(s.changed(), [], "the site's code is untouched");
+    await s.page.click('#view-tabs button[data-id="board"]');
+    await s.waitPanel(/hero › label/, { tab: "design" });
+    assert.doesNotMatch(await s.panelText("design"), /^component/im);
+    await s.page.focus("#canvas");
+    await s.press("Mod+z");
+    await waitOps(0);
+    await s.page.waitForFunction((was) => { const now = window.__studio.board.live().flatMap((f) => { const d = f.doc(); return d ? [...d.querySelectorAll(".btn")].map((el) => d.defaultView.getComputedStyle(el).fontSize) : []; }); return now.length && now.every((x, i) => x === was[i]); }, was, { timeout: 10000 })
+      .catch(async () => assert.fail(`undone: ${JSON.stringify(await sizes())} vs ${JSON.stringify(was)}; ops ${await s.page.evaluate(() => window.__studio.proto.ops.length)}`));
+    assert.deepEqual(s.errors, []);
+  });
 });

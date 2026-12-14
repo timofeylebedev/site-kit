@@ -257,12 +257,21 @@ function instanceIn(doc, selector) {
 }
 const normSel = (s) => String(s || "").replace(/\s*([>+~,])\s*/g, "$1").replace(/["']/g, "").replace(/\s+/g, " ").trim();
 const normAt = (s) => String(s || "").replace(/^@(media|container|supports)\s*/, "").replace(/\s+/g, " ").replace(/\(\s*/g, "(").replace(/\s*\)/g, ")").trim();
+/** a live condition against the written one: a custom media name (qq's (--mouse)) is expanded in the CSSOM, so it
+ *  stands for any condition there (the components page knows the expansion; the selector and the depth still pin it) */
+function sameAt(live, written) {
+  const l = normAt(live);
+  if (l === written) return true;
+  if (!/\(--[\w-]+\)/.test(written)) return false;
+  const re = new RegExp("^" + written.split(/\(--[\w-]+\)/).map((x) => x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join(".+") + "$");
+  return re.test(l);
+}
 function rulesIn(doc, want, at) {
   let found = null;
   const walk = (rules, chain) => {
     for (const r of rules) {
       if (found) return;
-      if (r.selectorText != null && r.style) { if (normSel(r.selectorText) === want && chain.length === at.length && chain.every((c, i) => normAt(c) === at[i])) found = r; }
+      if (r.selectorText != null && r.style) { if (normSel(r.selectorText) === want && chain.length === at.length && chain.every((c, i) => sameAt(c, at[i]))) found = r; }
       else if (r.cssRules && (r.conditionText != null || r.media)) walk(r.cssRules, chain.concat(r.conditionText || (r.media && r.media.mediaText) || ""));
       else if (r.cssRules) walk(r.cssRules, chain);
     }
@@ -288,7 +297,7 @@ function targetNow() {
     const compRules = hit ? [{ active: true, decls: declsOfRule(hit.css) }] : [];
     const ctx = ctxOf(hit?.frame || null, el, { compRules });
     if (!el && hit) ctx.w = hit.doc.defaultView.innerWidth, ctx.h = hit.doc.defaultView.innerHeight;
-    return { mode: "component", rule: { selector: rule.selector, file: rule.file, line: rule.line, at: rule.at || [] }, name: t.name || rule.selector, found: !!hit, ctxs: [ctx], items: [] };
+    return { mode: "component", rule: { selector: rule.selector, file: rule.file, line: rule.line, at: rule.at || [] }, name: t.name || rule.selector, label: t.label || null, found: !!hit, ctxs: [ctx], items: [] };
   }
   const items = app.sel ? app.sel.items.filter((i) => i.el && i.el.isConnected) : [];
   if (!items.length) return null;
@@ -311,6 +320,7 @@ function draw() {
     if (T) vals = withRules(() => T.ctxs.map((c) => (c.el || c.compRules ? readAll(c) : null)).filter(Boolean));
   } catch (e) { console.error("studio: the Design tab could not read the element", e); T = null; root.innerHTML = `<p class="mount-err">Could not read the element: ${esc(e.message)}</p>`; return; }
   if (!T) { root.innerHTML = empty(); return; }
+  if (T.mode === "component" && !T.rule.selector) { root.innerHTML = head(); return; }
   if (!vals.length) { root.innerHTML = head() + `<div class="sect"><p>This rule is not on a live frame now; open a page that uses it to see its values.</p></div>`; return; }
   const V = {};
   for (const k of Object.keys(vals[0])) V[k] = sharedOf(vals, k);
@@ -364,6 +374,9 @@ function empty() {
 function head() {
   if (T.mode === "component") {
     const r = T.rule;
+    if (!r.selector) return `<div class="sect dz-head"><div class="dz-kind">Component</div>
+      <div class="dz-name">${esc(T.label || T.name || "")}</div>
+      <p class="dz-note">${esc(T.label || "This part")} has no rule of its own yet: pick the block or another part on the components page.</p></div>`;
     return `<div class="sect dz-head"><div class="dz-kind">Component</div>
       <div class="dz-name">${esc(r.selector)}</div>
       <div class="dz-where">${r.file ? `<a class="src" href="#" data-open="${esc(r.file)}:${r.line || 1}">${esc(r.file)}${r.line ? ":" + r.line : ""}</a>` : ""}${r.at && r.at.length ? ` · <span class="dz-at">${esc(r.at.join(" "))}</span>` : ""}</div>
