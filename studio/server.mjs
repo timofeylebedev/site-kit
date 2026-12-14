@@ -219,6 +219,8 @@ export function createServer(cfg, options = {}) {
     // a comment changes nothing on the page: no new gen (that would retake every sleeping frame's picture), only news
     if (S.comments && rel.startsWith(S.comments.replace(/\/?$/, "/"))) { const m = /([^/]+)\.json$/.exec(rel); if (m) send({ type: "comments", id: m[1], file: rel }); return; }
     if (rel.startsWith(".site-kit") || rel.startsWith("node_modules")) return;   // the kit's own work files (the tokens copy)
+    // a draft's files: the draft's own page reloads itself (drafts.mjs); the board hears of it, no new gen for every frame
+    if (rel.startsWith(S.prototype.replace(/\/?$/, "/") + "drafts/")) { send({ type: "drafts", file: rel }); return; }
     if (S.styles.some((d) => rel.startsWith(d))) cssIndex = null;
     if (S.templates.some((d) => rel.startsWith(d))) tplCache = null;
     if (/\.(css|html|m?js|json)$/.test(rel)) gen++;
