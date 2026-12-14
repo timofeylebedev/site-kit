@@ -654,4 +654,5 @@ app.layers = {
   rowOf: (el) => { const c = L.root && pathTo(L.root, el, L.index); return c ? L.rows.indexOf(c[c.length - 1]) : -1; },
 };
 
-on("ready", () => shell.left("layers", { title: "Layers", order: 10, mount }));
+// shown again after another left tab: the list's height may have changed while it was hidden
+on("ready", () => shell.left("layers", { title: "Layers", order: 10, mount, show: () => { if (L.list) { refresh(); } } }));

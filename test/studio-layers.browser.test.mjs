@@ -12,7 +12,11 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 describe("the layers panel", { skip }, () => {
   let s;
-  before(async () => { s = await openStudio(); await s.page.waitForSelector(".ly-row", { timeout: 20000 }); }, { timeout: 90000 });
+  before(async () => {
+    s = await openStudio();
+    await s.page.click('#left-tabs [data-id="layers"]');            // the left panel's tab (another part may come first)
+    await s.page.waitForSelector(".ly-row", { timeout: 20000 });
+  }, { timeout: 90000 });
   after(async () => { await s?.close(); });
 
   const rows = () => s.page.evaluate(() => window.__studio.app.layers.rows());
