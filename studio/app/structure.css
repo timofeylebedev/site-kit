@@ -1,0 +1,36 @@
+/* Selection and structure on the canvas (structure.js): the marquee, the elements it would take, the insertion line of
+   a drag, the container a drop goes into, the ghosts that follow the pointer. Lines inside a frame are drawn in the
+   frame's own page and divided by the board's zoom (--k), so they are as thin on screen at every zoom. */
+
+/* the marquee, over the board (screen space) */
+.sk-marquee { position: absolute; border: 1px solid var(--accent); background: rgb(13 153 255 / .08); pointer-events: none; }
+/* what it would take: in each frame it crosses */
+.hl.sk-mq { border: calc(1px / var(--k, 1)) solid var(--accent); background: rgb(13 153 255 / .06); }
+body.sk-marqueeing .hl.hover { display: none; }
+/* a drag on the canvas never selects the panels' text */
+body.sk-marqueeing, body.sk-dragging { -webkit-user-select: none; user-select: none; }
+
+/* a drag: the ghosts of the dragged elements follow the pointer; the original stays until the drop */
+body.sk-dragging, body.sk-dragging * { cursor: grabbing !important; }
+body.sk-dragging.sk-dup, body.sk-dragging.sk-dup * { cursor: copy !important; }
+body.sk-dragging .hl.hover { display: none; }
+.sk-ghost { position: absolute; border: 1px dashed var(--accent-2); background: rgb(13 153 255 / .07); border-radius: 1px; pointer-events: none; }
+.sk-ghost.dup { border-color: var(--proto); background: rgb(179 140 255 / .08); }
+.sk-badge { position: absolute; width: auto !important; height: auto !important; white-space: nowrap; pointer-events: none;
+  font: 600 11px/18px var(--font); color: #fff; background: var(--accent); padding: 0 6px; border-radius: 4px; box-shadow: 0 2px 8px rgb(0 0 0 / .35); }
+.sk-badge.dup { background: var(--proto); }
+
+/* the container the drop goes into: a quiet outline; an empty one is filled a little */
+.hl.sk-drop { border: calc(1px / var(--k, 1)) solid rgb(13 153 255 / .55); background: none; }
+.hl.sk-into { border: calc(2px / var(--k, 1)) solid var(--accent); background: rgb(13 153 255 / .1); }
+
+/* the insertion line, with a small square at each end (as Figma draws it) */
+.hl.sk-ins { border: 0; background: var(--accent); z-index: 6; }
+.hl.sk-ins.h { height: calc(2px / var(--k, 1)) !important; margin-top: calc(-1px / var(--k, 1)); }
+.hl.sk-ins.v { width: calc(2px / var(--k, 1)) !important; margin-left: calc(-1px / var(--k, 1)); }
+.hl.sk-ins::before, .hl.sk-ins::after { content: ""; position: absolute; width: calc(6px / var(--k, 1)); height: calc(6px / var(--k, 1));
+  background: #fff; border: calc(1.5px / var(--k, 1)) solid var(--accent); box-sizing: border-box; }
+.hl.sk-ins.h::before { left: calc(-3px / var(--k, 1)); top: calc(-2px / var(--k, 1)); }
+.hl.sk-ins.h::after { right: calc(-3px / var(--k, 1)); top: calc(-2px / var(--k, 1)); }
+.hl.sk-ins.v::before { top: calc(-3px / var(--k, 1)); left: calc(-2px / var(--k, 1)); }
+.hl.sk-ins.v::after { bottom: calc(-3px / var(--k, 1)); left: calc(-2px / var(--k, 1)); }

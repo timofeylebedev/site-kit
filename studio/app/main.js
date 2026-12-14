@@ -12,6 +12,7 @@ import { initComponents } from "./components.js";
 import { initComments } from "./comments.js";
 import "./real.js";                                               // make it real: the pill's menu, the dialog, «Check now» (registers itself)
 import { initDrafts } from "./drafts.js";
+import "./structure.js";                                                 // selection and structure on the canvas (registers on "ready")
 
 const $ = (s) => document.querySelector(s);
 
