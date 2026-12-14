@@ -431,8 +431,8 @@ export async function harvest(S, options = {}) {
     return {
       name: b.name, kind: b.kind, files: [...b.files],
       written,                                                              // template | script | both | script? (only named by a script) | none
-      count: b.count, inTemplates: b.inTemplates, pages: b.pages,
-      kinds: [...b.kinds.values()].sort((x, y) => y.count - x.count).map((k) => ({ ...k, examples: k.examples.map(({ page, board, hidden, anchor }) => ({ page, board, hidden, anchor })) })),
+      count: b.count, onBoard: sumOn(b.pages, boardPages), inTemplates: b.inTemplates, pages: b.pages,
+      kinds: [...b.kinds.values()].sort((x, y) => y.count - x.count).map((k) => ({ ...k, onBoard: sumOn(k.pages, boardPages), examples: k.examples.map(({ page, board, hidden, anchor }) => ({ page, board, hidden, anchor })) })),
       elements: [...b.elements.values()].sort((x, y) => x.name.localeCompare(y.name)).map((e) => ({ name: e.name, count: e.count, rules: [...e.rules] })),
       modifiers: [...b.modifiers.values()].sort((x, y) => x.name.localeCompare(y.name)).map((m) => ({ name: m.name, of: m.of, count: m.count, pages: m.pages, rules: [...m.rules], noRule: !m.rules.size })),
       states: [...b.states.values()].map((s) => ({ state: s.state, on: s.on, rules: [...s.rules], count: s.count, example: s.example })),
@@ -450,6 +450,8 @@ export async function harvest(S, options = {}) {
   };
 }
 
+/** how many of the counted instances are on the board's pages (the checks' pages) */
+const sumOn = (pages, on) => on.reduce((n, p) => n + (pages[p] || 0), 0);
 const exOrder = (a, b) => (b.board - a.board) || (a.hidden - b.hidden);
 const better = (ex, list) => list.some((x) => exOrder(ex, x) < 0) || (!list.some((x) => x.page === ex.page) && exOrder(ex, list.at(-1)) <= 0);
 /** keep `n` examples, best first, at most one per page while other pages have one */

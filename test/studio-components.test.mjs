@@ -110,6 +110,8 @@ test("components: blocks, rules, elements, modifiers, states, writers, instances
   assert.equal(pressed.example.anchor.k, "btn|a.btn|0");
   assert.equal(btn.modifiers.find((m) => m.name === "btn--light").count, 1);
   assert.equal(btn.count, 2 + 1, "two on the home page, one on about; the built dist/ page is not a page");
+  assert.equal(btn.onBoard, 3);
+  assert.equal(by.card.onBoard, 4, "the one on extra/ is not on the board");
   assert.deepEqual(btn.pages, { "": 2, "about/": 1 });
   assert.deepEqual(btn.writers.map((w) => [w.file, w.fn]).sort(), [["src/templates/components.mjs", "btn"], ["src/templates/home.mjs", "hero"]]);
   assert.deepEqual(btn.functions.map((f) => f.fn), ["btn"]);
