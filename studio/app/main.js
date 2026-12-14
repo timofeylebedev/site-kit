@@ -7,7 +7,10 @@ import { openSend } from "./claude.js";
 import { shell } from "./shell.js";
 import { sel } from "./selection.js";
 import { proto } from "./proto.js";
-import "./layers.js";                                  // the layers panel (registers itself on "ready")
+import "./tokens.js";                                                    // the Tokens view (registers on "ready")
+import "./layers.js";                                                    // the layers panel (registers on "ready")
+import { initComponents } from "./components.js";
+import { initComments } from "./comments.js";
 
 const $ = (s) => document.querySelector(s);
 
@@ -92,7 +95,9 @@ async function start() {
   // a step of the scale or the colours files goes through the dock (its previews and patches); a step of the prototype
   // is the server's journal, then the prototype read again
   async function undo(dir) {
-    const h = app.state.history || {};
+    let h = app.state.history || {};
+    // the page may not know of a step yet (an answer still on its way, an agent's change): ask the server first
+    if (!h[dir]) { const r = await api("proto"); if (r && r.history) { h = app.state.history = r.history; emit("history"); } }
     if (!h[dir]) { toast(`Nothing to ${dir}`, { ms: 1400 }); return; }
     if (h[dir + "Tokens"]) return dock.editors[dir]();
     const r = await api(dir, {});
@@ -259,6 +264,8 @@ async function start() {
   $("#proto-btn").onclick = () => emit("proto-menu", $("#proto-btn"));
   await proto.load();
   drawProto();
+  initComponents();                                                 // the components page: every component, live instances
+  initComments();                                                   // comments on the canvas: the C tool, pins, the panel
   if (![...document.querySelectorAll("#left-body > .pane")].length) document.body.classList.add("no-left");
   on("left-added", () => document.body.classList.remove("no-left"));
 

@@ -79,6 +79,11 @@ export function createStore(S, { record = null } = {}) {
       // an id the page chose (it applied the op in its frames before the server answered) is kept when it is new
       const ok = (id) => typeof id === "string" && /^o-[\w-]{4,40}$/.test(id) && !p.ops.some((x) => x.id === id);
       const added = list.map((o) => ({ ...o, id: ok(o.id) ? o.id : opId(), at, by: o.by || by, label: String(o.label || label || "").slice(0, 160) }));
+      // a token set again replaces its earlier op (the record says what the token is now, not each step on the way;
+      // the undo journal still has every step)
+      const tokenKey = (o) => o.kind === "style" && o.scope === "token" && o.token ? `${o.token.kind}:${o.token.name}` : null;
+      const again = new Set(added.map(tokenKey).filter(Boolean));
+      if (again.size) p.ops = p.ops.filter((o) => !again.has(tokenKey(o)));
       p.ops.push(...added);
       save(p, label || added[0].label || "Edit");
       return { ok: true, ops: added };

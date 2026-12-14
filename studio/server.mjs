@@ -113,6 +113,8 @@ export function createServer(cfg, options = {}) {
     gen++;
     if (record) { journal.done.push({ label, files: changed.map((c) => ({ file: c.file, before: before.find((x) => x.file === c.file).text, after: c.text })) }); journal.undone.length = 0; }
     send({ type: "built", label, ms: b.ms, gen });
+    // a step that wrote the tokens and the prototype together («make it real»), and its undo and redo: the pages hear of it
+    if (changed.some((c) => c.file === store.file)) protoChanged();
     return { ok: true, ms: b.ms, patches, hmr };
   };
   /** Vite's handleHotUpdate: a stylesheet the studio patched in the frames itself is not sent to them (null: as usual) */
@@ -219,6 +221,8 @@ export function createServer(cfg, options = {}) {
     // a comment changes nothing on the page: no new gen (that would retake every sleeping frame's picture), only news
     if (S.comments && rel.startsWith(S.comments.replace(/\/?$/, "/"))) { const m = /([^/]+)\.json$/.exec(rel); if (m) send({ type: "comments", id: m[1], file: rel }); return; }
     if (rel.startsWith(".site-kit") || rel.startsWith("node_modules")) return;   // the kit's own work files (the tokens copy)
+    // a draft's files: the draft's own page reloads itself (drafts.mjs); the board hears of it, no new gen for every frame
+    if (rel.startsWith(S.prototype.replace(/\/?$/, "/") + "drafts/")) { send({ type: "files", file: rel, gen }); return; }
     if (S.styles.some((d) => rel.startsWith(d))) cssIndex = null;
     if (S.templates.some((d) => rel.startsWith(d))) tplCache = null;
     if (/\.(css|html|m?js|json)$/.test(rel)) gen++;
