@@ -130,7 +130,7 @@ Server routes (`studio/routes/*.mjs`, each `export default function (ctx) { retu
 | `GET proto`, `GET proto/page?page=`, `POST proto/ops`, `POST proto/remove`, `POST proto/clear` | core |
 | `POST undo`, `POST redo`, `GET state`, `GET events` | core |
 | `GET components`, `POST components/shots` | components page |
-| `GET tokens/uses?name=` | tokens page |
+| `GET tokens/info[?proto=0]`, `GET tokens/uses?name=` (`{ uses, through }`) | tokens page |
 | `GET comments`, `POST comments`, `POST comments/reply`, `POST comments/status` | comments |
 | `GET drafts`, `POST drafts/seen`, `POST drafts/keep`, `POST drafts/discard`; pages at `/__studio/draft/<id>/` | drafts |
 | `GET real/plan`, `POST real/start`, `POST real/check` | make it real |
@@ -167,13 +167,39 @@ site-kit studio proto [--json]                      site-kit studio shoot …
 `app/shell.js` holds the registration points; parts never edit `main.js` or `index.html` beyond their slot.
 
 ```js
-shell.view(id, { title, mount(el), show(), hide() })         // Board, Components, Tokens
-shell.left(id, { title, mount(el) })                         // Layers
-shell.right(id, { title, mount(el), order })                 // Design, Inspect
-shell.key(combo, fn, { when, help })                         // "mod+d", "alt+drag" is the canvas's own
-app.sel   { items: [{ frame, el, anchor, info }], primary }  // app/selection.js: set, add, toggle, clear; emits "selection"
-app.proto { ops, edit(op | [op]), preview(ops), endPreview(), remove(ids), on }   // app/proto.js
+shell.view(id, { title, mount(el), show(), hide(), order })   // the middle: "board" (main.js), "components", "tokens"
+shell.left(id, { title, mount(el), order })                   // the left panel: "layers"
+shell.right(id, { title, mount(el), order })                  // the right panel: "design" (order 10), "inspect" (20)
+shell.showView(id) · shell.showRight(id) · shell.currentView()
+shell.key(combo, fn, { when, help, view = "board" | "*", frames }) // "mod+d", "shift+tab", "delete", "c"; fn returns
+                                                              // false to pass; frames: also in live mode from a frame
+shell.sheet("<part>.css")                                     // the part's own stylesheet, app/<part>.css
 ```
 
-Styles: each part has its own stylesheet `app/<part>.css`, linked from `index.html`, on the shared variables of
-`app.css`.
+`app/selection.js` — `app.sel = { items: [{ frame, el, page, anchor, info, about }], primary, set(list), add(it),
+toggle(it), clear(), item(frame, el), refresh(board), has(anchor) }`; list entries may be `[frame, el]`. It emits
+`"selection"` with `app.selection` (the primary, round 1's shape, plus `items`). Esc / ↵ / ⇥ / ⇧⇥ (parent, first
+child, next and previous sibling) are main.js's.
+
+`app/proto.js` — `app.proto = { ops, gen, tokens: { ok, message, css }, edit(op | [op], { label, by }) → server answer,
+preview({ ops, vars }), endPreview(), remove(ids), clear(), load(), on(fn), applyFrames(), opsOn(anchor) }`. `edit`
+gives each op an id (`proto/ops.js` `newId`), applies it in every live frame at once, then posts it; a refusal takes
+it back with a toast. It emits `"proto"` after every change. `app.undo("undo" | "redo")` steps the server's journal.
+
+The board (`app.board`, `app/board.js`), what parts use:
+
+```js
+board.claim(({ frame, el, e, x, y }) => true)   // a pointerdown on a live frame in edit mode; true: the part has it
+board.claimEmpty(({ e }) => true)               // a pointerdown on the empty canvas (else: pan)
+board.setRows([{ id, page, url, title, badge, seen, note, after: page | null, sizes?, variant: true, actions }])
+board.rows() · board.frameAt(clientX, clientY) · board.elementAt(frame, e) · board.pointIn(frame, e)
+board.boxFor(frame, el, cls, tag) · board.over (screen-space layer) · frame.hl (the frame's own overlay, page space)
+board.hoverAnchors([anchor]) · board.selectedIn(frame) · board.pageKey(frame) · board.live() · board.byId(id)
+board.zoomToFrames([frame]) · board.reveal()
+events: "pick" { frame, el, add }, "canvas-hover" { frame, el } | null, "row-click" { row, event }, "frame-live" frame,
+        "view-shown" id, "proto-menu" button (the top bar's prototype pill), "left-added"
+```
+
+The top bar has `#comment-btn` (comments part: the C tool) and `#proto-btn` (make it real: its menu). ⇧C opens Send to
+Claude. Styles: each part's own `app/<part>.css`, loaded with `shell.sheet`, on the shared variables of `app.css`
+(`--proto` the prototype, `--claude` Claude's work, `--off` off the system).

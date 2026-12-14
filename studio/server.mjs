@@ -136,7 +136,9 @@ export function createServer(cfg, options = {}) {
   const protoChanged = () => { pgen++; gen++; send({ type: "proto", gen: pgen }); try { options.hot?.({ gen: pgen }); } catch {} };
   /** what a page's applier needs (CONTRACTS.md §4) */
   const payload = async (page) => ({ gen: pgen, page, ops: store.forPage(page), tokensCss: (await tokensCss()).css || "" });
-  const history = () => ({ undo: journal.done.at(-1)?.label || null, redo: journal.undone.at(-1)?.label || null, done: journal.done.length, undone: journal.undone.length });
+  const touchesTokens = (e) => !!e && e.files.some((f) => f.file === S.scale || f.file === S.colours);
+  const history = () => ({ undo: journal.done.at(-1)?.label || null, redo: journal.undone.at(-1)?.label || null, done: journal.done.length, undone: journal.undone.length,
+    undoTokens: touchesTokens(journal.done.at(-1)), redoTokens: touchesTokens(journal.undone.at(-1)) });
 
   const step = async (from, to, dir) => {
     const e = from.at(-1);

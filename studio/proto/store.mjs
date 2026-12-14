@@ -14,6 +14,7 @@
 import { readFileSync, writeFileSync, existsSync, mkdirSync, renameSync } from "node:fs";
 import { resolve, dirname, join } from "node:path";
 import { randomBytes } from "node:crypto";
+import { forPage } from "./ops.js";
 
 export const EMPTY = { version: 1, ops: [] };
 
@@ -26,14 +27,7 @@ export function format(proto) {
   return `{\n  "version": ${proto.version || 1},\n  "ops": [${ops.length ? "\n" + ops.map((o) => "    " + JSON.stringify(o)).join(",\n") + "\n  " : ""}]\n}\n`;
 }
 
-/** the pages an op belongs to (its anchors' pages); component and token ops belong to every page */
-export function pagesOf(op) {
-  if (op.kind === "style" && op.scope !== "element") return null;
-  const out = new Set();
-  for (const a of [].concat(op.targets || [], op.target || [], op.to?.parent || [], op.to?.before || [])) if (a && a.page != null) out.add(a.page);
-  if (op.page != null) out.add(op.page);
-  return [...out];
-}
+export { pagesOf } from "./ops.js";
 
 const KINDS = new Set(["style", "structure", "text"]);
 const SCOPES = new Set(["element", "component", "token"]);
@@ -99,7 +93,7 @@ export function createStore(S, { record = null } = {}) {
     },
     replace(ops, label) { const p = read(); p.ops = ops; save(p, label || "Replace the prototype"); return { ok: true }; },
     clear(label) { const p = read(); const n = p.ops.length; p.ops = []; save(p, label || "Throw the prototype away"); return { ok: true, removed: n }; },
-    forPage(page) { return read().ops.filter((o) => { if (o.kind === "style" && o.scope === "token") return false; const ps = pagesOf(o); return ps === null || ps.includes(page); }); },
+    forPage(page) { return forPage(read().ops, page); },
     tokenOps() { return read().ops.filter((o) => o.kind === "style" && o.scope === "token"); },
   };
 }
