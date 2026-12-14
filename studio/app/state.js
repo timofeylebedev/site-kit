@@ -26,13 +26,15 @@ export const r1 = (v) => Math.round(v * 10) / 10;
 export const r2 = (v) => Math.round(v * 100) / 100;
 export const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 
-/** a toast: text, with an optional block of detail (a build's message); errors stay until dismissed */
-export function toast(text, { kind = "ok", detail = "", ms } = {}) {
+/** a toast: text, with an optional block of detail (a build's message) and a command to copy; errors stay until dismissed */
+export function toast(text, { kind = "ok", detail = "", copy = "", ms } = {}) {
   const box = document.getElementById("toasts");
   const t = document.createElement("div");
   t.className = "toast " + kind;
-  t.innerHTML = `<span class="ic">${kind === "err" ? "●" : "✓"}</span><div>${esc(text)}${detail ? `<pre>${esc(detail)}</pre>` : ""}</div><button type="button" aria-label="Dismiss">✕</button>`;
-  t.querySelector("button").onclick = () => t.remove();
+  t.innerHTML = `<span class="ic">${kind === "err" ? "●" : "✓"}</span><div>${esc(text)}${detail ? `<pre>${esc(detail)}</pre>` : ""}${copy ? `<button type="button" class="copy">Copy the command</button>` : ""}</div><button type="button" aria-label="Dismiss">✕</button>`;
+  t.querySelector("[aria-label=Dismiss]").onclick = () => t.remove();
+  const c = t.querySelector(".copy");
+  if (c) c.onclick = () => navigator.clipboard.writeText(copy).then(() => { c.textContent = "Copied"; }, () => { c.textContent = "Select it above and copy"; });
   box.appendChild(t);
   const life = ms ?? (kind === "err" ? 0 : 2600);
   if (life) setTimeout(() => t.remove(), life);

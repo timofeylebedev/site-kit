@@ -181,7 +181,7 @@ toggle(it), clear(), item(frame, el), refresh(board), has(anchor) }`; list entri
 `"selection"` with `app.selection` (the primary, round 1's shape, plus `items`). Esc / ↵ / ⇥ / ⇧⇥ (parent, first
 child, next and previous sibling) are main.js's.
 
-`app/proto.js` — `app.proto = { ops, gen, tokens: { ok, message, css }, edit(op | [op], { label, by }) → server answer,
+`app/proto.js` (emits `"proto-preview"` spec | null for frames outside the board) — `app.proto = { ops, gen, tokens: { ok, message, css }, edit(op | [op], { label, by }) → server answer,
 preview({ ops, vars }), endPreview(), remove(ids), clear(), load(), on(fn), applyFrames(), opsOn(anchor) }`. `edit`
 gives each op an id (`proto/ops.js` `newId`), applies it in every live frame at once, then posts it; a refusal takes
 it back with a toast. It emits `"proto"` after every change. `app.undo("undo" | "redo")` steps the server's journal.
@@ -197,7 +197,7 @@ board.boxFor(frame, el, cls, tag) · board.over (screen-space layer) · frame.hl
 board.hoverAnchors([anchor]) · board.selectedIn(frame) · board.pageKey(frame) · board.live() · board.byId(id)
 board.zoomToFrames([frame]) · board.reveal()
 events: "pick" { frame, el, add }, "canvas-hover" { frame, el } | null, "row-click" { row, event }, "frame-live" frame,
-        "view-shown" id, "proto-menu" button (the top bar's prototype pill), "left-added"
+        "view-shown" id, "server" (every SSE event of api/events, e.g. { type: "comments", id }), "proto-menu" button (the top bar's prototype pill), "left-added"
 ```
 
 The top bar has `#comment-btn` (comments part: the C tool) and `#proto-btn` (make it real: its menu). ⇧C opens Send to
