@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync, mkdirSync, writeFileSync, chmodSync, utimesSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { diagnose, explainLaunch, explain, short, registryDir, sh } from "../studio/browser.mjs";
+import { diagnose, explainLaunch, explain, short, registryDir, sh, isInstaller } from "../studio/browser.mjs";
 import { createShooter } from "../studio/shooter.mjs";
 import Module from "node:module";
 
@@ -73,7 +73,7 @@ test("the browser is missing: which build, where, and the command (in the defaul
   assert.match(d.message, /Playwright 1\.56\.0 .*Chromium build 1194 \(Chrome 141\.0\.7390\.37\).*not installed in ~\/Library\/Caches\/ms-playwright\./);
   assert.equal(d.command, `cd ${s.root} && npx playwright install chromium`);
   assert.match(explain(d), /\n\n  cd .* && npx playwright install chromium$/);
-  assert.match(short(d), /^This site's Playwright 1\.56\.0 .* Run: cd .* && npx playwright install chromium$/);
+  assert.match(short(d), /^Chromium build 1194 for this site's Playwright 1\.56\.0 is not installed in ~\/Library\/Caches\/ms-playwright\. Run: cd .* && npx playwright install chromium$/);
   assert.doesNotMatch(short(d), /\n/);
 });
 
@@ -88,6 +88,10 @@ test("PLAYWRIGHT_BROWSERS_PATH: its folder, and the command carries it (a termin
   assert.equal(registryDir({ env: { PLAYWRIGHT_BROWSERS_PATH: "pw", INIT_CWD: "/site" } }).dir, "/site/pw");
   assert.equal(registryDir({ env: { npm_config_playwright_browsers_path: "/b" } }).dir, "/b");
   assert.equal(registryDir({ env: { XDG_CACHE_HOME: "/c" }, platform: "linux" }).dir, "/c/ms-playwright");
+  // "0" is echoed as typed, in the diagnosis and after a failed launch alike
+  const z = diagnose(s.cfg, { env: { PLAYWRIGHT_BROWSERS_PATH: "0" }, home: s.home, processes: none });
+  assert.equal(z.wanted.registry, join(s.root, "node_modules/playwright-core/.local-browsers"));
+  assert.equal(z.commands.at(-1), "PLAYWRIGHT_BROWSERS_PATH=0 npx playwright install chromium");
 });
 
 test("installed: the 1.56 layout and a later one are both found", () => {
@@ -128,6 +132,7 @@ test("a stale lock (untouched for a minute, no install running): the path to rem
   assert.equal(d.lock.why, "untouched");
   assert.match(d.message, /left its lock behind: .*__dirlock \(last touched 60 s ago, and no install is running\)/);
   assert.match(d.message, /removing it is safe/);
+  assert.equal(short(d), `Chromium build 1194 for this site's Playwright 1.56.0 is not installed in ${s.reg}, and an interrupted install left a stale lock, ${p}: remove the lock, then install. Run: ${d.command}`);
   assert.deepEqual(d.commands, [`cd ${s.root}`, `rm -rf ${p}`, `PLAYWRIGHT_BROWSERS_PATH=${s.reg} npx playwright install chromium`]);
 });
 
@@ -137,8 +142,12 @@ test("a fresh lock: an install is running now; wait for it (not stale)", () => {
   const d = diagnose(s.cfg, { env: s.env, home: s.home, processes: () => [{ pid: 4242, command: "node …/playwright-core/cli.js install chromium" }] });
   assert.equal(d.problem, "no-browser");
   assert.equal(d.lock.stale, false);
-  assert.match(d.message, /An install is running right now .*process 4242\): wait until it finishes/);
+  assert.match(d.message, /An install is running right now .*: wait until it finishes, then reload the studio/);
   assert.ok(!d.commands.some((c) => c.startsWith("rm ")), "a running install's lock is never removed");
+  assert.match(d.message, /process 4242 \(node …\/playwright-core\/cli\.js install chromium\)/);
+  // the one-line form says wait, and offers no second install (it would wait 10 minutes on this lock and stop)
+  assert.match(short(d), /an install is running right now \(.*__dirlock\): wait for it to finish, then reload the studio\.$/);
+  assert.doesNotMatch(short(d), /Run:|install chromium/);
 });
 
 test("a lock an install has held for half an hour: it hangs; stop it, remove the lock, install", () => {
@@ -149,6 +158,15 @@ test("a lock an install has held for half an hour: it hangs; stop it, remove the
   assert.equal(d.problem, "stale-lock");
   assert.equal(d.lock.why, "hung");
   assert.deepEqual(d.commands.slice(1, 3), ["kill 4242", `rm -rf ${p}`]);
+  assert.match(short(d), /stale lock, .*__dirlock: stop process 4242, remove the lock, then install\. Run: cd .* && kill 4242 && rm -rf /);
+});
+
+test("which processes are installs: Playwright's CLI and its download worker, not a file named like one", () => {
+  for (const c of ["npm exec playwright install chromium", "npx playwright install chromium", "node /Users/tim/qq/node_modules/.bin/playwright install chromium",
+    "node /x/node_modules/playwright-core/cli.js install chromium", "node /x/node_modules/playwright/cli.js install", "node /x/playwright-core/lib/server/registry/oopDownloadBrowserMain.js"])
+    assert.ok(isInstaller(c), c);
+  for (const c of ["tail -f playwright-install.log", "vim playwright.config.js", "node /x/node_modules/.bin/playwright test", "npm install playwright"])
+    assert.ok(!isInstaller(c), c);
 });
 
 test("a lock dated in the future is stale too", () => {
@@ -196,7 +214,8 @@ test("a launch that fails: Playwright's own path when files look fine, else laun
   assert.match(a.message, /looked for its Chromium at \/x\/headless_shell/);
   const b = explainLaunch(s.cfg, new Error("browserType.launch: Target page, context or browser has been closed\nmore"), opts);
   assert.equal(b.problem, "launch-failed");
-  assert.match(b.command, /npx playwright install --force chromium$/);
+  assert.equal(b.commands.at(-1), `PLAYWRIGHT_BROWSERS_PATH=${s.reg} npx playwright install --force chromium`);
+  assert.match(short(b), /^Chromium did not start: browserType\.launch: Target page.*\. Run: cd /);
   const t = site();                                                         // nothing installed: the diagnosis wins
   assert.equal(explainLaunch(t.cfg, new Error("Executable doesn't exist at /y"), { env: t.env, home: t.home, processes: none }).problem, "no-browser");
 });
@@ -212,4 +231,33 @@ test("the shooter carries the diagnosis: why() is one line with the command, pro
   assert.match(shooter.explain(), /\n\n  cd /);
   assert.equal(logs.length, 1);
   await shooter.close();
+});
+
+// with a real Playwright (the kit's own) and Chromium: a launch that fails is explained, and once the browser is
+// there the shooter takes pictures again after its retry window, without a new server
+test("the shooter recovers when the browser appears", { skip: !(process.env.SITE_KIT_BROWSER === "1" && process.env.PLAYWRIGHT_CHROMIUM) && "set SITE_KIT_BROWSER=1 and PLAYWRIGHT_CHROMIUM" }, async () => {
+  const http = await import("node:http");
+  const server = http.createServer((req, res) => { res.writeHead(200, { "content-type": "text/html" }); res.end("<!doctype html><title>t</title><h1>Hello</h1>"); });
+  await new Promise((ok) => server.listen(0, "127.0.0.1", ok));
+  const url = `http://127.0.0.1:${server.address().port}/`;
+  const exe = process.env.PLAYWRIGHT_CHROMIUM, saved = process.env.PLAYWRIGHT_BROWSERS_PATH;
+  const empty = mkdtempSync(join(tmpdir(), "sk-nobrowser-"));
+  process.env.PLAYWRIGHT_CHROMIUM = join(empty, "nothing-here");              // a browser that is not there
+  const shooter = createShooter({ root: process.cwd() }, { baseUrl: () => url });
+  try {
+    assert.equal(await shooter.screen("", 400, 300), null);
+    assert.equal(shooter.problem().problem, "no-browser");
+    assert.match(shooter.why(), /PLAYWRIGHT_CHROMIUM points to .*nothing-here/);
+    process.env.PLAYWRIGHT_CHROMIUM = exe;                                    // the browser is installed now
+    assert.equal(await shooter.screen("", 400, 300), null, "within the retry window: not tried again");
+    await new Promise((ok) => setTimeout(ok, 5200));
+    const png = await shooter.screen("", 400, 300);
+    assert.ok(png && png.length > 100, "a picture once the browser is there");
+    assert.equal(shooter.why(), null);
+    assert.equal(shooter.problem(), null);
+  } finally {
+    process.env.PLAYWRIGHT_CHROMIUM = exe;
+    if (saved === undefined) delete process.env.PLAYWRIGHT_BROWSERS_PATH; else process.env.PLAYWRIGHT_BROWSERS_PATH = saved;
+    await shooter.close(); server.close();
+  }
 });

@@ -32,6 +32,11 @@ const NAME = "chromium-headless-shell";
 const STALE_MS = 10_000;                  // proper-lockfile's default `stale`: the holder touches the lock every 5 s
 const HUNG_MS = 20 * 60_000;              // an install takes a minute or two; one holding the lock for 20 minutes hangs
 const EXE = /^(headless_shell|chrome-headless-shell)(\.exe)?$/;
+// a running install: `playwright install …` (npx, npm exec, node_modules/.bin, playwright-core's cli.js) or the
+// download worker it forks (registry/oopDownloadBrowserMain.js); not a file that merely has both words in its name
+const INSTALLER = /(?:^|[\s/])(?:playwright(?:-core)?(?:\/(?:lib\/cli\/)?cli\.js)?)\s+install(?:\s|$)|\/oopDownloadBrowserMain\.js\b/;
+export const isInstaller = (command) => INSTALLER.test(command);
+const procs = (ps) => ps.map((p) => `${p.pid} (${p.command.length > 90 ? p.command.slice(0, 89) + "…" : p.command})`).join(", ");
 
 /** a path as a shell reads it (Tim's folders have spaces) */
 export const sh = (s) => (/^[\w@%+=:,./-]+$/.test(s) ? s : `'${String(s).replace(/'/g, `'\\''`)}'`);
@@ -77,7 +82,7 @@ function installers() {
     const out = execFileSync("ps", ["-A", "-o", "pid=,command="], { encoding: "utf8", timeout: 2000, stdio: ["ignore", "pipe", "ignore"] });
     return out.split("\n").map((l) => l.trim().match(/^(\d+)\s+(.*)$/)).filter(Boolean)
       .map(([, pid, command]) => ({ pid: +pid, command }))
-      .filter((p) => p.pid !== process.pid && (/oopDownloadBrowserMain/.test(p.command) || /playwright(?:-core)?\b.*\binstall\b/.test(p.command)));
+      .filter((p) => p.pid !== process.pid && INSTALLER.test(p.command));
   } catch { return []; }
 }
 
@@ -105,18 +110,20 @@ export function diagnose(cfg, opts = {}) {
   const { env = process.env, platform = process.platform, home = homedir(), now = Date.now(), processes = installers } = opts;
   const root = cfg.root;
   const run = runner(root);
-  const done = (problem, message, steps, extra = {}) => {
+  // line: the one-line form (a frame's «missing», Send to Claude's toast); `run` false when the answer is to wait
+  const done = (problem, message, steps, extra = {}, line = "", { run: runIt = true } = {}) => {
     const commands = problem ? [`cd ${sh(root)}`, ...steps] : [];
-    return { ok: !problem, executable: null, problem, message, command: commands.join(" && "), commands, ...extra };
+    const command = commands.join(" && ");
+    return { ok: !problem, executable: null, problem, message, command, commands, short: problem ? `${line}${runIt ? ` Run: ${command}` : ""}` : "", ...extra };
   };
-  const install = (dir) => `${dir.set ? `PLAYWRIGHT_BROWSERS_PATH=${sh(dir.dir)} ` : ""}${run.exec} playwright install chromium`;
+  const install = (dir) => `${dir.set ? `PLAYWRIGHT_BROWSERS_PATH=${dir.set === "0" ? "0" : sh(dir.dir)} ` : ""}${run.exec} playwright install chromium`;
 
   // 1. the site's own Playwright (a peer dependency of the kit)
   let pwPkg, core, version = "?", browsers = null;
   try { pwPkg = createRequire(join(root, "package.json")).resolve("playwright/package.json"); }
   catch {
     return done("no-playwright", "Playwright is not installed in this site, so the studio has no browser to take pictures with (sleeping frames, Send to Claude, shoot).",
-      [`${run.add} playwright`, `${run.exec} playwright install chromium`]);
+      [`${run.add} playwright`, `${run.exec} playwright install chromium`], {}, "Playwright is not installed in this site.");
   }
   try {
     const corePkg = createRequire(pwPkg).resolve("playwright-core/package.json");
@@ -129,20 +136,20 @@ export function diagnose(cfg, opts = {}) {
   const own = env.PLAYWRIGHT_CHROMIUM;
   const dir = registryDir({ env, platform, home, core });
   if (own) {
-    if (runnable(own, platform)) return { ...done(null, `Chromium from PLAYWRIGHT_CHROMIUM: ${own}`, []), executable: own, version };
+    if (runnable(own, platform)) return { ...done(null, `Chromium from PLAYWRIGHT_CHROMIUM: ${own}`, []), executable: own, version, install: install(dir) };
     return done("no-browser", `PLAYWRIGHT_CHROMIUM is set to ${own}, but there is no browser at that path. Point it at a Chromium that exists, or start the dev server without it to use Playwright's own browser, installed with:`,
-      [install(dir)], { version });
+      [install(dir)], { version, install: install(dir) }, `PLAYWRIGHT_CHROMIUM points to ${own}, where there is no browser: point it at one, or start the dev server without it and install Playwright's own.`);
   }
 
   // 3. Playwright's own download for this version
   const desc = browsers?.find((b) => b.name === NAME);
-  if (!desc || !dir.dir) return done(null, "", [], { version, executable: null, unknown: true });   // nothing to check against: let the launch speak
+  if (!desc || !dir.dir) return done(null, "", [], { version, executable: null, unknown: true, install: install(dir) });   // nothing to check against: let the launch speak
   const rev = desc.revision;                // chromium has no per-platform revision overrides (only webkit and ffmpeg do)
   const folder = join(dir.dir, `${NAME.replace(/-/g, "_")}-${rev}`);
   const exe = findExe(folder);
   const complete = existsSync(join(folder, "INSTALLATION_COMPLETE"));
   const wanted = { version, revision: rev, browserVersion: desc.browserVersion || null, folder, registry: dir.dir };
-  if (exe && complete && runnable(exe, platform)) return { ...done(null, `Chromium build ${rev} of Playwright ${version}: ${exe}`, []), executable: exe, version, wanted };
+  if (exe && complete && runnable(exe, platform)) return { ...done(null, `Chromium build ${rev} of Playwright ${version}: ${exe}`, []), executable: exe, version, wanted, install: install(dir) };
 
   const where = tilde(dir.dir, home);
   const others = (() => { try { return readdirSync(dir.dir).map((n) => n.match(/^chromium_headless_shell-(\d+)$/)?.[1]).filter((r) => r && r !== rev); } catch { return []; } })();
@@ -154,24 +161,26 @@ export function diagnose(cfg, opts = {}) {
   // 4. the install's lock: one running now, or one left behind
   const lock = lockOf(dir.dir, { now, processes });
   const pids = lock?.processes.map((p) => p.pid) || [];
-  const extra = { version, wanted, others, lock };
+  const extra = { version, wanted, others, lock, install: install(dir) };
+  const missing = `Chromium build ${rev} for this site's Playwright ${version} is not installed in ${where}`;
   if (lock && lock.stale) {
     const said = lock.why === "future" ? `it is dated ${ago(-lock.age)} in the future, so Playwright takes it for an install running now`
-      : lock.why === "hung" ? `an install has held it for ${ago(lock.held)}${pids.length ? ` (process ${pids.join(", ")})` : ""}: it hangs`
-      : `last touched ${ago(lock.age)} ago${pids.length ? `, while an install is still running (process ${pids.join(", ")}) without touching it: it hangs` : ", and no install is running"}`;
+      : lock.why === "hung" ? `an install has held it for ${ago(lock.held)}${pids.length ? ` (process ${procs(lock.processes)})` : ""}: it hangs`
+      : `last touched ${ago(lock.age)} ago${pids.length ? `, while an install is still running without touching it (process ${procs(lock.processes)}): it hangs` : ", and no install is running"}`;
     const rm = `${lock.removable ? "" : "sudo "}rm -rf ${sh(lock.path)}`;
     // what the lock does to the next install, as proper-lockfile decides it
     const blocks = !lock.removable ? "This user cannot remove it (the folder is not writable), so every install stops on it."
       : lock.why === "untouched" ? "The next install takes over a lock untouched for 10 s when it can, so removing it is safe."
       : "While it is there, every new install waits about 10 minutes and then stops with «An active lockfile is found».";
     return done("stale-lock", `${msg} An earlier install left its lock behind: ${tilde(lock.path, home)} (${said}). ${blocks} ${pids.length ? "Stop that install, remove" : "Remove"} the lock, then install:`,
-      [...(pids.length ? [`kill ${pids.join(" ")}`] : []), rm, install(dir)], extra);
+      [...(pids.length ? [`kill ${pids.join(" ")}`] : []), rm, install(dir)], extra,
+      `${missing}, and an interrupted install left a stale lock, ${lock.path}: ${pids.length ? `stop process ${pids.join(", ")}, ` : ""}remove the lock, then install.`);
   }
   if (lock) {
-    return done("no-browser", `${msg} An install is running right now (it holds ${tilde(lock.path, home)}, touched ${ago(Math.max(0, lock.age))} ago${pids.length ? `, process ${pids.join(", ")}` : ""}): wait until it finishes, and the pictures come by themselves. If it was started for another site or does not finish, stop it${pids.length ? ` (kill ${pids.join(" ")})` : ""} and run:`,
-      [install(dir)], extra);
+    return done("no-browser", `${msg} An install is running right now (it holds ${tilde(lock.path, home)}, touched ${ago(Math.max(0, lock.age))} ago${pids.length ? `, process ${procs(lock.processes)}` : ""}): wait until it finishes, then reload the studio (the dev server need not restart). If it was started for another site or does not finish, stop it${pids.length ? ` (kill ${pids.join(" ")})` : ""} and run:`,
+      [install(dir)], extra, `${missing}; an install is running right now (${lock.path}): wait for it to finish, then reload the studio.`, { run: false });
   }
-  return done("no-browser", `${msg} Install it (about 150 MB with the full Chromium); nothing needs a restart after it:`, [install(dir)], extra);
+  return done("no-browser", `${msg} Install it (about 150 MB with the full Chromium), then reload the studio; the dev server need not restart:`, [install(dir)], extra, `${missing}.`);
 }
 
 /** why a launch failed: the static diagnosis if it finds something, else what Playwright said, with what to run */
@@ -180,21 +189,23 @@ export function explainLaunch(cfg, error, opts = {}) {
   const d = diagnose(cfg, opts);
   if (!d.ok) return { ...d, launchError: firstLines(text, 1) };
   const root = cfg.root, run = runner(root), env = opts.env || process.env;
-  const dir = registryDir({ env, platform: opts.platform || process.platform, home: opts.home || homedir() });
-  const install = (more = "") => `${dir.set ? `PLAYWRIGHT_BROWSERS_PATH=${sh(dir.dir)} ` : ""}${run.exec} playwright install${more} chromium`;
-  const out = (problem, message, steps) => ({ ...d, ok: false, problem, message, commands: [`cd ${sh(root)}`, ...steps], command: [`cd ${sh(root)}`, ...steps].join(" && "), launchError: firstLines(text, 3) });
+  const install = (more = "") => (d.install || `${run.exec} playwright install chromium`).replace(/ install chromium$/, ` install${more} chromium`);
+  const out = (problem, message, steps, line) => {
+    const commands = [`cd ${sh(root)}`, ...steps], command = commands.join(" && ");
+    return { ...d, ok: false, problem, message, commands, command, short: `${line} Run: ${command}`, launchError: firstLines(text, 3) };
+  };
   const missing = text.match(/Executable doesn't exist at (\S+)/);
-  if (missing) return out("no-browser", `Playwright ${d.version || ""} looked for its Chromium at ${missing[1]}, and it is not there. Install it:`, [install()]);
+  if (missing) return out("no-browser", `Playwright ${d.version || ""} looked for its Chromium at ${missing[1]}, and it is not there. Install it, then reload the studio:`, [install()], `No Chromium at ${missing[1]}.`);
   if (/missing dependencies|missing libraries|error while loading shared libraries/i.test(text))
-    return out("launch-failed", `Chromium is there but the system lacks libraries it needs: ${firstLines(text, 2)}. Install them:`, [`${run.exec} playwright install-deps chromium`]);
+    return out("launch-failed", `Chromium is there but the system lacks libraries it needs: ${firstLines(text, 2)}. Install them:`, [`${run.exec} playwright install-deps chromium`], "Chromium lacks system libraries.");
   if (env.PLAYWRIGHT_CHROMIUM)
-    return out("launch-failed", `The Chromium in PLAYWRIGHT_CHROMIUM (${env.PLAYWRIGHT_CHROMIUM}) did not start: ${firstLines(text, 3)}. Point PLAYWRIGHT_CHROMIUM at another, or start the dev server without it and use Playwright's own:`, [install()]);
-  return out("launch-failed", `Chromium${d.executable ? ` (${d.executable})` : ""} is installed but did not start: ${firstLines(text, 3)}. Install it again:`, [install(" --force")]);
+    return out("launch-failed", `The Chromium in PLAYWRIGHT_CHROMIUM (${env.PLAYWRIGHT_CHROMIUM}) did not start: ${firstLines(text, 3)}. Point PLAYWRIGHT_CHROMIUM at another, or start the dev server without it and use Playwright's own:`, [install()], `The Chromium in PLAYWRIGHT_CHROMIUM did not start: ${firstLines(text, 1)}.`);
+  return out("launch-failed", `Chromium${d.executable ? ` (${d.executable})` : ""} is installed but did not start: ${firstLines(text, 3)}. Install it again:`, [install(" --force")], `Chromium did not start: ${firstLines(text, 1)}.`);
 }
 
 const firstLines = (s, n) => String(s).split("\n").map((l) => l.trim()).filter((l) => l && !/^[╔║╚=]+/.test(l)).slice(0, n).join(" ").slice(0, 400);
 
-/** one line for a list of frames: the problem and the command */
-export const short = (d) => (d.ok ? "" : `${d.message.split(/(?<=\.)\s/)[0].replace(/[:.]$/, "")}. Run: ${d.command}`);
+/** one line for a list of frames: the problem and, unless the answer is to wait, the command */
+export const short = (d) => (d.ok ? "" : d.short || `${d.message.split(/(?<=\.)\s/)[0].replace(/[:.]$/, "")}. Run: ${d.command}`);
 /** the whole of it, for a toast or a terminal */
 export const explain = (d) => (d.ok ? "" : `${d.message}\n\n  ${d.command}`);
