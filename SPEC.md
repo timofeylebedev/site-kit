@@ -16,7 +16,7 @@ site (Flow Medium's pages, QQ's grounds) lives in that site's adapter.
 | `shots/` | pictures of the blocks (layer 3), with fingerprints and dates | `site-kit shots [--changed\|--all]` |
 | `typeset/` | the typesetter (core, html, lint, words, RU/EN rules), its tests, a Vite plugin (`site-kit/typeset/vite`) | `site-kit typeset [--lint] files…` |
 | `scale/` | the sizing sums (`scale.js`: `roleAt`, `vpOf`, `ladderOf`, `snap`, `relationsOf`, …) and the zoomable chart (`chart.js`), shared by the report (as a classic `scale.js` written by `classic.mjs`) and the studio; the one copy of both | |
-| `studio/` | the live design tool: a Vite plugin (`site-kit/studio/vite`, dev only), its server (`server.mjs`), the page (`app/`), pictures (`shooter.mjs`), requests (`request.mjs`) | `site-kit studio shoot [board]` |
+| `studio/` | the live design tool: a Vite plugin (`site-kit/studio/vite`, dev only; a build half that refuses source-mapped pages), its server (`server.mjs`, `routes/`), the page (`app/`), the dev-only source map (`srcmap/`), anchors (`anchor.js`), the prototype (`proto/`), comments, drafts and options, «make it real», pictures (`shooter.mjs`), requests (`request.mjs`); how the parts agree: `studio/CONTRACTS.md`; for an agent: `studio/guide/` | `site-kit studio --help`: `shoot`, `comments`, `option`, `real`, `proto`, `style`, `token`, … |
 | `images/` | source pictures → AVIF/WebP at the lowest quality that scores SSIMULACRA2 ≥ 90 | `site-kit images` |
 | `audit/` | the built pages in a real browser: sideways scroll, cut text, small text and targets, axe, contrast from pixels over canvases | `site-kit audit` |
 | `runtime/` | small browser modules a site imports from its own scripts (see below) | |
@@ -114,7 +114,7 @@ export default {
 
   images: { from: "assets-src/img", to: "src/assets/img", ... },
   typeset: { ... },
-  studio: { tokens: ["node", "build/tokens.mjs"], templates: ["src/templates"], boards: "design/boards", requests: "design/requests", query, board },   // studio/README.md
+  studio: { tokens: ["node", "build/tokens.mjs"], templates: ["src/templates"], components, sources, boards: "design/boards", requests: "design/requests", prototype: "design/prototype", comments: "design/comments", query, board },   // studio/README.md
 };
 ```
 

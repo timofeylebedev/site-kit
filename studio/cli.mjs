@@ -105,7 +105,7 @@ export async function run(args, cfg) {
     console.log(USAGE + "\n");
     const firsts = [...new Map(Object.entries(COMMANDS).map(([s, m]) => [m, s])).entries()];
     for (const [m, s] of firsts) { try { const mod = await import(`./commands/${m}.mjs`); await mod.run(s, ["--help"], cfg); console.log(""); } catch {} }
-    console.log(`The agent's guides: ${["comments", "drafts", "real"].map((g) => `node_modules/site-kit/${SLUG}/guide/${g}.md`).join(", ")}`);
+    console.log(`For an agent: node_modules/site-kit/${SLUG}/guide/README.md (then comments.md, drafts.md, real.md there)`);
     return sub && sub !== "help" && sub !== "--help" ? 2 : 0;
   }
   const opt = options(rest, ["selector", "url", "out", "dpr", "page"]);
