@@ -14,6 +14,7 @@ describe("the layers panel", { skip }, () => {
   let s;
   before(async () => {
     s = await openStudio();
+    await s.page.click('#left-tabs [data-id="layers"]');            // the left panel's tab (comments registers first)
     await s.page.waitForSelector(".ly-row", { timeout: 20000 });
   }, { timeout: 90000 });
   after(async () => { await s?.close(); });
@@ -25,7 +26,7 @@ describe("the layers panel", { skip }, () => {
   const waitFor = async (fn, what, ms = 5000) => { const t0 = Date.now(); for (;;) { const v = await fn(); if (v) return v; if (Date.now() - t0 > ms) throw new Error(`never: ${what}`); await sleep(60); } };
 
   test("the tree shows the home page, its repeats grouped and named", async () => {
-    assert.equal(await s.page.getAttribute('#left-tabs [data-id="layers"]', "aria-selected"), "true", "Layers is the left panel's first tab, shown when nothing was chosen");
+    assert.equal(await s.page.getAttribute('#left-tabs [data-id="layers"]', "aria-selected"), "true", "the Layers tab is shown");
     const r = await rows();
     assert.ok(r.length > 0, "rows");
     assert.equal(await s.page.evaluate(() => window.__studio.app.layers.frame().page), "", "the board's first page");
