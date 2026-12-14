@@ -172,4 +172,41 @@ describe("structure on the board", { skip }, () => {
     await s.waitSelection((x) => x.length === 0);
     assert.deepEqual(s.errors, []);
   });
+  test("the keys make nothing while a field has the focus (in the studio or in a frame) or in live mode", async () => {
+    const before = s.prototype().ops.length;
+    // selected through the selection itself: this test is about the keys, not the click
+    await s.page.evaluate(() => { const { board, sel } = window.__studio, f = board.live().find((f) => f.page === "" && f.w === 1440 && f.kind === "board"); sel.set([[f, f.doc().querySelector(".list__more .btn")]]); });
+    await s.waitSelection((x) => x[0]?.classes.includes("btn"));
+    const keys = ["Backspace", "Delete", "Mod+d", "Mod+c", "Mod+v", "Mod+x"];
+    const quiet = async (where) => { await sleep(400); assert.equal(s.prototype().ops.length, before, `no op ${where}`); assert.equal((await s.selection()).length, 1, `the selection kept ${where}`); };
+
+    // a field of the studio (a stand-in for the comment box or a dialog's field): its keys are the field's
+    await s.page.evaluate(() => { const i = document.createElement("input"); i.id = "sk-test-field"; i.value = "abc"; document.body.appendChild(i); i.focus(); });
+    for (const k of keys) await s.press(k);
+    await quiet("from a studio field");
+    assert.notEqual(await s.page.evaluate(() => document.getElementById("sk-test-field").value), "abc", "the field got its keys");
+    await s.page.evaluate(() => document.getElementById("sk-test-field").remove());
+
+    // a field inside a frame's page
+    await s.page.evaluate(() => {
+      const f = window.__studio.board.live().find((f) => f.page === "" && f.w === 1440 && f.kind === "board");
+      const d = f.doc(), i = d.createElement("input"); i.id = "sk-test-field"; d.body.appendChild(i); i.focus();
+      for (const key of ["Backspace", "Delete", "d", "v"]) i.dispatchEvent(new d.defaultView.KeyboardEvent("keydown", { key, code: key.length === 1 ? "Key" + key.toUpperCase() : key, ctrlKey: key.length === 1, metaKey: false, bubbles: true }));
+      i.remove();
+    });
+    await quiet("from a field in a frame");
+
+    // live mode: the keys are the site's
+    await s.page.click('.seg button[data-mode="live"]');
+    for (const k of keys) await s.press(k);
+    await s.page.evaluate(() => {
+      const f = window.__studio.board.live().find((f) => f.page === "" && f.w === 1440 && f.kind === "board");
+      for (const key of ["Backspace", "Delete"]) f.doc().body.dispatchEvent(new (f.doc().defaultView.KeyboardEvent)("keydown", { key, code: key, bubbles: true }));
+    });
+    await sleep(400);
+    assert.equal(s.prototype().ops.length, before, "no op in live mode");
+    await s.page.click('.seg button[data-mode="edit"]');
+    await s.press("Escape");
+    assert.deepEqual(s.errors, []);
+  });
 });
