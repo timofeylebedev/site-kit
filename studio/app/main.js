@@ -8,6 +8,7 @@ import { shell } from "./shell.js";
 import { sel } from "./selection.js";
 import { proto } from "./proto.js";
 import { initComments } from "./comments.js";
+import { initDrafts } from "./drafts.js";
 
 const $ = (s) => document.querySelector(s);
 
@@ -260,6 +261,7 @@ async function start() {
   await proto.load();
   drawProto();
   initComments();                                                   // comments on the canvas: the C tool, pins, the panel
+  initDrafts();                                                     // Claude's drafts, options and new pages: rows of the board
   if (![...document.querySelectorAll("#left-body > .pane")].length) document.body.classList.add("no-left");
   on("left-added", () => document.body.classList.remove("no-left"));
 

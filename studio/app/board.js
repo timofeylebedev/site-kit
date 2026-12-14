@@ -59,9 +59,10 @@ export function createBoard(canvas, world, labels) {
   const toScreen = (f) => ({ x: f.x * view.k + view.tx, y: f.y * view.k + view.ty, w: f.w * view.k, h: f.h * view.k });
 
   // ── the frames ──
+  const frameId = (rw, w, h, kind) => `${kind}:${rw.id}:${kind === "scrub" ? "any" : w + "x" + h}`;
   function makeFrame(rw, w, h, kind) {
     const page = rw.page;
-    const id = `${kind}:${rw.id}:${kind === "scrub" ? "any" : w + "x" + h}`;
+    const id = frameId(rw, w, h, kind);
     const el = document.createElement("div");
     el.className = "frame" + (kind === "scrub" ? " scrub" : "") + (rw.variant ? " variant" : "");
     el.dataset.id = id;
@@ -77,10 +78,13 @@ export function createBoard(canvas, world, labels) {
     lab.addEventListener("dblclick", () => zoomToFrames([f]));
     return f;
   }
-  function setBoard(b) {
-    // frames that were loading give their place back (else a board opened twice never loads again)
-    for (const f of frames) { if (f.state === "loading") loading--; f.iframe = null; f.el.remove(); f.lab.remove(); }
-    queued.clear();
+  function setBoard(b, { reuse = false } = {}) {
+    // reuse (setRows: a draft came or went): a frame whose id is still on the board keeps its page, so the other rows
+    // do not reload; the rest are dropped. Frames that were loading give their place back (else a board opened twice
+    // never loads again).
+    const old = reuse ? new Map(frames.map((f) => [f.id, f])) : new Map();
+    const drop = (f) => { if (f.state === "loading") loading--; queued.delete(f); f.iframe = null; f.el.remove(); f.lab.remove(); };
+    if (!reuse) { for (const f of frames) drop(f); queued.clear(); }
     for (const l of rowLabs.values()) l.remove();
     rowLabs = new Map();
     board.pages = b.pages.filter((p) => app.state.pages.some((x) => x.path === p));
@@ -93,17 +97,26 @@ export function createBoard(canvas, world, labels) {
     }
     for (const r of extraRows) if (!board.rows.includes(r) && (r.always || !r.after)) board.rows.push(r);
     frames = [];
+    const take = (rw, w, h, kind) => {
+      const f = old.get(frameId(rw, w, h, kind));
+      if (!f) return makeFrame(rw, w, h, kind);
+      old.delete(f.id);
+      f.row = rw; f.title = rw.title || f.title;
+      if ((rw.url ?? null) !== (f.url ?? null)) { f.url = rw.url; sleep(f); }
+      return f;
+    };
     for (const rw of board.rows) {
       const rl = document.createElement("div"); rl.className = "lab row"; labels.appendChild(rl); rowLabs.set(rw.id, rl);
       rl.addEventListener("dblclick", () => zoomToFrames(frames.filter((f) => f.rowId === rw.id)));
       rl.addEventListener("click", (e) => emit("row-click", { row: rw, event: e }));
-      if (rw.kind === "page") frames.push(makeFrame(rw, scrub.w, scrub.h, "scrub"));
-      for (const z of rw.sizes || board.sizes) frames.push(makeFrame(rw, z.w, z.h, rw.kind === "page" ? "board" : "variant"));
+      if (rw.kind === "page") frames.push(take(rw, scrub.w, scrub.h, "scrub"));
+      for (const z of rw.sizes || board.sizes) frames.push(take(rw, z.w, z.h, rw.kind === "page" ? "board" : "variant"));
     }
+    for (const f of old.values()) drop(f);
     byId = new Map(frames.map((f) => [f.id, f]));
     setScrubShown(scrub.on);
     layout();
-    loadT0 = performance.now(); loadDone = false;
+    if (!reuse) { loadT0 = performance.now(); loadDone = false; }
     emit("board", { frames: frames.length });
   }
   let loadT0 = 0, loadDone = false;
@@ -171,7 +184,8 @@ export function createBoard(canvas, world, labels) {
     const gen = app.state.gen;
     if (f.img && f.snapGen === gen) return;
     if (snapsLoading >= 2) return;                                 // a few at a time; the timer comes back for the rest
-    if (!app.state.snaps) { placeholder(f); return; }
+    // a draft's frame has no picture (the server takes pictures of the site's pages): its size stands in
+    if (!app.state.snaps || f.kind === "variant") { placeholder(f); return; }
     snapsLoading++;
     const img = new Image();
     img.className = "snap"; img.alt = ""; img.decoding = "async";
@@ -497,12 +511,13 @@ export function createBoard(canvas, world, labels) {
   function setScrubShown(v) { scrub.on = v; for (const f of frames) if (f.kind === "scrub") { f.hidden = !v; f.el.style.display = v ? "" : "none"; if (!v) sleep(f); } schedule(); }
 
   /** rows of drafts, options and new pages: { id, page, url, title, badge, seen, note, after: page | null, sizes?,
-   *  variant: true, actions: "<html in the row's label>" }; setRows replaces them all and redraws the board */
+   *  variant: true, actions: "<html in the row's label>" }; setRows replaces them all and lays the board out again
+   *  (frames still on it keep their pages: no reload) */
   function setRows(rows) {
     extraRows = rows.slice();
     const cur = { pages: board.pages, sizes: board.sizes };
     const keep = { ...view };
-    setBoard(cur);
+    setBoard(cur, { reuse: true });
     Object.assign(view, keep); apply();
   }
   /** the live frame under a point of the screen, and the point in its page */
