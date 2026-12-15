@@ -1,5 +1,5 @@
-// The canvas document's rules that do not need a page (CONTRACTS.md §10, §11): ids, the default pages' frames, what an
-// op does to a list of objects, geometry of shapes. Pure: used by the canvas in the browser and by the unit tests.
+// The canvas document's rules that do not need a page (CONTRACTS.md §10, §11): ids, what an op does to a list of
+// objects, the geometry of shapes. Pure: used by the canvas in the browser and by the unit tests.
 
 const B36 = () => Date.now().toString(36);
 const HEX = () => Math.floor(Math.random() * 0x10000).toString(16).padStart(4, "0");
@@ -10,16 +10,6 @@ export const newPageId = () => `p-${B36()}${HEX()}`;
 /** the canvas page that stands for a site page, and the slug in its id ("" → home, "catalog/" → catalog) */
 export const slugOf = (path) => (String(path || "").replace(/^\/+|\/+$/g, "").replace(/[^a-z0-9]+/gi, "-").toLowerCase() || "home");
 export const sitePageId = (path) => `site-${slugOf(path)}`;
-
-/** the default frames of a site page's canvas page: one per screen, in a row 72 px apart (round 2's board) */
-export function defaultFrames(pageId, path, sizes) {
-  let x = 0;
-  return sizes.map((z, i) => {
-    const o = { id: `${pageId}--${z.w}x${z.h}`, page: pageId, type: "frame", src: { page: path }, x, y: 0, w: z.w, h: z.h, z: i, preset: `${z.w}x${z.h}`, by: "studio" };
-    x += z.w + 72;
-    return o;
-  });
-}
 
 /** the next order between two pages' orders (a move takes the midpoint) */
 export const orderBetween = (a, b) => (a == null && b == null ? 1 : a == null ? b - 1 : b == null ? a + 1 : (a + b) / 2);
@@ -43,19 +33,6 @@ export function applyOps(objects, ops, pageId) {
     }
   }
   return list;
-}
-
-/** the ops that undo `ops` on `before` (the objects as they were): for the stand-in's own undo */
-export function inverseOps(before, ops) {
-  const out = [];
-  const by = new Map(before.map((o) => [o.id, o]));
-  for (const op of [...ops].reverse()) {
-    const id = op.put ? op.put.id : op.set ? op.set.id : op.remove;
-    if (!id) continue;
-    const was = by.get(id);
-    out.push(was ? { put: { ...was } } : { remove: id });
-  }
-  return out;
 }
 
 /** the bounds of objects: { x, y, w, h } */
@@ -126,8 +103,7 @@ export function pointsBox(pts) {
   return { x, y, w: Math.max(...xs) - x, h: Math.max(...ys) - y };
 }
 
-/** the screens as presets: "390x844" → { w, h }; the nearest preset of a size, or null */
-export const parsePreset = (s) => { const m = /^(\d+)x(\d+)$/.exec(String(s || "")); return m ? { w: +m[1], h: +m[2] } : null; };
+/** the preset ("390x844") a size is one of the screens, or null */
 export const presetOf = (w, h, sizes) => (sizes.find((z) => z.w === w && z.h === h) ? `${w}x${h}` : null);
 
 /** snap a value to the nearest of targets within `tol`: { v, d, t } (t: the target, or null) */

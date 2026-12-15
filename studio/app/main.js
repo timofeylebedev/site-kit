@@ -21,6 +21,7 @@ import { initMenus, dropdown } from "./canvas/menu.js";
 import { initPages } from "./canvas/pages.js";
 import { props } from "./canvas/props.js";
 import { initTop } from "./canvas/top.js";
+import { sitePageId } from "./canvas/model.js";
 
 const $ = (s) => document.querySelector(s);
 
@@ -67,7 +68,7 @@ async function start() {
   shell.right("inspect", { title: "Inspect", order: 20, mount: (el) => initPanel(el, dock.editors) });
   const wantBoard = new URLSearchParams(location.search).get("board");
   if (wantBoard) openBoard(wantBoard);
-  else await canvas.open(store.get("canvas-page", "site-" + (app.state.pages[0]?.path ? app.state.pages[0].path.replace(/^\/+|\/+$/g, "").replace(/[^a-z0-9]+/gi, "-").toLowerCase() : "home")));
+  else await canvas.open(store.get("canvas-page", sitePageId(app.state.pages[0]?.path || "")));
 
   // ── modes: E switches; held, it peeks at the other mode until let go ──
   function setMode(m, peek = false) {
