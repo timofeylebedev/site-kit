@@ -33,7 +33,9 @@ import { createSnapshots } from "./history.mjs";
 import { migrate } from "./migrate.mjs";
 
 const json = (res, code, body) => { res.writeHead(code, { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" }); res.end(JSON.stringify(body)); };
-const readBody = (req) => new Promise((ok, bad) => { let s = ""; req.on("data", (c) => { s += c; if (s.length > 4e6) bad(new Error("too big")); }); req.on("end", () => { try { ok(s ? JSON.parse(s) : {}); } catch (e) { bad(e); } }); req.on("error", bad); });
+// a body's most: an asset's 10 MB as base64 (4/3) and its JSON; everything else is small
+const BODY_MAX = { "canvas/asset": 14.5e6 }, BODY_DEFAULT = 4e6;
+const readBody = (req, max = BODY_DEFAULT) => new Promise((ok, bad) => { let s = "", over = false; req.on("data", (c) => { if (over) return; s += c; if (s.length > max) { over = true; s = ""; const e = new Error(`too big: ${Math.round(max / 1e6 * 10) / 10} million characters at most`); e.status = 413; bad(e); } }); req.on("end", () => { if (over) return; try { ok(s ? JSON.parse(s) : {}); } catch (e) { bad(e); } }); req.on("error", bad); });
 const ID = /^[a-z0-9][a-z0-9-]{0,60}$/;
 
 /** the message of a failed build: the error's own lines, without node's stack */
@@ -336,7 +338,9 @@ export function createServer(cfg, options = {}) {
       const origin = req.headers.origin;
       if (origin && origin !== "null") { let host = null; try { host = new URL(origin).host; } catch {} if (host !== req.headers.host) return json(res, 403, { error: "writes come only from the studio's own page" }); }
       if (!/^application\/json\b/i.test(req.headers["content-type"] || "")) return json(res, 415, { error: "send JSON (content-type: application/json)" });
-      const body = await readBody(req);
+      let body;
+      try { body = await readBody(req, BODY_MAX[path] || BODY_DEFAULT); }
+      catch (e) { return json(res, e.status || 400, { ok: false, error: e.status ? e.message + (path === "canvas/asset" ? " (a picture or video of 10 MB at most)" : "") : "the body is not JSON" }); }
       if (R["POST " + path]) return await R["POST " + path](req, res, { url, q, body });
       if (path === "undo" || path === "redo") {
         const r = await serial(() => step(path));

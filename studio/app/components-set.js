@@ -72,6 +72,8 @@ export function specimenInto(doc, inst, { variants = [{ label: "", modifiers: []
       const copy = inst.cloneNode(true);
       copy.removeAttribute("id");
       for (const n of [copy, ...copy.querySelectorAll("[id]")]) n.removeAttribute("id");
+      // the main component, not this instance: its own changes (element ops), a preview and a held state stay behind
+      for (const n of [copy, ...copy.querySelectorAll(`[data-sk-s], [data-sk-pv], [${HOLD_ATTR}]`)]) for (const a of ["data-sk-s", "data-sk-pv", HOLD_ATTR]) n.removeAttribute(a);
       if (block) { for (const c of [...copy.classList]) if (c.startsWith(block + "--")) copy.classList.remove(c); for (const m of v.modifiers) copy.classList.add(m); }
       (inner || cell).appendChild(copy);
       if (outer) cell.appendChild(outer);
@@ -85,6 +87,9 @@ export function specimenInto(doc, inst, { variants = [{ label: "", modifiers: []
   doc.body.appendChild(grid);
   return grid;
 }
+
+/** an <svg> of symbols only (an icon sprite): what the page's <use> icons draw from */
+const isSprite = (n) => n.localName === "svg" && n.querySelector("symbol") && !n.querySelector(":scope > :not(symbol, defs)");
 
 /** the frame's styles as they are now: every sheet's rules (the prototype's changes made in the CSSOM included) */
 function stylesOf(doc) {
@@ -113,12 +118,20 @@ export function specimenFrame(frame, el, spec, box) {
   const ready = new Promise((ok) => ifr.addEventListener("load", () => {
     if (dead) return ok(null);
     const d = ifr.contentDocument; if (!d) return ok(null);
+    for (const sp of doc.querySelectorAll("svg")) if (isSprite(sp)) d.body.appendChild(d.importNode(sp, true));   // the icons' symbols
     const grid = specimenInto(d, el, spec);                             // copies of the live element, adopted here
+    // the frame is the page's screen (its vh holds the sizes): kinds whose row would run past it are left to the
+    // Components view, never cut in half, never a blank box under what is shown (the first kind always stays)
+    let more = 0;
+    const cells = [...grid.querySelectorAll(":scope > [data-sk-cell]")], kindOf = (c) => c.dataset.skCell.split("|")[0];
+    const cut = new Set(cells.filter((c) => c.getBoundingClientRect().bottom > vh).map(kindOf));
+    if (cells.length) cut.delete(kindOf(cells[0]));
+    if (cut.size) { for (const c of cells) if (cut.has(kindOf(c))) c.remove(); more = cut.size; }
     const r = grid.getBoundingClientRect();
     const k = Math.min(1, (box.clientWidth || 260) / Math.max(1, r.width));
     ifr.style.transform = `scale(${k})`;
-    box.style.height = Math.ceil(r.height * k) + "px";
-    ok({ grid, k, w: r.width, h: r.height });
+    box.style.height = Math.ceil(Math.min(r.height, vh) * k) + "px";
+    ok({ grid, k, w: r.width, h: r.height, more });
   }, { once: true }));
   return { el: ifr, ready, destroy() { dead = true; ifr.remove(); } };
 }
@@ -149,6 +162,7 @@ export function renderSet(container, setId, { w = 1440, h = 900 } = {}) {
     await new Promise((ok) => setTimeout(ok, 120));                     // the site's scripts start
     const inst = find(d, ex.anchor);
     if (!inst) { d.body.innerHTML = `<p style="padding:16px;font:12px system-ui">${esc(setId)}: its example is not on /${esc(ex.page)} now.</p>`; return out; }
+    const instW = Math.ceil(inst.getBoundingClientRect().width) || null;  // its width on the page, before the page goes
     const copy = inst.cloneNode(true);
     const keepShell = shellOf(d, inst);                                  // before the page goes
     const host = d.createElement("div");
@@ -157,12 +171,14 @@ export function renderSet(container, setId, { w = 1440, h = 900 } = {}) {
     // everything but the set goes: the page's own sections, its fixed bars
     const anchorEl = d.createElement("div"); anchorEl.setAttribute("style", NEUTRAL);
     if (keepShell.outer) anchorEl.appendChild(keepShell.outer); else anchorEl.appendChild(host);
-    for (const n of [...d.body.children]) if (n.tagName !== "SCRIPT" && n.tagName !== "STYLE") n.remove();
+    // (the page's icon sprite stays: the set's icons are <use> of its symbols)
+    for (const n of [...d.body.children]) if (n.tagName !== "SCRIPT" && n.tagName !== "STYLE" && !isSprite(n)) n.remove();
     d.body.appendChild(anchorEl);
     d.body.style.cssText += ";margin:0;min-height:0;overflow:hidden;";
-    const grid = specimenInto(d, copy, { variants: variantsOf(comp), states: statesOfComp(comp), block: comp.name, width: Math.ceil(inst.getBoundingClientRect().width) || null });
+    const grid = specimenInto(d, copy, { variants: variantsOf(comp), states: statesOfComp(comp), block: comp.name, width: instW });
     anchorEl.remove();
     out.height = Math.ceil(grid.getBoundingClientRect().height);
+    out.bottom = Math.ceil(grid.getBoundingClientRect().bottom);          // where the set ends in the frame (its frame hugs it)
     out.width = Math.ceil(grid.getBoundingClientRect().width);
     return out;
   })();

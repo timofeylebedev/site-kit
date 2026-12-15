@@ -100,15 +100,26 @@ The contract is `CONTRACTS.md` §9 onwards (written before anyone builds on it).
   → 50ea850. `npm test` 249 pass / 0 fail / 16 skipped.
 - qq pinned to 50ea850 (eb2ad3d); the build check `round3/evidence/builds/identical.sh` (four builds against main).
 
+- Integrated r3-panels (00e00d9, then c7f8d99: demos 4, 5, 7, 8, 9, 12, the asset drop test, the fixes found through
+  the demos) and r3-canvas (de841eb: the picker's retargeted ⌥ test, finite animations re-taken in the hover check).
+  `npm test` 258 pass / 0 fail / 16 skipped; the panels and canvas browser files 35/35.
+- The build check on 50ea850: all four builds identical to qq main (480 files), the studio session left 1 op, 2 canvas
+  files and a comment, `git status` 0 (`round3/evidence/builds/result-50ea850.txt`).
+- `site-kit studio canvas shot <page>` (a PNG of a canvas page through the running studio), `?canvas-page=` and
+  `?bare` on the studio's address, `data-sk-ready` (2494be8; `test/studio-canvas-shot.browser.test.mjs`). Demo 10
+  (an agent draws a diagram) twice: before the guide's fixes 16 objects in 7 minutes, after them 15 in 2 minutes with
+  its own picture (`round3/evidence/demos/10-agent-diagram/`). Demo 11 (projects), `…/11-projects/`.
+- Fixed after the panels builder's notes: hiding the panels closes a list open in them (eed62b8); a component set's
+  frame hugs its set instead of cutting it at 900 px (72fedaa). Both with a test that fails without the fix.
+
 ## Waiting for integration
 
-- r3-panels: 47 (Data tab, writeData), 41, 10/40 and its fixes (d9cfa9c, c60b090); the asset drop onto the canvas
-  test at integration.
-- The qq hover check: 21 pages × 9 screens; home had 9 failures (390 × 844, 844 × 390, 768 × 1024), being fixed.
+- r3-canvas: the qq hover check, 21 pages × 9 screens (home and coffee/keniya-kisii: 0 failures at all 9, the rest
+  running); demos 1, 2, 3.
+- r3-tokens: comment 51's evidence (pixels, HTML, hover check, audit) and its qq PR; demo 6.
 
 ## Next
 
-1. Merge r3-panels; full unit and browser suites; the hover check green on every qq page at every screen.
-2. The 12 demos with pictures, then undo them; the four byte-identical builds on the final pin; the tokens PR; the
-   release branch (steps ready).
+1. Merge the last builder commits; the full browser suite.
+2. Re-pin qq to the final kit commit; the four byte-identical builds; qq's rules, build and check; the PR bodies.
 3. The independent review; the advisor; the report.

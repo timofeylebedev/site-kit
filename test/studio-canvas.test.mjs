@@ -10,7 +10,7 @@ import http from "node:http";
 import { settingsOf } from "../studio/settings.mjs";
 import { createCanvas, slugOf, invalidObj } from "../studio/canvas/store.mjs";
 import { createServer } from "../studio/server.mjs";
-import { snapshot, snapshots, restore, REF } from "../studio/history.mjs";
+import { snapshot, snapshots, restore, REF, refOf } from "../studio/history.mjs";
 import { migrate } from "../studio/migrate.mjs";
 import { protoDiff, protoApply } from "../studio/undo.mjs";
 import { format } from "../studio/proto/store.mjs";
@@ -138,6 +138,42 @@ test("the canvas: objects of every type, sections, arrows tied to objects, pages
   assert.ok(readdirSync(join(root, "design/studio/canvas/objects")).every((f) => !f.endsWith(".tmp")), "no temporary files left");
 });
 
+test("the canvas: an op's ids never reach outside its folders; ids made in one go never collide (independent review)", async () => {
+  const { root, cfg } = await site();
+  const S = settingsOf(cfg), c = createCanvas(S);
+  writeFileSync(join(root, "package.json"), "{}\n");
+  mkdirSync(join(root, S.canvas, "pages"), { recursive: true });
+  writeFileSync(join(root, S.canvas, "other.json"), "{}\n");
+  for (const ops of [
+    [{ remove: "../../../../package" }], [{ remove: "../../../package" }],
+    [{ set: { id: "../../../../package", x: 1 } }],
+    [{ removePage: "../../../../other" }], [{ removePage: "../other" }],
+    [{ page: { id: "../escaped", name: "x" } }],
+    [{ duplicatePage: "site-home", as: { id: "p-/../../../../escaped" } }],
+    [{ put: { id: "../../x", page: "site-home", type: "rect", x: 0, y: 0, w: 1, h: 1 } }],
+  ]) {
+    const r = c.apply(ops, { by: "Claude" });
+    assert.equal(r.ok, false, JSON.stringify(ops));
+    assert.match(r.error, /bad/);
+  }
+  assert.ok(existsSync(join(root, "package.json")), "the site's package.json is still there");
+  assert.ok(existsSync(join(root, S.canvas, "other.json")));
+  assert.ok(!existsSync(join(root, "design/escaped.json")) && !existsSync(join(root, S.canvas, "escaped.json")));
+  // 300 objects, copied 20 times in one process: every copy whole
+  const put = [];
+  for (let i = 0; i < 300; i++) put.push({ page: "site-home", type: "rect", x: i, y: 0, w: 1, h: 1 });
+  assert.equal(c.apply(put, { by: "Claude" }).ok, true);
+  const n0 = c.page("site-home").objects.length;
+  for (let k = 0; k < 20; k++) {
+    const r = c.apply([{ duplicatePage: "site-home" }], { by: "Tim" });
+    assert.equal(r.ok, true, r.error);
+    const copy = c.pages().pages.find((p) => p.id === r.pages.find((id) => id !== "site-home"));
+    assert.equal(c.page(copy.id).objects.length, n0, `copy ${k} has every object`);
+  }
+  const ids = Array.from({ length: 5000 }, () => c.newId("rect"));
+  assert.equal(new Set(ids).size, ids.length, "5,000 ids made at once are all different");
+});
+
 test("the canvas routes: pages, ops as one undo step each, the studio hears, a file on disk reaches it, free objects isolated", async () => {
   const { root, cfg } = await site();
   const s = await serve(cfg);
@@ -177,6 +213,7 @@ test("the canvas routes: pages, ops as one undo step each, the studio hears, a f
     const fr = await fetch(s.base + "canvas/free/x-free000001");
     assert.equal(fr.status, 200);
     assert.match(fr.headers.get("content-security-policy"), /default-src 'none'.*connect-src 'none'/);
+    assert.match(fr.headers.get("content-security-policy"), /sandbox allow-scripts/, "opened on its own, still on no origin of the studio's");
     assert.match(await fr.text(), /<p id=hi>/);
     assert.equal((await fetch(s.base + "canvas/free/../../server.mjs")).status, 404);
     // an asset: stored under a safe name, served with a policy that runs nothing
@@ -185,6 +222,11 @@ test("the canvas routes: pages, ops as one undo step each, the studio hears, a f
     const ar = await fetch(s.base + "canvas/" + a.src);
     assert.equal(ar.status, 200); assert.equal(await ar.text(), "png!"); assert.match(ar.headers.get("content-security-policy"), /sandbox/);
     assert.equal((await s.post("canvas/asset", { name: "x.html", data: "PGgxPg==" })).ok, false);
+    // a picture of 3.2 MB (4.3 million characters of JSON) goes in; one over 10 MB is told the limit (413)
+    const big = await s.post("canvas/asset", { name: "big.png", data: Buffer.alloc(3.2e6, 7).toString("base64") });
+    assert.equal(big.ok, true, big.error);
+    const huge = await s.post("canvas/asset", { name: "huge.png", data: Buffer.alloc(11e6, 7).toString("base64") });
+    assert.equal(huge.status, 413); assert.match(huge.error, /10 MB/);
     // refused ops say why and change nothing
     const bad = await s.post("canvas/ops", { ops: [{ remove: "o-nothing0001" }] });
     assert.equal(bad.status, 400); assert.match(bad.error, /no object/);
@@ -269,6 +311,18 @@ test("snapshots: refs/studio/work keeps the studio's folder; git status, the ind
     await new Promise((ok) => setTimeout(ok, 400));
     assert.ok(g("ls-tree", "-r", "--name-only", REF).includes("design/studio/canvas/pages/p-mine000003.json"));
   } finally { s.close(); }
+  // a linked worktree of the same repository keeps its own snapshots (independent review: they were interleaved)
+  const wt = mkdtempSync(join(tmpdir(), "kit-canvas-wt-"));
+  rmSync(wt, { recursive: true, force: true });
+  g("worktree", "add", "-q", "--detach", wt);
+  const S2 = { ...S, root: wt };
+  assert.equal(refOf(root), REF); assert.match(refOf(wt), /^refs\/studio\/work-./);
+  mkdirSync(join(wt, "design/studio"), { recursive: true }); writeFileSync(join(wt, "design/studio/x.json"), "{}");
+  const w = snapshot(S2, "in the worktree");
+  assert.equal(w.ok, true, w.error);
+  assert.deepEqual(snapshots(S2).map((x) => x.label), ["in the worktree"], "the worktree sees only its own");
+  assert.ok(!snapshots(S).some((x) => x.label === "in the worktree"), "the main checkout does not see it");
+  g("worktree", "remove", "--force", wt);
   // no git: nothing, quietly
   const { cfg: plain } = await site();
   assert.equal(snapshot(settingsOf(plain)).ok, false);
@@ -288,6 +342,10 @@ test("migration: round 2's prototype, drafts and comments are copied into the st
   assert.ok(existsSync(join(root, "design/studio/comments/c-20261201-1200-a.json")));
   assert.ok(existsSync(join(root, "design/prototype/prototype.json")), "the old file left for git");
   assert.equal(migrate(S), null, "once");
+  // once for good: the prototype undone to nothing (its file removed) and every comment deleted stay so at the next start
+  rmSync(join(root, "design/studio/prototype.json")); rmSync(join(root, "design/studio/comments"), { recursive: true });
+  assert.equal(migrate(S), null, "round 2's old work does not come back");
+  assert.ok(!existsSync(join(root, "design/studio/prototype.json")) && !existsSync(join(root, "design/studio/comments")));
   // an adapter that names round 2's places keeps them: nothing moves
   const { root: r2, cfg: c2 } = await site({ studio: { prototype: "design/prototype", comments: "design/comments" } });
   mkdirSync(join(r2, "design/prototype")); writeFileSync(join(r2, "design/prototype/prototype.json"), format({ version: 1, ops: [] }));

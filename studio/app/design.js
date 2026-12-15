@@ -699,6 +699,16 @@ function drawSpec(box) {
   const variants = variantsOf(c.comp), states = statesOfComp(c.comp);
   const inst = c.root;
   specNow = specimenFrame(p.frame, inst, { variants, states, block: c.comp.name }, box);
+  const mine = specNow;
+  mine.ready.then((x) => {
+    box.parentNode?.querySelector(".dz-spec-more")?.remove();
+    if (!x?.more || specNow !== mine || !box.isConnected) return;
+    const n = document.createElement("button");
+    n.type = "button"; n.className = "dz-link dz-spec-more";
+    n.textContent = `${x.more} more kind${x.more > 1 ? "s" : ""} in the Components view ↗`;
+    n.addEventListener("click", () => goToMain());
+    box.after(n);
+  });
 }
 
 /** «Go to main component» (22): the components list and the component's set */

@@ -9,8 +9,9 @@
 //   3. site-kit studio start (studio/start.mjs): leftover servers, Playwright's lock, the browser, then Vite
 //
 // Arguments are passed on to `site-kit studio start` (--port 5173, --no-open). The kit's tests run this very file
-// (test/studio-start.test.mjs); keep the site's copy the same (the kit's `studio start` says when it differs).
-import { readFileSync, existsSync, rmSync, writeFileSync } from "node:fs";
+// (test/studio-start.test.mjs); keep the site's copy the same (the kit's `studio start` says when it differs: it reads
+// the file the site's `studio` script runs).
+import { readFileSync, existsSync, rmSync, writeFileSync, renameSync } from "node:fs";
 import { spawnSync, spawn } from "node:child_process";
 import { join } from "node:path";
 
@@ -32,9 +33,17 @@ if (want && (!there || have !== want || mine !== want)) {
   say(!there ? `site-kit is not installed: installing ${sha(want)}, the kit the lock names…`
     : have !== want ? `node_modules holds site-kit ${sha(have)}, the lock names ${sha(want)}: installing it…`
     : `Installing site-kit ${sha(want)}, the kit the lock names (npm can leave an older kit in place after a pull)…`);
-  rmSync(join(root, "node_modules/site-kit"), { recursive: true, force: true });
+  // the kit there is set aside, not removed: if the install fails (offline), it is put back and the site still builds
+  const kitDir = join(root, "node_modules/site-kit"), aside = join(root, "node_modules/.site-kit-before-install");
+  rmSync(aside, { recursive: true, force: true });
+  if (there) renameSync(kitDir, aside); else rmSync(kitDir, { recursive: true, force: true });
   const r = spawnSync(npm, ["install", "--no-audit", "--no-fund"], { cwd: root, stdio: ["ignore", "ignore", "inherit"] });
-  if (r.status !== 0 || !existsSync(join(root, "node_modules/site-kit/package.json"))) { say(`npm install failed (exit ${r.status}); the studio cannot start with another kit than the lock names. Run npm install and read its message.`); process.exit(1); }
+  if (r.status !== 0 || !existsSync(join(kitDir, "package.json"))) {
+    if (existsSync(aside)) { rmSync(kitDir, { recursive: true, force: true }); renameSync(aside, kitDir); }
+    say(`npm install failed (exit ${r.status})${existsSync(aside) || there ? "; the kit that was there is back in place" : ""}. The studio cannot start with another kit than the lock names: run npm install and read its message.`);
+    process.exit(1);
+  }
+  rmSync(aside, { recursive: true, force: true });
   writeFileSync(join(root, "node_modules/.site-kit-installed"), want + "\n");
   say(`Installed site-kit ${sha(want)}.`);
 }

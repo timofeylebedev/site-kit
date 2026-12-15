@@ -280,7 +280,8 @@ at a path an older commit tracks is overwritten by a checkout of that commit and
 file at a path no commit ever tracked survives all of it.
 
 **Versioned without touching the branch** (`studio/history.mjs`): at most every 10 s after a change, the server writes
-a commit of `design/studio/` to the private ref `refs/studio/work` (git plumbing with its own index file in
+a commit of `design/studio/` to the private ref `refs/studio/work` (in a linked worktree `refs/studio/work-<its
+name>`, so two checkouts never mix their snapshots; git plumbing with its own index file in
 `.git/studio-index`, so `git status`, the index and every branch stay as they are). `site-kit studio history` lists
 the snapshots, `site-kit studio restore <n | sha> [--dry-run]` writes one back (itself snapshotted first). No git, no
 history: the studio works the same.
@@ -288,6 +289,8 @@ history: the studio works the same.
 **Migration** (`studio/migrate.mjs`, run by the server and the start command): when `design/studio/prototype.json`
 does not exist and round 2's `design/prototype/prototype.json` does, its ops are copied in (the old file is left
 alone: git owns it); the same for `design/prototype/drafts/` and `design/comments/*.json`. One line says what moved.
+It runs once: it leaves `design/studio/.migrated`, so a prototype undone to nothing or comments all deleted never come
+back from round 2's old files.
 
 ## 10. The canvas document
 
@@ -307,7 +310,7 @@ Obj = { id: "f-…" | "s-…" | "e-…" | "o-…" …, page: "<canvas page id>",
 
 | `type` | its own fields | what it is |
 |---|---|---|
-| `frame` | `src: { page: "catalog/" } \| { draft: "<id>" } \| { set: "<component id>" }`, `path?: "catalog/?x=1"` (where it was navigated), `preset?: "390x844"` | a live page at w × h (§13); `set` is a component's states and variants (§13) |
+| `frame` | `src: { page: "catalog/" } \| { draft: "<id>" } \| { set: "<component id>" }`, `path?: "catalog/?x=1"` (where it was navigated), `preset?: "390x844"` | a live page at w × h (§13); `set` is a component's states and variants (§13): laid out at 1440 wide on a 900-tall screen (as the page frames), its frame put as tall as the set (it hugs it, as a component set in Figma) |
 | `element` | `src: { page, anchor: Anchor \| null, html: "<…>" \| null, from?: "component:<id>" \| "asset:<name>", vw?, vh?: <the size of the frame it came from> }`, `h` measured | a loose element (§15): drawn by `page`'s CSS, its page loaded `vw` × `vh` (the screen its fluid sizes, which count the height too, and its container queries saw), the element moved to the top left corner of its shell, the object clipping the frame to its own `w` × `h` (so it looks as it did there) |
 | `section` | `fill?` | a region that holds objects (their `parent`) |
 | `rect`, `ellipse` | `fill`, `stroke`, `strokeWidth`, `radius?` | |

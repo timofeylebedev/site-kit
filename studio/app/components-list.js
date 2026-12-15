@@ -47,10 +47,26 @@ export function showMain(name) {
     draw();
     return "canvas";
   }
+  store.set("components:pick", name);                    // the view's first harvest opens on it (a pick before it is lost)
   if (shell.currentView() !== "components") shell.showView("components");
   setTimeout(() => app.components?.pick?.(name), 0);
   draw();
   return "view";
+}
+
+/** a set's frame hugs its set, as a component set's frame does in Figma: the set laid out once out of sight at 1440 × 900, measured */
+async function setHeight(id) {
+  const box = document.createElement("div");
+  box.style.cssText = "position:fixed;left:-20000px;top:0;width:1440px;height:900px;overflow:hidden;visibility:hidden;pointer-events:none;";
+  document.body.appendChild(box);
+  const measure = async (h) => { box.style.height = h + "px"; const r = renderSet(box, id, { w: 1440, h }); await r.ready; r.destroy(); return Math.ceil(r.bottom || r.height || 0); };
+  try {
+    let h = await measure(900);
+    if (h > 900) h = await measure(h);                                    // a taller set is laid out on a taller screen (sizes count the height)
+    return Math.max(240, h) || 900;
+  }
+  catch (e) { console.error(e); return 900; }
+  finally { box.remove(); }
 }
 
 /** the sets of a folder put on the open canvas page in a row, each at its component's widest screen */
@@ -64,7 +80,7 @@ async function setsOnCanvas() {
   const put = [];
   for (const s of want) {
     if (have.has(s.id)) continue;
-    put.push({ type: "frame", src: { set: s.id }, name: s.name, x, y, w: 1440, h: 900, by: "Tim" });
+    put.push({ type: "frame", src: { set: s.id }, name: s.name, x, y, w: 1440, h: await setHeight(s.id), by: "Tim" });
     x += 1440 + 72;
   }
   if (!put.length) { toast("Every set of this folder is on the canvas already", { ms: 2400 }); return; }

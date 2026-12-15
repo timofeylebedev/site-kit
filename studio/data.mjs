@@ -145,6 +145,7 @@ function itemOf(S, op, read) {
 export function writeCell(S, op, { read } = {}) {
   const rd = read || ((f) => readFileSync(resolve(S.root, f), "utf8"));
   if (!op || op.kind !== "data" || !safe(op.file)) return { ok: false, reason: "not a data change" };
+  if (!dataFiles(S).includes(op.file)) return { ok: false, reason: `${op.file} is not a data file of the site` };
   if (typeof op.from !== "string" || typeof op.value !== "string" || op.from === op.value) return { ok: false, reason: "nothing to change" };
   let found; try { found = itemOf(S, op, rd); } catch (e) { return { ok: false, reason: `${op.file}: ${e.message}` }; }
   if (!found) return { ok: false, reason: `${op.ik || op.ptr} is not in ${op.file} now` };

@@ -100,7 +100,11 @@ function syncSel() {
 }
 /** a row's elements in a live frame: those made from the item (the outermost of each) */
 function elementsOf(row) {
-  const f = (app.sel?.primary?.frame?.state === "live" && app.sel.primary.frame) || app.board?.frames?.().find((x) => x.state === "live" && !x.hidden && x.doc()?.querySelector(`[data-sk-item^="${CSS.escape(D.t.file)}#"]`));
+  // the selection's frame, else the frame with the table's items that is most in view (the one the person looks at)
+  // (the frame under the canvas's middle first, then the most of it on screen)
+  const shown = (x) => { const r = x.el?.getBoundingClientRect?.(), c = document.querySelector("#canvas")?.getBoundingClientRect(); if (!r || !c) return 0; const mx = c.left + c.width / 2, my = c.top + c.height / 2, mid = mx >= r.left && mx <= r.right && my >= r.top && my <= r.bottom; return (mid ? 1e12 : 0) + Math.max(0, Math.min(r.right, c.right) - Math.max(r.left, c.left)) * Math.max(0, Math.min(r.bottom, c.bottom) - Math.max(r.top, c.top)); };
+  const withItems = () => (app.board?.frames?.() || []).filter((x) => x.state === "live" && !x.hidden && x.doc()?.querySelector(`[data-sk-item^="${CSS.escape(D.t.file)}#"]`)).sort((a, b) => shown(b) - shown(a));
+  const f = (app.sel?.primary?.frame?.state === "live" && app.sel.primary.frame) || withItems()[0];
   const doc = f?.doc(); if (!doc) return [];
   const all = [...doc.querySelectorAll("[data-sk-item]")].filter((h) => { const [file, ptr] = h.getAttribute("data-sk-item").split("#"); const ik = h.getAttribute("data-sk-ik"); return file === D.t.file && ((row.ik && ik === row.ik) || ptr === row.ptr); });
   return all.filter((h) => !all.some((o) => o !== h && o.contains(h))).map((el) => [f, el]);

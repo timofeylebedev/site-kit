@@ -15,6 +15,7 @@ import { readFileSync, writeFileSync, existsSync, mkdirSync, renameSync } from "
 import { resolve, dirname, join } from "node:path";
 import { randomBytes } from "node:crypto";
 import { forPage } from "./ops.js";
+import { dataFiles } from "../data.mjs";
 
 export const EMPTY = { version: 1, ops: [] };
 
@@ -87,6 +88,8 @@ export function createStore(S, { record = null } = {}) {
     add(ops, label, { by = "studio" } = {}) {
       const list = [].concat(ops);
       for (const op of list) { const why = invalid(op); if (why) return { ok: false, message: why }; }
+      // a data change only ever names one of the site's data files (never package.json or the system's own files)
+      if (list.some((op) => op.kind === "data")) { const files = dataFiles(S); const bad = list.find((op) => op.kind === "data" && !files.includes(op.file)); if (bad) return { ok: false, message: `${bad.file} is not a data file of the site` }; }
       const p = read(), at = new Date().toISOString();
       // an id the page chose (it applied the op in its frames before the server answered) is kept when it is new
       const ok = (id) => typeof id === "string" && /^o-[\w-]{4,40}$/.test(id) && !p.ops.some((x) => x.id === id);
