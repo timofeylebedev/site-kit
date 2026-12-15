@@ -15,7 +15,7 @@
 //
 // When the tokens build refuses a commit, the file goes back to what it was and the build's message is returned, so the
 // dev server is never left with a scale its own build rejects.
-import { readFileSync, writeFileSync, existsSync, mkdirSync, readdirSync, statSync } from "node:fs";
+import { readFileSync, writeFileSync, existsSync, mkdirSync, readdirSync, statSync, rmSync } from "node:fs";
 import { resolve, join, relative, extname } from "node:path";
 import { spawn } from "node:child_process";
 import { findKey } from "./jsonedit.mjs";
@@ -26,7 +26,11 @@ import { settingsOf, boardsOf } from "./settings.mjs";
 import { createShooter } from "./shooter.mjs";
 import { writeRequest } from "./request.mjs";
 import { readdir } from "node:fs/promises";
-import { createStore } from "./proto/store.mjs";
+import { createStore, format as protoFormat } from "./proto/store.mjs";
+import { createJournal, isClaude } from "./undo.mjs";
+import { createCanvas } from "./canvas/store.mjs";
+import { createSnapshots } from "./history.mjs";
+import { migrate } from "./migrate.mjs";
 
 const json = (res, code, body) => { res.writeHead(code, { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" }); res.end(JSON.stringify(body)); };
 const readBody = (req) => new Promise((ok, bad) => { let s = ""; req.on("data", (c) => { s += c; if (s.length > 4e6) bad(new Error("too big")); }); req.on("end", () => { try { ok(s ? JSON.parse(s) : {}); } catch (e) { bad(e); } }); req.on("error", bad); });
@@ -46,8 +50,25 @@ export function createServer(cfg, options = {}) {
   const { baseUrl = () => null, log = () => {} } = options;
   const S = settingsOf(cfg);
   const abs = (p) => resolve(S.root, p);
+  // round 2's work moves into the studio's own folder once (CONTRACTS.md §9)
+  try { const m = migrate(S); if (m) log(m); } catch (e) { log(`${S.slug}: moving round 2's work: ${e.message}`); }
+  // the canvas document (§10) and the snapshots of the studio's folder in refs/studio/work (§9)
+  const canvas = createCanvas(S);
+  const snaps = createSnapshots(S, { log, every: options.snapshotEvery ?? 10000 });
+  const snapshotSoon = (label) => snaps.soon(label);
+  let cgen = 1;                                                             // the canvas's generation
+  /** files of the canvas changed (an op, an undo, a file on disk): the studio hears which pages and objects */
+  const canvasFiles = (list, by = "studio") => {
+    const under = S.canvas.replace(/\/?$/, "/");
+    const hits = list.filter((f) => f.startsWith(under));
+    if (!hits.length) return;
+    const pages = new Set(), ids = new Set();
+    for (const f of hits) { const w = canvas.pageOfFile(f); if (!w) continue; if (w.page) pages.add(w.page); if (w.id) ids.add(w.id); }
+    cgen++;
+    for (const page of pages.size ? pages : [null]) send({ type: "canvas", page, ids: [...ids], by, gen: cgen });
+    snapshotSoon();
+  };
   const files = { scale: S.scale, colours: S.colours };
-  const journal = { done: [], undone: [] };
   const own = new Map();                                                    // file → the text we last wrote
   const expect = new Map();                                                 // a stylesheet patched in the frames → its new text
   let building = null;                                                      // a tokens build of the studio's, while it runs
@@ -75,20 +96,24 @@ export function createServer(cfg, options = {}) {
     p.on("error", (e) => { clearTimeout(timer); done({ ok: false, ms: Date.now() - t0, message: `could not run ${cmd.join(" ")}: ${e.message}` }); });
     p.on("close", (code) => { clearTimeout(timer); done(code === 0 ? { ok: true, ms: Date.now() - t0, out: out.trim() } : { ok: false, ms: Date.now() - t0, message: buildMessage(out) }); });
   });
-  const write = (rel, text) => { own.set(rel, text); writeFileSync(abs(rel), text); };
+  const write = (rel, text) => { own.set(rel, text); if (text == null) { try { rmSync(abs(rel)); } catch {} return; } mkdirSync(abs(join(rel, "..")), { recursive: true }); writeFileSync(abs(rel), text); };
   const read = (rel) => readFileSync(abs(rel), "utf8");
+  const readOr = (rel) => { try { return readFileSync(abs(rel), "utf8"); } catch { return null; } };
+  // the undo journal (CONTRACTS.md §12, studio/undo.mjs): steps of whole files, the prototype's also as ops
+  const journal = createJournal({ root: S.root, read: readOr, protoFile: join(S.prototype, "prototype.json"), format: protoFormat });
 
   /** apply new texts to files, run the build; on refusal put every file back. Returns { ok, message, ms } */
-  const commit = async (changes, label, { record = true } = {}) => {
-    const before = changes.map((c) => ({ file: c.file, text: read(c.file) }));
+  const commit = async (changes, label, { record = true, by = "studio" } = {}) => {
+    const before = changes.map((c) => ({ file: c.file, text: readOr(c.file) }));
     const changed = changes.filter((c, i) => c.text !== before[i].text);
     if (!changed.length) return { ok: true, ms: 0, unchanged: true };
     for (const c of changed) write(c.file, c.text);
     // a step of the prototype only (undo, redo): no tokens build; the pages hear of it
     if (!changed.some((c) => c.file === S.scale || c.file === S.colours)) {
       gen++;
-      if (record) { journal.done.push({ label, files: changed.map((c) => ({ file: c.file, before: before.find((x) => x.file === c.file).text, after: c.text })) }); journal.undone.length = 0; }
+      if (record) journal.record({ label, by, files: changed.map((c) => ({ file: c.file, before: before.find((x) => x.file === c.file).text, after: c.text })) });
       if (changed.some((c) => c.file === store.file)) protoChanged();
+      canvasFiles(changed.map((c) => c.file), by);
       return { ok: true, ms: 0 };
     }
     const cssBefore = cssFiles();
@@ -112,7 +137,7 @@ export function createServer(cfg, options = {}) {
     }
     built(); building = null;
     gen++;
-    if (record) { journal.done.push({ label, files: changed.map((c) => ({ file: c.file, before: before.find((x) => x.file === c.file).text, after: c.text })) }); journal.undone.length = 0; }
+    if (record) journal.record({ label, by, files: changed.map((c) => ({ file: c.file, before: before.find((x) => x.file === c.file).text, after: c.text })) });
     send({ type: "built", label, ms: b.ms, gen });
     // a step that wrote the tokens and the prototype together («make it real»), and its undo and redo: the pages hear of it
     if (changed.some((c) => c.file === store.file)) protoChanged();
@@ -129,7 +154,7 @@ export function createServer(cfg, options = {}) {
     return text === want ? [] : null;
   };
   // ── the prototype (CONTRACTS.md §3–§6) ──
-  const recordStep = (label, files) => { journal.done.push({ label, files }); journal.undone.length = 0; for (const f of files) own.set(f.file, f.after); };
+  const recordStep = (label, files, { by = "studio" } = {}) => { journal.record({ label, by, files }); for (const f of files) own.set(f.file, f.after); snapshotSoon(); };
   const store = createStore(S, { record: recordStep });
   let pgen = 1;                                                             // the prototype's generation
   let tokens = null;                                                        // studio/proto/tokens.mjs, when there
@@ -146,18 +171,19 @@ export function createServer(cfg, options = {}) {
   const opsOf = async (page) => (page.startsWith("draft:") ? (await import("./drafts.mjs")).draftOps(cfg, page, store.read().ops) : { ops: store.forPage(page) });
   const payload = async (page) => ({ gen: pgen, page, ...(await opsOf(page)), tokensCss: (await tokensCss()).css || "", customMedia: customMediaNow() });
   const touchesTokens = (e) => !!e && e.files.some((f) => f.file === S.scale || f.file === S.colours);
-  const history = () => ({ undo: journal.done.at(-1)?.label || null, redo: journal.undone.at(-1)?.label || null, done: journal.done.length, undone: journal.undone.length,
-    undoTokens: touchesTokens(journal.done.at(-1)), redoTokens: touchesTokens(journal.undone.at(-1)) });
+  const mine = (list) => [...list].reverse().find((e) => !isClaude(e.by));          // a person's latest step
+  const history = () => { const u = mine(journal.done), r = mine(journal.undone); return { undo: u?.label || null, redo: r?.label || null, done: journal.done.filter((e) => !isClaude(e.by)).length, undone: journal.undone.filter((e) => !isClaude(e.by)).length,
+    undoTokens: touchesTokens(u), redoTokens: touchesTokens(r) }; };
 
-  const step = async (from, to, dir) => {
-    const e = from.at(-1);
-    if (!e) return { ok: false, message: `nothing to ${dir}` };
-    const key = dir === "undo" ? "after" : "before", put = dir === "undo" ? "before" : "after";
-    const moved = e.files.filter((f) => read(f.file) !== f[key]);
-    if (moved.length) { from.pop(); return { ok: false, message: `${moved.map((f) => f.file).join(", ")} changed on disk since «${e.label}»; that step is dropped (git has the rest)` }; }
-    const r = await commit(e.files.map((f) => ({ file: f.file, text: f[put] })), `${dir} ${e.label}`, { record: false });
-    if (r.ok) { from.pop(); to.push(e); }
-    return { ...r, label: e.label };
+  const step = async (dir) => {
+    const { step: e, index, notes } = journal.pick(dir);
+    const note = notes.length ? notes.join("; ") : null;
+    if (!e) return { ok: false, message: note || `nothing to ${dir}` };
+    const t = journal.texts(e, dir);
+    if (t.error) { journal.drop(dir, index); return { ok: false, message: note ? `${note}; ${t.error}` : t.error }; }
+    const r = await commit(t, `${dir} ${e.label}`, { record: false });
+    if (r.ok) { journal.move(dir, index); snapshotSoon(); }
+    return { ...r, label: e.label, ...(note ? { note } : {}) };
   };
 
   // ── state ──
@@ -220,11 +246,16 @@ export function createServer(cfg, options = {}) {
   // their folders are made here, before the watcher is given them: a folder that does not exist when the dev server
   // starts is never watched (Vite 8's watcher sees neither it nor its files when it appears later)
   const watched = () => {
-    for (const d of [S.prototype, S.comments]) if (d) try { mkdirSync(abs(d), { recursive: true }); } catch {}
-    return [S.scale, S.colours, S.prototype, S.comments].filter(Boolean).map((f) => abs(f));
+    for (const d of [S.dir, S.prototype, S.comments]) if (d) try { mkdirSync(abs(d), { recursive: true }); } catch {}
+    try { canvas.ensure(); } catch {}
+    return [...new Set([S.scale, S.colours, S.dir, S.prototype, S.comments, S.canvas].filter(Boolean).map((f) => abs(f)))];
   };
   const onFile = async (file) => {
     const rel = relative(S.root, file);
+    if (/(^|\/)\.[^/]*\.tmp$|\.tmp$/.test(rel)) return;                          // a write on its way (atomic writes)
+    if (S.dir && rel.startsWith(S.dir.replace(/\/?$/, "/"))) snapshotSoon();
+    // the canvas: a file written by anyone else (an agent, an editor) reaches the open canvas within a second
+    if (S.canvas && rel.startsWith(S.canvas.replace(/\/?$/, "/"))) { let t = null; try { t = read(rel); } catch {} if (own.get(rel) === t) return; own.set(rel, t); canvasFiles([rel], "disk"); return; }
     // a comment changes nothing on the page: no new gen (that would retake every sleeping frame's picture), only news
     if (S.comments && rel.startsWith(S.comments.replace(/\/?$/, "/"))) { const m = /([^/]+)\.json$/.exec(rel); if (m) send({ type: "comments", id: m[1], file: rel }); return; }
     if (rel.startsWith(".site-kit") || rel.startsWith("node_modules")) return;   // the kit's own work files (the tokens copy)
@@ -244,7 +275,7 @@ export function createServer(cfg, options = {}) {
   // ── the parts' routes: studio/routes/*.mjs, each `export default (ctx) => ({ "GET comments": handler, … })`
   //    (CONTRACTS.md §6); a handler is (req, res, { url, q, body }) and answers with ctx.json ──
   const extra = { ...(options.ctx || {}) };
-  const ctx = { S, cfg, root: S.root, abs, json, readBody, send: (ev) => send(ev), log, read, write, commit, journal, history, record: recordStep, store, protoChanged, payload, tokensCss, tokens: () => tokens, shooter: null, bump: () => ++gen, gen: () => gen, pgen: () => pgen, extra };
+  const ctx = { S, cfg, root: S.root, abs, json, readBody, send: (ev) => send(ev), log, read, readOr, write, commit, journal, history, record: recordStep, store, protoChanged, payload, tokensCss, tokens: () => tokens, shooter: null, bump: () => ++gen, gen: () => gen, pgen: () => pgen, canvas, canvasFiles, cgen: () => cgen, own, snapshotSoon, snapshots: snaps, serial, extra };
   let routes = null;
   const loadRoutes = async () => {
     if (routes) return routes;
@@ -292,6 +323,9 @@ export function createServer(cfg, options = {}) {
       }
       const R = await loadRoutes();
       if (req.method === "GET" && R["GET " + path]) return await R["GET " + path](req, res, { url, q });
+      // a route of a folder (canvas/free/<id>, canvas/assets/<file>): the route of its folder, given the name in the url
+      const folder = path.replace(/\/[^/]+$/, "");
+      if (req.method === "GET" && folder !== path && R["GET " + folder] && /^(canvas\/free|canvas\/assets)$/.test(folder)) return await R["GET " + folder](req, res, { url, q });
       if (req.method !== "POST") return json(res, 404, { error: "no such endpoint" });
       // writes come only from the studio's own page: JSON (a form or a no-cors fetch cannot send that type without a
       // preflight the server never answers), and from this host when the browser says where it comes from
@@ -301,7 +335,7 @@ export function createServer(cfg, options = {}) {
       const body = await readBody(req);
       if (R["POST " + path]) return await R["POST " + path](req, res, { url, q, body });
       if (path === "undo" || path === "redo") {
-        const r = await serial(() => (path === "undo" ? step(journal.done, journal.undone, "undo") : step(journal.undone, journal.done, "redo")));
+        const r = await serial(() => step(path));
         return json(res, 200, { ...r, scale: JSON.parse(read(S.scale)), colours: colourList(), history: history(), gen });
       }
       if (path === "where") return json(res, 200, { where: where((body.rules || []).slice(0, 200)) });
@@ -327,8 +361,8 @@ export function createServer(cfg, options = {}) {
   }
 
   ctx.shooter = shooter;
-  return { settings: S, ctx, payload, store, handle, onFile, hotUpdate, watched, state, runTokens, shooter, close: () => { for (const c of clients) c.end(); shooter.close(); try { tokens?.close(); } catch {} } };
+  return { settings: S, ctx, payload, store, handle, onFile, hotUpdate, watched, state, runTokens, shooter, close: () => { for (const c of clients) c.end(); shooter.close(); try { tokens?.close(); } catch {} snaps.close(); } };
 }
 
-export const MIME = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".mjs": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".svg": "image/svg+xml", ".png": "image/png", ".json": "application/json" };
+export const MIME = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".mjs": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".svg": "image/svg+xml", ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".gif": "image/gif", ".webp": "image/webp", ".avif": "image/avif", ".mp4": "video/mp4", ".webm": "video/webm", ".mov": "video/quicktime", ".json": "application/json" };
 export const mimeOf = (f) => MIME[extname(f)] || "application/octet-stream";

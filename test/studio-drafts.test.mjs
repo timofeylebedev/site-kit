@@ -55,6 +55,7 @@ function site() {
   writeFileSync(join(root, "site-kit.config.mjs"), `export default {
   name: "Test site",
   checks: { pages: [{ path: "", title: "Home" }, { path: "catalog/", title: "Catalog" }], sizes: [{ w: 390, h: 844 }, { w: 1440, h: 900 }] },
+  studio: { prototype: "design/prototype", comments: "design/comments" },   // round 2's places, named (the default is design/studio: test/studio-canvas.test.mjs)
 };\n`);
   return root;
 }

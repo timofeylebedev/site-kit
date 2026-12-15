@@ -76,7 +76,7 @@ writeFileSync("src/styles/tokens.gen.css", ":root {\\n" + Object.entries(sc.type
   name: "Real site",
   checks: { pages: [{ path: "", title: "Home" }], sizes: [{ w: 320, h: 568 }, { w: 390, h: 844 }, { w: 768, h: 1024 }, { w: 1024, h: 768 }, { w: 1440, h: 900 }, { w: 2560, h: 1440 }] },
   colours: { file: "design/colors.json" },
-  studio: { tokens: ["node", "tokens.mjs"], sources: { "src/data/site.json": "data/site.csv (build/data.mjs)" } },
+  studio: { prototype: "design/prototype", comments: "design/comments", tokens: ["node", "tokens.mjs"], sources: { "src/data/site.json": "data/site.csv (build/data.mjs)" } },
 };\n`);
   const cfg = await loadConfig(root);
   return { root, cfg, S: settingsOf(cfg), read: (p) => readFileSync(join(root, p), "utf8") };
