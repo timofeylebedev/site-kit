@@ -11,6 +11,7 @@ import { on } from "./studio-harness.mjs";
 import { openCanvas } from "./studio-canvas-harness.mjs";
 
 const skip = !on && "set SITE_KIT_BROWSER=1";
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 describe("the panels on the canvas", { skip }, () => {
   let s;
@@ -48,6 +49,16 @@ describe("the panels on the canvas", { skip }, () => {
     // and the board shows them as frames of kind set
     await s.page.waitForFunction(() => window.__studio.board.frames().some((f) => f.kind === "set"), null, { timeout: 15000 });
     console.log(`  ${sets.length} sets on the canvas: ${sets.map((o) => o.set).join(", ")}`);
+    // a live set frame shows its set: nothing of the frame's own (its grey placeholder) is painted over the set box
+    const btn = await s.page.evaluate(() => window.__studio.app.canvas.objects().find((o) => o.src?.set === "btn").id);
+    await s.page.evaluate((id) => { const C = window.__studio.canvas; window.__studio.board.zoomToFrames([C.boxOf(C.byId(id))], 40); }, btn);
+    await s.page.waitForFunction((id) => { const f = window.__studio.board.byId(id); return f?.state === "live" && f.setBox?.querySelector("iframe")?.contentDocument?.querySelector("[data-sk-set]"); }, btn, { timeout: 20000 });
+    await sleep(2500);                                                        // the board's picture timer has run over it
+    const cover = await s.page.evaluate((id) => {
+      const f = window.__studio.board.byId(id), kids = [...f.el.children], i = kids.indexOf(f.setBox);
+      return kids.slice(i + 1).filter((k) => !k.classList.contains("hit") && !k.classList.contains("hls") && getComputedStyle(k).display !== "none").map((k) => k.className);
+    }, btn);
+    assert.deepEqual(cover, [], "nothing painted over the live set");
     await s.page.keyboard.press("Meta+z").catch(() => {});
   });
 

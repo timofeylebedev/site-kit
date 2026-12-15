@@ -190,7 +190,7 @@ export function createEngine(canvas, world, labels) {
     pump();
   }
   function snap(f) {
-    if (f.iframe && f.state === "live") return;
+    if ((f.iframe || f.setBox) && f.state === "live") return;              // a live set frame is drawn by its set box, never covered
     const gen = app.state.gen;
     if (f.img && f.snapGen === gen) return;
     if (snapsLoading >= 2) return;                                 // a few at a time; the timer comes back for the rest
