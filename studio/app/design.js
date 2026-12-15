@@ -9,6 +9,7 @@
 // same kind, a raw value to the next ladder step; dragging a field's label scrubs; a typed value off the ladder or the
 // palette is kept and marked off the system. While a value moves, the frames show a preview; one op is written when it
 // settles (release, Enter, leaving the field, or a short pause after the last arrow), so a held key is one undo step.
+import { initMeasure } from "./design-measure.js";
 import { app, esc, on, emit } from "./state.js";
 import { shell } from "./shell.js";
 import { matchedRules, declaredVar, withRules } from "./inspect.js";
@@ -36,6 +37,7 @@ export function registerDesign() {
   shell.sheet("design.css");
   shell.sheet("controls.css");
   shell.right("design", { title: "Design", order: 10, mount });
+  initMeasure();                                                   // ⌥: the distances, named by their tokens (10, 40)
   shell.key("mod+alt+m", () => goToMain() || false, { help: "Go to main component", view: "*" });
   // the canvas's right-click menu (CONTRACTS.md §13, §19): «Go to main component» on an element of a component
   const addMenu = () => {

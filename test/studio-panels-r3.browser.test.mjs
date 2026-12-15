@@ -157,4 +157,39 @@ describe("round 3's panels on the test site", { skip }, () => {
     await undoAll();
     await s.page.click('#side-tabs [data-id="design"]');
   });
+
+  test("⌥ measurements (10, 40): distances named by their space tokens, one off the system marked", async () => {
+    const r = await s.page.evaluate(async () => {
+      const f = window.__studio.board.live().find((x) => x.page === "" && x.w === 1440), d = f.doc();
+      const cards = d.querySelectorAll(".card");
+      window.__studio.app.sel.set([[f, cards[0]]]);
+      const between = window.__studio.app.measure.at(f, cards[1]);
+      window.__studio.app.sel.set([[f, cards[0].querySelector(".card__name")]]);
+      const inside = window.__studio.app.measure.at(f, cards[0]);
+      const m = await import(window.__studio.app.route + "app/design-measure.js");
+      const off = m.nameOf(23, [{ name: "grid/gap", px: 24 }]), on = m.nameOf(24.2, [{ name: "grid/gap", px: 24 }]);
+      window.__studio.app.measure.clear();
+      return { between, inside, off, on };
+    });
+    assert.equal(r.between.length, 1, JSON.stringify(r.between));
+    assert.equal(r.between[0].dir, "h");
+    assert.equal(r.between[0].token, "grid/gap", "the cards' gap is the grid's gap token");
+    assert.match(r.between[0].text, /^grid\/gap · \d/);
+    const left = r.inside.find((l) => l.dir === "h");
+    assert.equal(left.token, "block/pad", "the name inside the card: the card's padding");
+    assert.deepEqual([r.off.text, r.off.off], ["23 · off", true]);
+    assert.equal(r.on.token, "grid/gap");
+    // with the real keys and pointer: ⌥ held over the second card's link while the first card's link is selected
+    const want = await s.page.evaluate(() => { const f = window.__studio.board.live().find((x) => x.page === "" && x.w === 1440); const l = f.doc().querySelectorAll(".card__link"); window.__studio.app.sel.set([[f, l[0]]]); return l.length; });
+    const p = await s.pointOf(HOME, ".card__link", { index: 1 });
+    await s.page.keyboard.down("Alt");
+    await s.page.mouse.move(p.x, p.y);
+    await s.page.mouse.move(p.x + 1, p.y);
+    await s.page.waitForFunction(() => document.querySelector(".mz-lab"), null, { timeout: 3000 });
+    const labs = await s.page.evaluate(() => ({ labs: [...document.querySelectorAll(".mz-lab")].map((l) => +l.dataset.px), shown: window.__studio.app.measure.shown().map((l) => l.px) }));
+    assert.deepEqual(labs.labs, labs.shown, "drawn on the frame as measured");
+    assert.ok(want > 0);
+    await s.page.keyboard.up("Alt");
+    await s.page.waitForFunction(() => !document.querySelector(".mz"), null, { timeout: 3000 });
+  });
 });
