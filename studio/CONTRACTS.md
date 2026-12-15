@@ -312,7 +312,7 @@ Obj = { id: "f-…" | "s-…" | "e-…" | "o-…" …, page: "<canvas page id>",
 | `section` | `fill?` | a region that holds objects (their `parent`) |
 | `rect`, `ellipse` | `fill`, `stroke`, `strokeWidth`, `radius?` | |
 | `polygon`, `star` | `sides` (3–12), `ratio?` (star's inner radius, 0–1), `fill`, `stroke`, `strokeWidth` | |
-| `line`, `arrow` | `points: [[x, y], …]` (canvas coordinates), `stroke`, `strokeWidth`, `head: "end" \| "both" \| "none"`, `from?: { id, side? }`, `to?: { id, side? }` | an arrow tied to objects follows them |
+| `line`, `arrow` | `points: [[x, y], …]` (canvas coordinates), `stroke`, `strokeWidth`, `head: "end" \| "both" \| "none"`, `from?: { id, side? }`, `to?: { id, side? }`, `label?` (text at its middle) | an arrow tied to objects follows them |
 | `path` | `d` (SVG path, the object's own coordinates), `stroke`, `strokeWidth`, `fill?`, `tool: "pen" \| "pencil"` | |
 | `text` | `text`, `size`, `weight`, `color`, `font?`, `align?` | |
 | `note` | `text`, `color?` | a sticky note (Claude's notes, a person's) |
@@ -490,9 +490,11 @@ site-kit studio history [--json]   ·   site-kit studio restore <n | sha> [--dry
 site-kit studio hovercheck [--pages] [--sizes] …            §14's check
 ```
 
-They go through a running dev server (the canvas follows at once), else write the folder directly (the dev server's
-watcher sends it on when it starts). `--near` places an object beside another without overlapping what is already
-there.
+They go through a running dev server of the same site (`api/state` names its `root`; another site's studio is never
+used), as one undo step marked `by: "Claude"` (`--by` to change), so the canvas follows at once and the person's ⌘Z
+never takes it; else they write the folder directly (the dev server's watcher sends it on when it starts). A new object
+goes where nothing is: beside `--near`'s object (moved along that side past whatever is in the way), else under
+everything on the page. `free` takes `--html <file>` or `-` (stdin): a page of the agent's own, sandboxed (§11).
 
 ## 18. A state held in a frame (comments 35, 23)
 

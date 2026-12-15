@@ -196,7 +196,7 @@ export function createServer(cfg, options = {}) {
     return list.map((c) => ({ ...c, path: findKey(data, c.name) }));
   };
   const state = () => ({
-    name: S.name, slug: S.slug, route: S.route, site: S.site, gen,
+    name: S.name, slug: S.slug, route: S.route, site: S.site, root: S.root, gen,           // root: the CLI checks it talks to its own site
     pages: S.pages, sizes: S.sizes, query: S.query, column: S.column,
     scaleFile: S.scale, scale: JSON.parse(read(S.scale)),
     coloursFile: S.colours, colours: colourList(),
