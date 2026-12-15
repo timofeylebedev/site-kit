@@ -4,6 +4,7 @@
 /** the pages an op belongs to (its anchors' pages); null for component and token ops, which belong to every page */
 export function pagesOf(op) {
   if (op.kind === "style" && op.scope !== "element") return null;
+  if (op.kind === "data") return null;                                      // a data cell: every page that shows the item
   const out = new Set();
   for (const a of [].concat(op.targets || [], op.target || [], op.to?.parent || [], op.to?.before || [])) if (a && a.page != null) out.add(a.page);
   if (op.page != null) out.add(op.page);
