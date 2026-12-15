@@ -10,7 +10,7 @@ import http from "node:http";
 import { settingsOf } from "../studio/settings.mjs";
 import { createCanvas, slugOf, invalidObj } from "../studio/canvas/store.mjs";
 import { createServer } from "../studio/server.mjs";
-import { snapshot, snapshots, restore, REF } from "../studio/history.mjs";
+import { snapshot, snapshots, restore, REF, refOf } from "../studio/history.mjs";
 import { migrate } from "../studio/migrate.mjs";
 import { protoDiff, protoApply } from "../studio/undo.mjs";
 import { format } from "../studio/proto/store.mjs";
@@ -311,6 +311,18 @@ test("snapshots: refs/studio/work keeps the studio's folder; git status, the ind
     await new Promise((ok) => setTimeout(ok, 400));
     assert.ok(g("ls-tree", "-r", "--name-only", REF).includes("design/studio/canvas/pages/p-mine000003.json"));
   } finally { s.close(); }
+  // a linked worktree of the same repository keeps its own snapshots (independent review: they were interleaved)
+  const wt = mkdtempSync(join(tmpdir(), "kit-canvas-wt-"));
+  rmSync(wt, { recursive: true, force: true });
+  g("worktree", "add", "-q", "--detach", wt);
+  const S2 = { ...S, root: wt };
+  assert.equal(refOf(root), REF); assert.match(refOf(wt), /^refs\/studio\/work-./);
+  mkdirSync(join(wt, "design/studio"), { recursive: true }); writeFileSync(join(wt, "design/studio/x.json"), "{}");
+  const w = snapshot(S2, "in the worktree");
+  assert.equal(w.ok, true, w.error);
+  assert.deepEqual(snapshots(S2).map((x) => x.label), ["in the worktree"], "the worktree sees only its own");
+  assert.ok(!snapshots(S).some((x) => x.label === "in the worktree"), "the main checkout does not see it");
+  g("worktree", "remove", "--force", wt);
   // no git: nothing, quietly
   const { cfg: plain } = await site();
   assert.equal(snapshot(settingsOf(plain)).ok, false);
@@ -330,6 +342,10 @@ test("migration: round 2's prototype, drafts and comments are copied into the st
   assert.ok(existsSync(join(root, "design/studio/comments/c-20261201-1200-a.json")));
   assert.ok(existsSync(join(root, "design/prototype/prototype.json")), "the old file left for git");
   assert.equal(migrate(S), null, "once");
+  // once for good: the prototype undone to nothing (its file removed) and every comment deleted stay so at the next start
+  rmSync(join(root, "design/studio/prototype.json")); rmSync(join(root, "design/studio/comments"), { recursive: true });
+  assert.equal(migrate(S), null, "round 2's old work does not come back");
+  assert.ok(!existsSync(join(root, "design/studio/prototype.json")) && !existsSync(join(root, "design/studio/comments")));
   // an adapter that names round 2's places keeps them: nothing moves
   const { root: r2, cfg: c2 } = await site({ studio: { prototype: "design/prototype", comments: "design/comments" } });
   mkdirSync(join(r2, "design/prototype")); writeFileSync(join(r2, "design/prototype/prototype.json"), format({ version: 1, ops: [] }));

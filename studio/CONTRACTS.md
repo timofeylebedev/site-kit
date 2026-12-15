@@ -280,7 +280,8 @@ at a path an older commit tracks is overwritten by a checkout of that commit and
 file at a path no commit ever tracked survives all of it.
 
 **Versioned without touching the branch** (`studio/history.mjs`): at most every 10 s after a change, the server writes
-a commit of `design/studio/` to the private ref `refs/studio/work` (git plumbing with its own index file in
+a commit of `design/studio/` to the private ref `refs/studio/work` (in a linked worktree `refs/studio/work-<its
+name>`, so two checkouts never mix their snapshots; git plumbing with its own index file in
 `.git/studio-index`, so `git status`, the index and every branch stay as they are). `site-kit studio history` lists
 the snapshots, `site-kit studio restore <n | sha> [--dry-run]` writes one back (itself snapshotted first). No git, no
 history: the studio works the same.
@@ -288,6 +289,8 @@ history: the studio works the same.
 **Migration** (`studio/migrate.mjs`, run by the server and the start command): when `design/studio/prototype.json`
 does not exist and round 2's `design/prototype/prototype.json` does, its ops are copied in (the old file is left
 alone: git owns it); the same for `design/prototype/drafts/` and `design/comments/*.json`. One line says what moved.
+It runs once: it leaves `design/studio/.migrated`, so a prototype undone to nothing or comments all deleted never come
+back from round 2's old files.
 
 ## 10. The canvas document
 

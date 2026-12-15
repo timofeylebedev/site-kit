@@ -1,6 +1,6 @@
 // The studio's work, versioned without touching the branch (CONTRACTS.md §9). The studio's own folder (S.dir, default
 // design/studio) is never tracked, so git never blocks on it; its history is kept in a private ref instead,
-// refs/studio/work, written with git's plumbing and an index file of its own (`git rev-parse --git-path
+// refs/studio/work (a linked worktree: refs/studio/work-<its name>), written with git's plumbing and an index file of its own (`git rev-parse --git-path
 // studio-index`), so `git status`, the index and every branch stay exactly as they were. No git: no history, and the
 // studio works the same.
 //
@@ -18,6 +18,14 @@ const ID = { GIT_AUTHOR_NAME: "Studio", GIT_AUTHOR_EMAIL: "studio@site-kit.inval
 const git = (root, args, { env = {}, input } = {}) => execFileSync("git", args, { cwd: root, encoding: "utf8", input, env: { ...process.env, ...env }, stdio: [input == null ? "ignore" : "pipe", "pipe", "pipe"], maxBuffer: 64 * 1024 * 1024 }).trim();
 const tryGit = (root, args, o) => { try { return git(root, args, o); } catch { return null; } };
 
+/** the ref of this checkout: REF in the main one; a linked worktree (git worktree add) keeps its own,
+ *  refs/studio/work-<its name>, so two checkouts of one repository never mix their snapshots */
+export function refOf(root) {
+  const gd = tryGit(root, ["rev-parse", "--path-format=absolute", "--git-dir"]), cd = tryGit(root, ["rev-parse", "--path-format=absolute", "--git-common-dir"]);
+  if (!gd || !cd || resolve(gd) === resolve(cd)) return REF;
+  return `${REF}-${(gd.split(/[\\/]/).pop() || "worktree").replace(/[^A-Za-z0-9_-]+/g, "-")}`;
+}
+
 /** the repository the site is in, or null */
 export const inGit = (root) => tryGit(root, ["rev-parse", "--is-inside-work-tree"]) === "true";
 
@@ -31,19 +39,22 @@ export function snapshot(S, label = "studio") {
     git(root, ["read-tree", "--empty"], { env });
     git(root, ["add", "-A", "-f", "--", dir], { env });
     const tree = git(root, ["write-tree"], { env });
-    const parent = tryGit(root, ["rev-parse", "-q", "--verify", REF + "^{commit}"]);
+    const ref = refOf(root);
+    const parent = tryGit(root, ["rev-parse", "-q", "--verify", ref + "^{commit}"]);
     if (parent && tryGit(root, ["rev-parse", parent + "^{tree}"]) === tree) return { ok: true, sha: parent, skipped: "unchanged" };
     const named = tryGit(root, ["config", "user.email"]) ? {} : ID;
     const sha = git(root, ["commit-tree", tree, ...(parent ? ["-p", parent] : []), "-m", `${label}`.slice(0, 200)], { env: named });
-    git(root, ["update-ref", "-m", "studio snapshot", REF, sha, ...(parent ? [parent] : [])]);
+    git(root, ["update-ref", "-m", "studio snapshot", ref, sha, ...(parent ? [parent] : [])]);
     return { ok: true, sha };
   } catch (e) { return { ok: false, error: String(e.stderr || e.message).trim().split("\n")[0] }; }
   finally { try { rmSync(index); } catch {} }
 }
 
 export function snapshots(S, n = 30) {
-  if (!inGit(S.root) || !tryGit(S.root, ["rev-parse", "-q", "--verify", REF])) return [];
-  const out = tryGit(S.root, ["log", `-${n}`, "--format=%H%x09%ct%x09%s", REF]) || "";
+  if (!inGit(S.root)) return [];
+  const ref = refOf(S.root);
+  if (!tryGit(S.root, ["rev-parse", "-q", "--verify", ref])) return [];
+  const out = tryGit(S.root, ["log", `-${n}`, "--format=%H%x09%ct%x09%s", ref]) || "";
   return out.split("\n").filter(Boolean).map((l, i) => {
     const [sha, t, label] = l.split("\t");
     const files = (tryGit(S.root, ["ls-tree", "-r", "--name-only", "--full-tree", sha]) || "").split("\n").filter(Boolean).length;
