@@ -113,6 +113,11 @@ test("Tokens, round 3: the rest of the system (51) and motion (50), each value i
     // every section the reader feeds is there; nothing for kinds it does not list
     for (const id of ["tk-faces", "tk-motion", "tk-steps", "tk-layers", "tk-shapes"]) assert.equal(await page.isVisible("#" + id), true, id);
     assert.equal(await page.isHidden("#tk-other"), true);
+    // the site's @font-face rules copied into the studio's page for the specimens, in a sheet of their own: the
+    // section «Faces and weights» keeps its rows (it once shared the sheet's id and was overwritten by its text)
+    await page.waitForFunction(() => /Fixture Face/.test(document.getElementById("tk-face-files")?.textContent || ""), null, { timeout: 20000 });
+    assert.equal(await page.evaluate(() => document.getElementById("tk-faces").tagName), "SECTION");
+    assert.ok(await page.isVisible('#tk-faces .tk-sys[data-name="--weight-bold"] [data-o="val"]'), "the weights' rows are still there");
     // faces and weights drawn in themselves
     assert.match(await page.getAttribute('.tk-sys[data-name="--sans"] .tk-face', "style"), /system-ui/);
     assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector('.tk-sys[data-name="--weight-bold"] .tk-weight')).fontWeight), "700");

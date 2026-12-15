@@ -529,7 +529,7 @@ async function harvest(fr) {
   const faces = [];
   const walk = (rules, base) => { for (const r of rules) { if (r.type === 5 || r.constructor?.name === "CSSFontFaceRule") faces.push(r.cssText.replace(/url\((['"]?)([^'")]+)\1\)/g, (m, q, u) => `url("${new URL(u, base).href}")`)); else if (r.cssRules) walk(r.cssRules, base); } };
   for (const sh of doc.styleSheets) { let rules; try { rules = sh.cssRules; } catch { continue; } walk(rules, sh.href || doc.baseURI); }
-  if (faces.length) { let st = document.getElementById("tk-faces"); if (!st) { st = document.createElement("style"); st.id = "tk-faces"; document.head.appendChild(st); } st.textContent = faces.join("\n"); }
+  if (faces.length) { let st = document.getElementById("tk-face-files"); if (!st) { st = document.createElement("style"); st.id = "tk-face-files"; document.head.appendChild(st); } st.textContent = faces.join("\n"); }
   // each type role: the first element a rule that reads it styles, its family, weight, case, tracking and text
   const roles = S().roles.filter((r) => r.kind === "type");
   const rootCs = win.getComputedStyle(doc.documentElement);
