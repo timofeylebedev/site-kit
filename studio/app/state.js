@@ -26,7 +26,7 @@ export const r1 = (v) => Math.round(v * 10) / 10;
 export const r2 = (v) => Math.round(v * 100) / 100;
 export const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 
-/** a toast: text, with an optional block of detail (a build's message) and a command to copy; errors stay until dismissed */
+/** a toast: text, with an optional block of detail (a build's message) and a command to copy; every toast goes by itself (errors after 8–30 s, never while the pointer is on it) */
 export function toast(text, { kind = "ok", detail = "", copy = "", ms } = {}) {
   const box = document.getElementById("toasts");
   const t = document.createElement("div");
@@ -36,8 +36,17 @@ export function toast(text, { kind = "ok", detail = "", copy = "", ms } = {}) {
   const c = t.querySelector(".copy");
   if (c) c.onclick = () => navigator.clipboard.writeText(copy).then(() => { c.textContent = "Copied"; }, () => { c.textContent = "Select it above and copy"; });
   box.appendChild(t);
-  const life = ms ?? (kind === "err" ? 0 : 2600);
-  if (life) setTimeout(() => t.remove(), life);
+  // every toast goes by itself (round 2's errors stayed until closed): an error stays long enough to read it twice
+  // (8 s and 60 ms a letter, 20 s with a command to copy, at most 30 s); the time stops while the pointer is on it
+  // or the focus in it, and starts again from the beginning when they leave
+  const words = text.length + (detail ? Math.min(detail.length, 400) : 0);
+  const life = ms ?? (kind === "err" ? Math.min(30000, Math.max(copy ? 20000 : 8000, 8000 + 60 * words)) : 2600);
+  let timer = 0;
+  const go = () => { clearTimeout(timer); if (life) timer = setTimeout(() => t.remove(), life); };
+  const hold = () => clearTimeout(timer);
+  t.addEventListener("pointerenter", hold); t.addEventListener("pointerleave", go);
+  t.addEventListener("focusin", hold); t.addEventListener("focusout", (e) => { if (!t.contains(e.relatedTarget)) go(); });
+  go();
   while (box.children.length > 4) box.firstChild.remove();
   return t;
 }
