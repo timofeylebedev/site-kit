@@ -44,6 +44,7 @@ export function settingsOf(cfg) {
     prototype: s.prototype || s.dir || "design/studio",                 // the prototype: prototype.json and drafts/ (§3, §9)
     comments: s.comments || `${s.dir || "design/studio"}/comments`,     // comments on the canvas (§7, §9)
     canvas: s.canvas || `${s.dir || "design/studio"}/canvas`,           // the canvas document: pages/, objects/, assets/ (§10)
+    system: typeof s.system === "function" ? s.system : null,   // the adapter's reader of the rest of the system (studio/tokens/system.mjs)
     sources: s.sources || {},                                           // generated data → its true source (§1)
     tokensCopy: s.tokensCopy ? [].concat(s.tokensCopy) : null,          // what the tokens check mirrors (§5); null: worked out
     componentFiles: [].concat(s.components || []),                      // where the components are (components page); [] : worked out

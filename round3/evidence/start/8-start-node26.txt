@@ -1,0 +1,18 @@
+$ node -v && npm run studio   (19:09:12; Playwright 1.56.0; the install of 7-hung-install.txt still hanging, process 29152 )
+v26.15.0
+
+> studio
+> node build/studio.mjs
+
+Stopped a studio of this site left running on port 5173 (process 10901).
+The studio: http://localhost:5173/__studio/
+Stopped a Playwright install that hung (process 29152, 29163) and removed its lock.
+Installing Chromium for the studio's pictures in the background with Node 22 (this Playwright hangs unpacking on this Node); the frames work meanwhile (log: .site-kit/studio/install.log).
+7:09:16 PM [vite] (client) Re-optimizing dependencies because lockfile has changed
+
+  VITE v8.3.4  ready in 1010 ms
+
+  ➜  Local:   http://localhost:5173/
+  ➜  Network: use --host to expose
+  ➜  Studio: http://localhost:5173/__studio/
+typeset: catalog/index.html — 2 spots a proofreader would change (site-kit typeset --lint src/catalog/index.html)
