@@ -25,13 +25,18 @@ test("system: the adapter's groups, each token's value read at its path; a condi
   try {
     const { groups, error } = systemOf(s.S);
     assert.equal(error, null);
-    assert.deepEqual(groups.map((g) => [g.id, g.kind]), [["faces", "face"], ["weights", "weight"], ["layers", "layer"], ["radii", "radius"], ["ratios", "ratio"], ["strokes", "stroke"], ["easings", "easing"], ["durations", "duration"], ["steps", "step"], ["conditions", "condition"], ["intro", "number"]]);
+    assert.deepEqual(groups.map((g) => [g.id, g.kind]), [["faces", "face"], ["weights", "weight"], ["layers", "layer"], ["radii", "radius"], ["ratios", "ratio"], ["strokes", "stroke"], ["easings", "easing"], ["durations", "duration"], ["steps", "step"], ["conditions", "condition"], ["intro", "number"], ["fades", "fade"], ["opacities", "opacity"], ["rings", "shadow"]]);
     const z = findSystemToken(groups, { kind: "value", name: "--z-badge" });
     assert.deepEqual([z.token.value, z.token.number, z.token.editable, z.group.file], ["3", true, true, "design/system.json"]);
     assert.equal(findSystemToken(groups, { kind: "step", name: "M" }).token.value, "43rem");
     assert.equal(findSystemToken(groups, { kind: "value", name: "--wide" }).token.editable, false);
     assert.deepEqual(groups.find((g) => g.id === "intro").play, { page: "", call: "sfIntro.play", args: null });
-    assert.deepEqual(systemFiles(s.S).sort(), ["design/intro.json", "design/motion.json", "design/scale.json", "design/system.json"]);
+    // effects: a fade's curve and an opacity are edited at their paths; a ring read from a stylesheet is only shown
+    const fade = findSystemToken(groups, { kind: "value", name: "fade.card" });
+    assert.deepEqual([fade.token.value, fade.token.editable, fade.group.file], ["0.5, 0, 0.5, 1", true, "design/effects.json"]);
+    assert.equal(findSystemToken(groups, { kind: "value", name: "dim" }).token.editable, true);
+    assert.equal(findSystemToken(groups, { kind: "value", name: ".btn:focus-visible" }).token.editable, false);
+    assert.deepEqual(systemFiles(s.S).sort(), ["design/effects.json", "design/intro.json", "design/motion.json", "design/scale.json", "design/system.json"]);
     // no reader: no system, no error
     assert.deepEqual(systemOf({ ...s.S, system: null }), { groups: [], error: null });
     assert.match(systemOf({ ...s.S, system: () => { throw new Error("boom"); } }).error, /studio\.system: boom/);
@@ -57,6 +62,9 @@ test("system: value and step ops written at their paths (a number stays a number
     const c = applySystemTokens(null, [{ kind: "value", name: "block.curve", value: "0.5, 0, 0.5, 1" }], s.S);
     assert.deepEqual(JSON.parse(c.files["design/intro.json"]).block.curve, [0.5, 0, 0.5, 1]);
     assert.match(applySystemTokens(null, [{ kind: "value", name: "block.curve", value: "0.5, 0" }], s.S).error, /is not 4 numbers/);
+    // a fade's curve the same way, in the file of the effects; a ring read from a stylesheet is refused
+    assert.deepEqual(JSON.parse(applySystemTokens(null, [{ kind: "value", name: "fade.card", value: "0.1, 0, 0.9, 1" }], s.S).files["design/effects.json"]).fades.card.curve, [0.1, 0, 0.9, 1]);
+    assert.match(applySystemTokens(null, [{ kind: "value", name: ".btn:focus-visible", value: "none" }], s.S).error, /not a value the studio can write/);
     assert.deepEqual(systemEdits(s.S, { kind: "value", name: "block.curve", value: "0.16, 1, 0.5, 1" }, { read: s.text }), [{ file: "design/intro.json", path: ["block", "curve", 2], from: 0.3, to: 0.5 }]);
     // «Make it real»'s words: from the file as it is
     assert.deepEqual(systemEdits(s.S, { kind: "step", name: "M", value: "44rem" }, { read: s.text }), [{ file: "design/scale.json", path: ["steps", "M"], from: "43rem", to: "44rem" }]);
