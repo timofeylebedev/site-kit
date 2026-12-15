@@ -40,7 +40,8 @@ export function createEngine(canvas, world, labels) {
   // the top left, clipped at w × h, so the page's fluid sizes stay what they were where it came from
   const screenOf = (f) => {
     const src = f.kind === "element" ? f.obj?.src : null;
-    return src && src.vw > 0 ? { w: Math.round(src.vw), h: Math.round(src.vh > 0 ? src.vh : f.h) } : { w: f.w, h: f.h };
+    // widened past that screen, its page is as wide as the object (else the element would be cut at the screen's edge)
+    return src && src.vw > 0 ? { w: Math.max(Math.round(src.vw), Math.round(f.w)), h: Math.round(src.vh > 0 ? src.vh : f.h) } : { w: f.w, h: f.h };
   };
   const placeFrame = (f) => {
     f.el.style.transform = `translate(${f.x}px, ${f.y}px)`;
@@ -220,7 +221,7 @@ export function createEngine(canvas, world, labels) {
     const win = f.win(), doc = f.doc();
     if (!win || !doc) return;
     const typing = (e) => { const t = e.target; return t && (t.isContentEditable || /^(input|textarea|select)$/i.test(t.tagName)); };
-    win.addEventListener("keydown", (e) => { if (!typing(e) || e.key === "Escape") app.keys.down(e, true); }, true);
+    win.addEventListener("keydown", (e) => { if (!typing(e) || (e.key === "Escape" && !e.target.isContentEditable)) app.keys.down(e, true); }, true);
     win.addEventListener("keyup", (e) => app.keys.up(e, true), true);
     win.addEventListener("wheel", (e) => { if (e.ctrlKey || e.metaKey) { e.preventDefault(); const r = f.el.getBoundingClientRect(); wheelZoom(e.deltaY, e.deltaMode, r.left + e.clientX * view.k, r.top + e.clientY * view.k); } }, { passive: false });
     // any scroll inside the page (the window, or a box the page scrolls in, as qq does in Safari 26+): capture sees all
@@ -625,7 +626,9 @@ export function createEngine(canvas, world, labels) {
   addEventListener("message", (e) => {
     const d = e.data; if (!d || d.type !== "sk-loose-size" || !(d.h > 0)) return;
     const f = frames.find((x) => x.kind === "element" && x.iframe && x.iframe.contentWindow === e.source && (d.id == null || x.id === d.id));
-    if (!f || Math.abs(f.h - d.h) < 1) return;
+    if (!f) return;
+    if (d.first) { f.sentW = null; placeFrame(f); }
+    if (Math.abs(f.h - d.h) < 1) return;
     f.h = Math.ceil(d.h); placeFrame(f); drawLabel(f);
     emit("loose-size", { frame: f, h: f.h });
   });

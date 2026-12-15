@@ -206,12 +206,33 @@ describe("the canvas", { skip: !on && "set SITE_KIT_BROWSER=1" }, () => {
     await s.page.keyboard.type("Hello page");
     await s.page.keyboard.press("Enter");
     await s.until(() => s.prototype().ops.slice(ops1).some((o) => o.kind === "text" && o.text === "Hello page"), { what: "the typed words, a text op" });
-    const typed = await s.page.evaluate(() => [...window.__studio.board.byId("site-home--1440x900").doc().querySelectorAll("p")].some((x) => x.textContent === "Hello page" && !x.isContentEditable));
-    assert.ok(typed, "the frame's page shows the typed words, no longer editable");
+    const words = (t) => s.page.waitForFunction((t) => [...window.__studio.board.byId("site-home--1440x900").doc().querySelectorAll("p")].some((x) => x.textContent === t && !x.isContentEditable), t, { timeout: 5000 }).then(() => true, () => false);
+    assert.ok(await words("Hello page"), "the frame's page shows the typed words, no longer editable");
     assert.equal((await s.state()).objects.filter((o) => o.type === "text" && o.text === "Hello page").length, 0, "no canvas text for it");
     assert.equal(await s.page.evaluate(() => window.__studio.app.mode), "edit", "the letters typed were not taken as keys (L is live)");
+    // one undo takes the words back to the drawn «Text», in the frame too (the op's undo must not keep what was typed)
+    await s.page.evaluate(() => window.__studio.app.undo("undo"));
+    await s.until(() => !s.prototype().ops.some((o) => o.kind === "text"), { what: "the text op undone" });
+    assert.ok(await words("Text"), "the frame shows «Text» again after the undo");
+    assert.ok(!(await words("Hello page")), "and not the typed words");
     await s.press("Escape");
-    // undo all of it: the text (its words, then the element), the element (two ops, one step), the pencil, the arrow, the rectangle
+    // a second text, emptied and ended with Esc: no op, the drawn «Text» stays (never an empty <p>), and it stays selected
+    const ops2 = s.prototype().ops.length;
+    const blanks = () => s.page.evaluate(() => [...window.__studio.board.byId("site-home--1440x900").doc().querySelectorAll("p")].filter((x) => !x.textContent.trim()).length);
+    const blank0 = await blanks();
+    const q2 = { x: q.x, y: q.y + 60 * k2 };
+    await s.press("t");
+    await s.drag(q2, { x: q2.x + 120 * k2, y: q2.y + 30 * k2 }, { steps: 4 });
+    await s.until(() => s.prototype().ops.length >= ops2 + 1, { what: "the second drawn text" });
+    await sleep(150);
+    await s.page.keyboard.press("Backspace");
+    await s.page.keyboard.press("Escape");
+    await sleep(300);
+    assert.equal(s.prototype().ops.length, ops2 + 1, "an emptied text sends no op");
+    assert.equal(await blanks(), blank0, "no empty <p> left in the frame");
+    assert.equal((await s.selection())[0]?.tag, "p", "Esc ends the typing and keeps the text selected");
+    await s.press("Escape");
+    // undo all of it: the second text, the first text's element, the rectangle in the frame (two ops, one step), the pencil, the arrow, the rectangle
     for (let i = 0; i < 6; i++) { await s.page.evaluate(() => window.__studio.app.undo("undo")); await sleep(250); }
     await s.waitObjects((objs) => !objs.some((o) => ["rect", "arrow", "path"].includes(o.type)), "every drawing undone");
     assert.equal(s.prototype().ops.length, ops0);
@@ -273,6 +294,13 @@ describe("the canvas", { skip: !on && "set SITE_KIT_BROWSER=1" }, () => {
     const screen = await s.page.evaluate((id) => { const f = window.__studio.board.byId(id); return { iw: +f.iframe.width, ih: +f.iframe.height, inner: f.win().innerWidth, boxW: f.el.getBoundingClientRect().width / window.__studio.board.view.k, w: f.w }; }, el.id);
     assert.deepEqual([screen.iw, screen.ih, screen.inner], [1440, 900, 1440], "its page at the frame's screen");
     assert.ok(Math.abs(screen.boxW - screen.w) < 1, `the object's box clips it at its own width: ${JSON.stringify(screen)}`);
+    // widened past the screen it came from: its page grows with it, so the element is never cut at 1440
+    const w0 = screen.w;
+    await s.page.evaluate((id) => window.__studio.canvas.set(id, { w: 1800 }), el.id);
+    const wide = await s.until(() => s.page.evaluate((id) => { const f = window.__studio.board.byId(id), d = f.doc(), b = d && d.querySelector("[data-sk-loose-shell] .btn"); if (!b || f.win().innerWidth < 1800) return null; const r = b.parentElement.getBoundingClientRect(); return { right: r.right, inner: f.win().innerWidth, w: r.width }; }, el.id), { what: "the loose page as wide as the object" });
+    assert.ok(wide.w >= 1799 && wide.right <= wide.inner + 0.5, `its box laid out at 1800 and inside its page: ${JSON.stringify(wide)}`);
+    await s.page.evaluate(([id, w]) => window.__studio.canvas.set(id, { w }), [el.id, w0]);
+    await s.until(() => s.page.evaluate((id) => window.__studio.board.byId(id).win().innerWidth === 1440, el.id), { what: "back at its screen, 1440" });
     // into the 390 frame: dragged by its name onto it
     await s.zoomTo([el.id, "site-home--390x844"], 120);
     await sleep(300);

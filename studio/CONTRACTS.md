@@ -429,7 +429,7 @@ ellipse, an `<img>`, a `<p>`) into the element under the point where the drag st
 2's structure part computes there, with an element `style` op of its drawn width, height and fill (off the system,
 marked, until the person picks tokens). It is then selected as an element and edited in the Design tab like any
 other, and made real like any other change. A text drawn with T is typed into at once, as in Figma (Enter, Esc or a
-click elsewhere ends it); the words are a `text` op of the new element, a step of their own. Drawn on the empty canvas it is a canvas object (§10), never part of the
+click elsewhere ends it, and Esc keeps the text selected); the words are a `text` op of the new element, a step of their own, applied to the words the insert made, so its undo returns to «Text». Emptied, it sends nothing and keeps «Text». Drawn on the empty canvas it is a canvas object (§10), never part of the
 site, until it is dragged into a frame (then the same insert). Pen, pencil, lines and arrows are canvas objects
 wherever they are drawn.
 
@@ -472,7 +472,10 @@ from `GET canvas/object?id=` (§11). An anchor that finds nothing falls back to 
 an object that is gone says so in the frame. (`studio/app/applier-loose.js`.) Its width is its own: the element is laid
 out at the object's `w` (the page's own width when within a pixel of it), so resizing a loose element on the canvas
 makes it lay out again by its own CSS, as an element resized in Figma; while the edge is dragged the canvas posts
-`{ type: "sk-loose-w", id, w }` to the frame.
+`{ type: "sk-loose-w", id, w }` to the frame. The shell's first size report carries `first: true` (the page listens
+from then), and the canvas sends the width again. Widened past `src.vw`, the frame's page is as wide as the object (its
+fluid sizes are then that screen's), so the element is never cut at the old screen's edge. An element narrower than
+the canvas's least object width (40) keeps its own width.
 
 Dragging a loose element into a frame is a `structure` `insert` op (§3) with its `html` and `from: anchor`, on the
 frame's page at the drop's place (the insertion line of round 2's structure part). The object is removed in the same

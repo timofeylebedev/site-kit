@@ -29,7 +29,7 @@ export function looseShell(doc, el, { vw = 0 } = {}) {
     at.appendChild(c); at = c;
   }
   // its width as its page laid it out (a grid's track, a flex row): the innermost copy holds exactly that
-  if (vw > 0) { const w = el.getBoundingClientRect().width; if (w > 0 && at !== shell) { at.style.width = `${w}px`; at.style.marginLeft = "0"; at.style.marginRight = "0"; at.style.paddingLeft = "0"; at.style.paddingRight = "0"; at.style.maxWidth = "none"; shell.__skLoose = { at, w0: w }; } }
+  if (vw > 0) { const w = el.getBoundingClientRect().width; if (w > 0 && at !== shell) { at.style.width = `${w}px`; at.style.marginLeft = "0"; at.style.marginRight = "0"; at.style.paddingLeft = "0"; at.style.paddingRight = "0"; at.style.maxWidth = "none"; shell.__skLoose = { at, w0: w }; } else if (at === shell) shell.__skLoose = { at: shell, w0: vw }; }
   // the icons' sprite and anything else that only holds definitions stays where it is
   const keep = (n) => n.nodeType === 1 && (LOOSE_KEEP.has(n.localName) || n.querySelector?.("symbol, defs") || n.localName === "svg" && !n.getBoundingClientRect().width);
   at.appendChild(el);
@@ -51,13 +51,16 @@ export function looseShell(doc, el, { vw = 0 } = {}) {
  *  element lays out again at that width by its own CSS; a width within a pixel of the page's own keeps the page's */
 export function looseWidth(shell, w) {
   const s = shell && shell.__skLoose; if (!s) return;
-  s.at.style.width = `${w > 0 && Math.abs(w - s.w0) > 1 ? Math.round(w) : s.w0}px`;
+  // the canvas keeps an object at least 40 wide: an element narrower than that keeps its own width there
+  const own = !(w > 0) || Math.abs(w - s.w0) <= 1 || (s.w0 < 40 && w <= 40);
+  s.at.style.width = `${own ? s.w0 : Math.round(w)}px`;
 }
 
 /** the frame's height follows the shell's, told to the studio (the canvas) */
 export function looseSize(win, shell, id) {
   let last = -1;
-  const say = () => { const h = Math.ceil(shell.getBoundingClientRect().height); if (h !== last) { last = h; try { win.parent.postMessage({ type: "sk-loose-size", id, h }, "*"); } catch {} } };
+  // the first report also says the page now listens: the studio sends the object's width again (one sent before is lost)
+  const say = () => { const h = Math.ceil(shell.getBoundingClientRect().height); if (h !== last) { const first = last < 0; last = h; try { win.parent.postMessage({ type: "sk-loose-size", id, h, ...(first ? { first } : {}) }, "*"); } catch {} } };
   new win.ResizeObserver(say).observe(shell);
   say();
 }

@@ -463,12 +463,15 @@ function typeInto(frame, madeId, page) {
   el.contentEditable = "plaintext-only"; el.spellcheck = false;
   el.focus({ preventScroll: true });
   const r = doc.createRange(); r.selectNodeContents(el); win.getSelection().removeAllRanges(); win.getSelection().addRange(r);
-  const key = (e) => { if (e.key === "Escape" || (e.key === "Enter" && !e.shiftKey)) { e.preventDefault(); e.stopPropagation(); el.blur(); } };
+  const key = (e) => { if (e.isComposing) return; if (e.key === "Escape" || (e.key === "Enter" && !e.shiftKey)) { e.preventDefault(); e.stopPropagation(); el.blur(); } };
   const done = () => {
     el.removeEventListener("keydown", key, true); el.removeEventListener("blur", done);
     const v = el.innerText.replace(/\s+$/, "");
     el.removeAttribute("contenteditable");
     const now = doc.querySelector(`[${ATTR.made}="${madeId}"]`) || el;
+    // the words go back to what the insert made before the op is applied, so the op's undo returns to them (and an
+    // emptied text is never left empty: no op, the drawn text stays)
+    el.textContent = was; if (now !== el) now.textContent = was;
     if (v && v !== was) send([{ id: newId(), kind: "text", target: anchorOf(now, page), text: v }], `text «${v.length > 30 ? v.slice(0, 29) + "…" : v}»`);
   };
   el.addEventListener("keydown", key, true); el.addEventListener("blur", done);
