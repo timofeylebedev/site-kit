@@ -4,7 +4,9 @@
 // with the build's own reason, and the site's scale.json, colors.json and token CSS are never written. What the build
 // changed in the copy's token CSS becomes the declarations the pages lay over their own.
 //
-//   createTokens(S, { log }) → { check(tokenOps) → Promise<{ ok, message, css, changed, ms, cached }>, close() }
+//   createTokens(S, { log }) → { check(tokenOps) → Promise<{ ok, message, css, changed, media, ms, cached }>, close() }
+//                                      media: the @custom-media the ops moved, { "--M": { from, to } } (a step: the
+//                                      frames' own CSS has the width written in, so no declaration changes)
 //   applyTokenOps(texts, ops, S) → { scale, colours, files } | { error }   the ops applied to the two files' texts; the
 //                                      value and step ops (studio/tokens/system.mjs) to the files they name: `files`
 //   tokenOpsOf(ops) → [token]                                          the token parts of a prototype's ops, in order
@@ -288,7 +290,7 @@ export function createTokens(S, { log = () => {}, timeout = 30000 } = {}) {
         if (texts.error) return { ok: false, message: texts.error, css: "", changed: [] };
         const b = await build(texts);
         if (!b.ok) return { ok: false, message: b.message, css: "", changed: [], buildMs: b.ms, ...(b.infra ? { infra: true } : {}) };
-        const decls = [];
+        const decls = [], media = {};
         for (const o of outputs) {
           let before = inp.real[o];
           if (before == null) {                                              // the site has not built its tokens yet: a no-ops build is the base
@@ -300,8 +302,12 @@ export function createTokens(S, { log = () => {}, timeout = 30000 } = {}) {
             before = baseline.css;
           }
           decls.push(...changedDecls(before, b.css[o]));
+          // a moved @custom-media (a layout step: no declaration changes): its condition before and after
+          const cm = (t) => Object.fromEntries([...String(t || "").matchAll(/@custom-media\s+(--[\w-]+)\s+([^;]+);/g)].map((m) => [m[1], m[2].trim()]));
+          const A = cm(before), B = cm(b.css[o]);
+          for (const [k, v] of Object.entries(B)) if (A[k] != null && A[k] !== v) media[k] = { from: A[k], to: v };
         }
-        return { ok: true, message: "", css: cssOfDecls(decls), changed: [...new Set(decls.filter((d) => d.prop.startsWith("--")).map((d) => d.prop))], decls, buildMs: b.ms };
+        return { ok: true, message: "", css: cssOfDecls(decls), changed: [...new Set(decls.filter((d) => d.prop.startsWith("--")).map((d) => d.prop))], decls, media, buildMs: b.ms };
       })().catch((e) => ({ ok: false, infra: true, message: `the tokens check failed: ${e.message}`, css: "", changed: [] }));
       cache.set(key, work);
       while (cache.size > LIMIT) cache.delete(cache.keys().next().value);

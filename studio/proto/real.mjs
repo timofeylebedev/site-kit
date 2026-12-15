@@ -27,6 +27,7 @@ import { indexCss, locate, normSelector } from "../cssindex.mjs";
 import { instrument } from "../srcmap/transform.mjs";
 import { commentsStore } from "../comments.mjs";
 import { applyTokenOps } from "./tokens.mjs";
+import { systemEdits } from "../tokens/system.mjs";
 import { format } from "./store.mjs";
 
 const pad = (n) => String(n).padStart(2, "0");
@@ -240,6 +241,7 @@ export function tokenEdits(S, op, R) {
     for (const k of ["from", "to"]) if (t.height?.[k] != null) out.push({ file: S.scale, path: ["range", "height", k], from: getIn(scale, ["range", "height", k]), to: t.height[k] });
     return out.filter((e) => e.from !== e.to);
   }
+  if (t.kind === "value" || t.kind === "step") return systemEdits(S, t, R);
   throw new Error(`a token of kind ${t.kind} is not one the studio can write`);
 }
 
@@ -443,7 +445,7 @@ export async function writeTokens(S, ops, deps = {}) {
   if (!tok.length) return { ok: true, written: [], removed: [] };
   const rd = deps.read || ((f) => readFileSync(resolve(S.root, f), "utf8"));
   const before = { scale: rd(S.scale), colours: S.colours ? rd(S.colours) : null };
-  const after = applyTokenOps(before, tok, S);
+  const after = applyTokenOps({ ...before, read: rd }, tok, S);
   if (after.error) return { ok: false, message: after.error, written: [], removed: [] };
   // what changed, value by value, for the answer (the plan's words, from the files as they were)
   const R = { read: rd, json: (f) => JSON.parse(rd(f)) };
@@ -455,6 +457,9 @@ export async function writeTokens(S, ops, deps = {}) {
   const ids = tok.map((o) => o.id);
   const label = `Make real: ${tok.map((o) => o.label || o.token?.name || o.id).join(", ")}`.slice(0, 120);
   const changes = [{ file: S.scale, text: after.scale }, ...(S.colours ? [{ file: S.colours, text: after.colours }] : [])].filter((c) => c.text !== before[c.file === S.scale ? "scale" : "colours"]);
+  // the rest of the system (value and step ops: studio/tokens/system.mjs), each file as it was kept for a refusal
+  const was = {};
+  for (const [file, text] of Object.entries(after.files || {})) { was[file] = rd(file); if (text !== was[file]) changes.push({ file, text }); }
   let r, viaStore = true;
   if (deps.commit) {
     if (deps.store?.file && deps.store.read) {
@@ -467,7 +472,7 @@ export async function writeTokens(S, ops, deps = {}) {
     const wr = deps.write || ((f, t) => writeFileSync(resolve(S.root, f), t));
     for (const c of changes) wr(c.file, c.text);
     r = deps.runTokens ? await deps.runTokens() : { ok: true };
-    if (!r.ok) { wr(S.scale, before.scale); if (S.colours) wr(S.colours, before.colours); }
+    if (!r.ok) { wr(S.scale, before.scale); if (S.colours) wr(S.colours, before.colours); for (const [f, t] of Object.entries(was)) wr(f, t); }
   }
   if (!r.ok) return { ok: false, message: r.message || "the tokens build refused it", written: [], removed: [], ms: r.ms };
   if (viaStore && deps.store) await deps.store.remove(ids, label);

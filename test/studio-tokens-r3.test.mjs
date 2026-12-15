@@ -77,6 +77,7 @@ test("system: checked on a copy by the site's tokens build; the next check witho
     // a step changes only an @custom-media line: no declaration (the Tokens page previews it in its own frames)
     const c = await T.check([{ kind: "step", name: "M", value: "44rem" }]);
     assert.equal(c.ok, true, c.message); assert.equal(c.css, "");
+    assert.deepEqual(c.media, { "--M": { from: "(width >= 43rem)", to: "(width >= 44rem)" } }, "what a frame needs to move the step");
     assert.match(readFileSync(join(T.copy, "src/styles/base/tokens.gen.css"), "utf8"), /@custom-media --M \(width >= 44rem\)/);
     const d = await T.check([{ kind: "value", name: "--z-badge", value: "x" }]);
     assert.equal(d.ok, false); assert.match(d.message, /not a number/);
@@ -101,5 +102,29 @@ test("system: GET tokens/info lists the groups, each token with the prototype's 
     assert.deepEqual([t.value, t.site, t.moved], ["7", "3", true]);
     const m = moved.body.system.find((g) => g.id === "steps").tokens.find((x) => x.name === "--M");
     assert.deepEqual([m.value, m.site, m.moved], ["44rem", "43rem", true]);
+  } finally { s.cleanup(); }
+});
+
+test("system: «Make it real» writes a value op into its file and builds; a refusal puts every file back", async () => {
+  const { writeTokens, tokenEdits } = await import("../studio/proto/real.mjs");
+  const s = await site();
+  try {
+    const ops = [{ id: "v-1", kind: "style", scope: "token", token: { kind: "value", name: "--z-badge", value: "6" } }, { id: "v-2", kind: "style", scope: "token", token: { kind: "step", name: "L", value: "60rem" } }];
+    assert.deepEqual(tokenEdits(s.S, ops[0], { read: s.text, json: (f) => JSON.parse(s.text(f)) }), [{ file: "design/system.json", path: ["layers", "badge", "value"], from: 3, to: 6 }]);
+    const removed = [];
+    const store = { remove: async (ids) => { removed.push(...ids); } };
+    const runTokens = async () => { try { execFileSync(process.execPath, ["build/tokens.mjs"], { cwd: s.root, stdio: "pipe" }); return { ok: true }; } catch (e) { return { ok: false, message: String(e.stderr) }; } };
+    const sys0 = s.text("design/system.json");
+    const r = await writeTokens(s.S, ops, { store, runTokens });
+    assert.equal(r.ok, true, r.message);
+    assert.deepEqual(r.written.map((e) => [e.file, e.path, e.from, e.to]), [["design/system.json", "layers.badge.value", 3, 6], ["design/scale.json", "steps.L", "58rem", "60rem"]]);
+    assert.equal(s.text("design/system.json"), sys0.replace(`"value": 3,`, `"value": 6,`));
+    assert.match(s.text("src/styles/base/tokens.gen.css"), /--z-badge: 6;/);
+    assert.match(s.text("src/styles/base/tokens.gen.css"), /@custom-media --L \(width >= 60rem\);/);
+    assert.deepEqual(removed, ["v-1", "v-2"]);
+    // refused by the build: system.json as it was
+    const sys1 = s.text("design/system.json");
+    const bad = await writeTokens(s.S, [{ id: "v-3", kind: "style", scope: "token", token: { kind: "value", name: "--z-badge", value: "7" } }], { store, runTokens: async () => ({ ok: false, message: "no" }) });
+    assert.equal(bad.ok, false); assert.equal(s.text("design/system.json"), sys1);
   } finally { s.cleanup(); }
 });
