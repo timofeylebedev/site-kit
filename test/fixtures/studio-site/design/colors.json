@@ -1,0 +1,29 @@
+{
+  "$about": [
+    "The colours of the studio's test site (a trimmed qq): one ink in alpha steps, the grounds, lavender. build/tokens.mjs writes --c-<name> and checks every pair of contrast.",
+    "Near a limit on purpose: ink-70 on paper is 5.18:1 against 4.5, so ink-70 at 65% (#2d2f33a6, 4.45:1) breaks it; ink-60 is for large text only (3.84:1 against 3)."
+  ],
+  "colors": {
+    "ink":      "#2d2f33",
+    "ink-70":   "#2d2f33b3",
+    "ink-60":   "#2d2f3399",
+    "ink-20":   "#2d2f3333",
+    "paper":    "#ffffff",
+    "cloud":    "#f6f6f6",
+    "black":    "#000000",
+    "white-60": "#ffffff99",
+    "white-30": "#ffffff4d",
+    "lavender": "#b190ec"
+  },
+  "contrast": {
+    "pairs": [
+      ["ink", "paper", 4.5],
+      ["ink-70", "paper", 4.5],
+      ["ink-60", "paper", 3],
+      ["ink", "cloud", 4.5],
+      ["paper", "black", 4.5],
+      ["white-60", "black", 4.5],
+      ["lavender", "black", 3]
+    ]
+  }
+}

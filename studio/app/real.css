@@ -1,0 +1,80 @@
+/* «Make it real» (app/real.js): the prototype pill's menu, the dialog, its steps, «Check now» in a thread.
+   The prototype is --proto; what Claude writes is --claude; the studio's own writing is --ok. */
+
+/* ── the pill's menu (on app.css's .menu) ── */
+.rmenu { width: 340px; }
+.rmenu .rops { list-style: none; margin: 0 0 4px; padding: 0; max-height: 40vh; overflow: auto; }
+.rmenu .rop { display: flex; align-items: center; gap: 8px; padding: 4px 6px 4px 10px; border-radius: 5px; min-height: 26px; }
+.rmenu .rop:hover { background: var(--hover); }
+.rmenu .rop.is-sent .rop__label { color: var(--muted); }
+.rop__dot { width: 7px; height: 7px; border-radius: 50%; flex: none; background: var(--proto); }
+.rop__dot.by-claude { background: var(--claude); }
+.rop__label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rop__by { color: var(--faint); font-size: 11px; white-space: nowrap; }
+/* app.css makes every .menu button a full-width row: these are small controls inside a row */
+.rmenu .rx { width: 22px; height: 22px; padding: 0; justify-content: center; flex: none; color: var(--faint); font-size: 15px; line-height: 1; }
+.rmenu .rx:hover, .rmenu .rx:focus-visible { background: var(--line-2); color: var(--fg); }
+.rmenu .rlink, .rdialog .rlink, .rlink { width: auto; padding: 2px 6px; border: 0; background: none; color: var(--accent-2); border-radius: 4px; flex: none; }
+.rmenu .rlink:hover, .rmenu .rlink:focus-visible { background: var(--accent); color: #fff; }
+.rmenu .rlink:disabled { color: var(--faint); background: none; }
+.rmenu button:disabled { opacity: .4; background: none; color: var(--fg); }
+.rmenu__empty { margin: 2px 10px 6px; color: var(--faint); }
+.rmenu__note { margin: 4px 10px 6px; color: var(--faint); font-size: 11px; line-height: 1.5; }
+.rmenu__note code { font-size: 10.5px; color: var(--muted); }
+.rmenu__note kbd { font-size: 10px; padding: 0 4px; }
+.rconfirm { display: flex; align-items: center; gap: 6px; padding: 4px 6px 4px 10px; background: rgb(255 107 94 / .1); border-radius: 5px; }
+.rconfirm span { flex: 1; }
+.rmenu .rbtn { width: auto; padding: 3px 9px; border: 1px solid var(--line-2); border-radius: 5px; background: var(--panel-2); }
+.rmenu .rbtn.danger { background: var(--warn); border-color: var(--warn); color: #fff; font-weight: 600; }
+
+/* ── the dialog (on app.css's .modal and .dialog) ── */
+.rdialog { width: min(780px, 94vw); max-height: 88vh; display: flex; flex-direction: column; overflow: hidden; outline: none; }
+.rdialog .rbody { overflow: auto; flex: 1; min-height: 0; padding-bottom: 4px; }
+.rdialog footer { border-top: 1px solid var(--line); padding-top: 12px; }
+.rdialog code { font-size: 11px; color: var(--fg); }
+.rwait-line, .rempty { color: var(--muted); margin: 8px 0 14px; }
+.rsplit { background: var(--bg); border-radius: 8px; padding: 10px 12px; margin: 2px 0 14px; line-height: 1.55; color: var(--muted); }
+.rsplit p { margin: 0 0 4px; }
+.rsplit__keep { color: var(--faint); margin: 2px 0 0 !important; }
+.rk { font-weight: 600; margin-right: 4px; }
+.rk--studio { color: var(--ok); }
+.rk--claude { color: var(--claude); }
+.rgroup { margin: 0 0 14px; }
+.rgroup h3 { margin: 0 0 6px; font-size: 12px; font-weight: 600; display: flex; gap: 8px; align-items: baseline; }
+.rgroup h3 span { color: var(--faint); font-weight: 400; }
+.ritem { display: grid; grid-template-columns: 18px minmax(0, 1fr); gap: 8px; padding: 9px 10px; border: 1px solid var(--line); border-radius: 8px; margin-bottom: 6px; background: var(--panel-2); border-left: 3px solid var(--proto); }
+.ritem.is-off { opacity: .55; border-left-color: var(--line-2); }
+.ritem.is-err { border-left-color: var(--warn); }
+.ritem input { margin: 2px 0 0; accent-color: var(--proto); }
+.ritem__title { display: block; font-weight: 600; line-height: 1.45; word-break: break-word; cursor: default; }
+.ritem__meta { display: flex; flex-wrap: wrap; gap: 4px 10px; margin-top: 3px; color: var(--faint); font-size: 11px; align-items: baseline; }
+.ritem__meta code { color: var(--accent-2); }
+.rwho { margin-left: auto; font-weight: 600; }
+.rmoved, .rstale { color: var(--off); }
+.redits { margin: 6px 0 0; padding-left: 16px; color: var(--muted); line-height: 1.6; }
+.rcode { margin: 6px 0 0; padding: 7px 9px; background: var(--bg); border-radius: 6px; font: 11px/1.5 var(--mono); white-space: pre-wrap; word-break: break-word; color: var(--fg); max-height: 160px; overflow: auto; }
+.rnotes { margin: 6px 0 0; padding-left: 16px; color: var(--off); }
+.rnote { margin: 6px 0 0; color: var(--claude); }
+.rerr { color: var(--warn); margin: 6px 0 0; }
+
+/* ── the steps ── */
+.rsteps { list-style: none; margin: 6px 0 12px; padding: 0; }
+.rstep { display: grid; grid-template-columns: 22px minmax(0, 1fr); gap: 8px; padding: 9px 0; border-bottom: 1px solid var(--line); line-height: 1.5; }
+.rstep:last-child { border-bottom: 0; }
+.rstep__ic { width: 18px; height: 18px; border-radius: 50%; display: grid; place-items: center; font-size: 11px; font-weight: 700; margin-top: 1px; }
+.rstep.is-done .rstep__ic { background: var(--ok); color: #0b2a1c; }
+.rstep.is-err .rstep__ic { color: var(--warn); }
+.rstep.is-wait .rstep__ic { background: var(--claude); color: #2a140b; }
+.rstep.is-todo, .rstep.is-skip { color: var(--faint); }
+.rstep.is-todo .rstep__ic { border: 1px solid var(--line-2); }
+.rstep__ms { color: var(--faint); font-variant-numeric: tabular-nums; margin-left: 4px; }
+.rstep__sub { margin: 4px 0 0; color: var(--muted); }
+.rdetail { margin: 6px 0 0; padding: 7px 9px; background: var(--bg); border-radius: 6px; font: 11px/1.5 var(--mono); white-space: pre-wrap; color: #ffd6d1; max-height: 220px; overflow: auto; }
+.rresult { padding: 10px 12px; border-radius: 8px; margin-bottom: 10px; }
+.rresult.is-ok { background: rgb(62 207 142 / .12); }
+.rresult.is-no { background: rgb(255 107 94 / .1); }
+
+/* ── «Check now» in a make-real comment's thread ── */
+.rcheck { display: flex; align-items: center; gap: 10px; padding: 7px 12px; border-bottom: 1px solid var(--line); background: rgb(179 140 255 / .08); color: var(--muted); font-size: 11px; line-height: 1.4; }
+.rcheck span { flex: 1; }
+.rcheck .cbtn { flex: none; }

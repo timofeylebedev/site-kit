@@ -140,7 +140,7 @@ const VAR = /var\(\s*(--[\w-]+)/g;
 const INHERITED = ["font-size", "line-height", "color", "letter-spacing", "font-family", "font-weight"];
 
 /** the custom property's declared value nearest the element (its own rules, then its ancestors') */
-function declaredVar(el, name) {
+export function declaredVar(el, name) {
   for (let n = el; n && n.nodeType === 1; n = n.parentElement) {
     const rules = matchedRules(n).filter((r) => r.active && !r.pseudo);
     for (const r of rules) { const d = r.decls.find((x) => x.p === name && !x.over); if (d) return { value: d.v, on: n === el ? null : n, selector: r.selector }; }
@@ -157,6 +157,14 @@ const toRGBA = (win, c) => {
   d.fillStyle = "#040506"; d.fillStyle = c; const b = d.fillStyle;
   return a === b ? a : null;
 };
+
+/** run fn with the matched rules of each element worked out once (the Design tab reads many properties of one
+ *  element and of its ancestors: one walk of the stylesheets per element, not per property) */
+export function withRules(fn) {
+  if (memo) return fn();
+  memo = new WeakMap();
+  try { return fn(); } finally { memo = null; }
+}
 
 /** everything the panel shows about an element picked in a frame */
 export function inspect(frame, el) {

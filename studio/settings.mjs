@@ -9,6 +9,11 @@
 //     requests: "design/requests",            // what «Send to Claude» writes
 //     query: "",                              // added to every frame's address (default: checks.query)
 //     board: "default",                       // the board opened first
+//     prototype: "design/prototype",          // round 2: the prototype (prototype.json, drafts/), CONTRACTS.md
+//     comments: "design/comments",            // comments on the canvas
+//     sources: { "src/data/products.json": "data/products.csv (build/data.mjs)" },   // generated data → its source
+//     tokensCopy: ["build/tokens.mjs", "design/"],   // what the tokens check copies (default: worked out)
+//     components: ["src/styles/components", "src/templates/components.mjs"],   // where the components are
 //   }
 import { resolve, join } from "node:path";
 import { readFileSync, existsSync, readdirSync } from "node:fs";
@@ -33,6 +38,11 @@ export function settingsOf(cfg) {
     styles: [].concat(cfg.paths?.styles || "src/styles"),
     boards: s.boards || "design/boards",
     requests: s.requests || "design/requests",
+    prototype: s.prototype || "design/prototype",                       // the prototype: prototype.json and drafts/ (CONTRACTS.md §3)
+    comments: s.comments || "design/comments",                          // comments on the canvas (§7)
+    sources: s.sources || {},                                           // generated data → its true source (§1)
+    tokensCopy: s.tokensCopy ? [].concat(s.tokensCopy) : null,          // what the tokens check mirrors (§5); null: worked out
+    componentFiles: [].concat(s.components || []),                      // where the components are (components page); [] : worked out
     cache: resolve(cfg.root, ".site-kit", SLUG),
     query: s.query != null ? s.query : cfg.checks?.query || "",
     board: s.board || "default",

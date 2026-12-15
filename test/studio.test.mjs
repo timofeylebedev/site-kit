@@ -3,7 +3,7 @@
 // is kept from sending.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, writeFileSync, mkdirSync, readFileSync } from "node:fs";
+import { mkdtempSync, writeFileSync, mkdirSync, readFileSync, existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import http from "node:http";
@@ -135,7 +135,7 @@ test("settings and boards: the working name in one place, pages without a status
   } finally { s.close(); }
 });
 
-test("server: an edit is written as text and built; the build's patch; a refusal puts the file back; undo and redo across files", async () => {
+test("server: a commit is written as text and built; the build's patch; a refusal puts the file back; undo and redo across files", async () => {
   const s = await site();
   try {
     const st = await s.get("state");
@@ -143,9 +143,12 @@ test("server: an edit is written as text and built; the build's patch; a refusal
     assert.deepEqual(st.colours.map((c) => c.name), ["ink", "paper"]);
     assert.equal(st.history.undo, null);
     const css0 = s.read("src/styles/tokens.gen.css");
+    // the tokens are written only through ctx.commit («Make it real» takes this path)
+    const ctx = s.api.ctx;
+    const edit = async (file, path, value, label) => ({ ...(await ctx.commit([{ file, text: setIn(ctx.read(file), path, value) }], label)), history: ctx.history() });
 
     // an edit: only the value changes in the file; the stylesheet's change comes back as a patch
-    const r1 = await s.post("scale", { edits: [{ path: ["type", "roles", "type/h1", "px", 1], value: 72 }], label: "h1 to 72" });
+    const r1 = await edit("design/scale.json", ["type", "roles", "type/h1", "px", 1], 72, "h1 to 72");
     assert.equal(r1.ok, true);
     assert.equal(s.read("design/scale.json"), SCALE.replace('"px": [32, 64]', '"px": [32, 72]'));
     assert.equal(r1.hmr, false);
@@ -159,12 +162,12 @@ test("server: an edit is written as text and built; the build's patch; a refusal
     assert.equal(await s.api.hotUpdate(join(s.root, "src/styles/card.css"), async () => ""), null);
 
     // a colour, then a refusal: the build's message, and the file as it was
-    const c = await s.post("colour", { name: "paper", value: "#FBFBF9", label: "paper" });
+    const c = await edit("design/colors.json", ["colors", "paper"], "#fbfbf9", "paper");
     assert.equal(c.ok, true);
     assert.match(s.read("design/colors.json"), /"paper": "#fbfbf9"/);
-    assert.equal((await s.post("colour", { name: "paper", value: "blue" })).error, "blue is not a colour (#rrggbb or #rrggbbaa)");
+    assert.equal((await s.post("scale", { edits: [] })).error, "no such endpoint", "no endpoint writes the tokens directly");
     const before = s.read("design/scale.json");
-    const bad = await s.post("scale", { edits: [{ path: ["type", "roles", "type/h1", "px", 1], value: 120 }], label: "too big" });
+    const bad = await edit("design/scale.json", ["type", "roles", "type/h1", "px", 1], 120, "too big");
     assert.equal(bad.ok, false);
     assert.equal(bad.message, "design/ breaks its own rules:\ntype/h1 at 1440: 120 is over 100");
     assert.equal(s.read("design/scale.json"), before);
@@ -206,12 +209,44 @@ test("server: where a rule is written, the template that writes an element, boar
 
 test("the plugin: development only, so a site's production build never sees it", async () => {
   const { studio } = await import("../studio/vite.js");
-  const p = studio({ root: tmpdir() });
+  const [p, guard] = studio({ root: tmpdir() });
   assert.equal(p.name, "site-kit-studio");
+  // the build's guard: only in a build, never changes a page, refuses a page the dev server wrote with the source map
+  assert.equal(guard.apply, "build");
+  assert.equal(guard.transformIndexHtml.handler('<p class="a">x</p>', { path: "/index.html" }), undefined);
+  assert.throws(() => guard.transformIndexHtml.handler('<p class="a" data-sk="src/t.mjs:1:2" data-sk-k="x">x</p>', { path: "/index.html" }), /source map/);
   assert.equal(p.apply, "serve");
   assert.equal(typeof p.configureServer, "function");
   assert.equal(typeof p.handleHotUpdate, "function");
-  assert.equal(p.transform, undefined); assert.equal(p.transformIndexHtml, undefined); assert.equal(p.generateBundle, undefined);
+  // round 2: it adds the prototype to every page the dev server serves; `apply: "serve"` keeps that out of a build too
+  assert.equal(typeof p.transformIndexHtml.handler, "function");
+  assert.equal(p.transform, undefined); assert.equal(p.generateBundle, undefined); assert.equal(p.renderChunk, undefined);
+});
+
+test("the plugin: a malformed address under the studio is answered 400, never thrown inside the dev server", async () => {
+  const s = await site();
+  s.close();
+  const { studio } = await import("../studio/vite.js");
+  const [p] = studio({ root: s.root });
+  let mw = null, onClose = null;
+  const warns = [];
+  const server = {
+    config: { logger: { warn: (m) => warns.push(m), info() {} } },
+    httpServer: { once: (ev, fn) => { if (ev === "close") onClose = fn; } },
+    ws: { on() {}, send() {}, clients: new Set() }, watcher: { add() {}, on() {} },
+    middlewares: { use: (fn) => { mw = fn; } }, resolvedUrls: { local: ["http://localhost:5173/"] },
+  };
+  await p.configureServer(server);
+  try {
+    assert.equal(typeof mw, "function", warns.join("; "));
+    const answer = (url) => new Promise((ok, fail) => {
+      const res = { code: null, writeHead(c) { this.code = c; return this; }, end() { ok(this.code); }, setHeader() {} };
+      Promise.resolve(mw({ url, method: "GET", headers: {} }, res, () => ok("next"))).catch(fail);
+    });
+    assert.equal(await answer(`${ROUTE}%`), 400);
+    assert.equal(await answer(`${ROUTE}draft/%E0%A4%A`), 400);
+    assert.equal(await answer("/about/"), "next", "the site's own pages pass by");
+  } finally { onClose?.(); }
 });
 
 test("the plugin: the CSS update that tabs outside the studio still get after a patched edit", async () => {
@@ -262,12 +297,11 @@ test("request: the id is the date and the note in ASCII, a Russian note translit
 test("server: writes only from the studio's own page, as JSON, with numbers", async () => {
   const s = await site();
   try {
-    const before = s.read("design/scale.json");
-    const raw = (headers, body) => fetch(s.base + "scale", { method: "POST", headers, body: JSON.stringify(body) });
-    const edit = { edits: [{ path: ["type", "roles", "type/body", "px", 1], value: 20 }] };
+    const raw = (headers, body) => fetch(s.base + "board", { method: "POST", headers, body: JSON.stringify(body) });
+    const edit = { id: "evil", board: { name: "Evil", pages: [], sizes: [] } };
     assert.equal((await raw({ "content-type": "text/plain" }, edit)).status, 415);
     assert.equal((await raw({ "content-type": "application/json", origin: "https://evil.example" }, edit)).status, 403);
-    assert.equal((await raw({ "content-type": "application/json" }, { edits: [{ path: ["type", "roles", "type/body", "px", 1], value: "20; x" }] })).status, 400);
-    assert.equal(s.read("design/scale.json"), before);
+    assert.equal((await raw({ "content-type": "application/json" }, { id: "../x", board: {} })).status, 400);
+    assert.equal(existsSync(join(s.root, "design/boards/evil.json")), false);
   } finally { s.close(); }
 });

@@ -1,4 +1,4 @@
-// site-kit studio shoot [board] [--selector <css>] [--url <dev server>] [--out <dir>] [--dpr <n>] [--full]
+// site-kit studio shoot [board] [--selector <css>] [--page <path|draft:id>] [--url <dev server>] [--out <dir>] [--dpr <n>] [--full]
 //
 // Every frame of a board as a PNG, the way the studio shows it: each page at each of the board's screens, in a
 // headless Chromium, from the site's dev server. With --selector, the picture is of that element in every frame
@@ -17,12 +17,12 @@ import { options, NeedError } from "../lib/config.mjs";
 import { settingsOf, boardsOf, boardOf, ROUTE, SLUG } from "./settings.mjs";
 import { createShooter } from "./shooter.mjs";
 
-const USAGE = `site-kit ${SLUG} shoot [board] [--selector <css>] [--url <dev server>] [--out <dir>] [--dpr <n>] [--full]
+const USAGE = `site-kit ${SLUG} shoot [board] [--selector <css>] [--page <path|draft:id>] [--url <dev server>] [--out <dir>] [--dpr <n>] [--full]
   every frame of a board (design/boards/<board>.json; default: the adapter's studio.board) as PNGs`;
 
 const slugOf = (page) => (page.replace(/\/$/, "").replace(/[^a-z0-9]+/gi, "-") || "home").toLowerCase();
 
-async function findServer(urls) {
+export async function findServer(urls) {
   for (const u of urls) {
     try {
       const r = await fetch(new URL(ROUTE + "api/state", u), { signal: AbortSignal.timeout(1500) });
@@ -32,7 +32,7 @@ async function findServer(urls) {
   return null;
 }
 
-async function startVite(root) {
+export async function startVite(root) {
   const req = createRequire(join(root, "package.json"));
   let vite;
   try { vite = await import(req.resolve("vite")); } catch { throw new NeedError(`${SLUG} shoot: no running dev server and no vite in the site; pass --url`); }
@@ -87,16 +87,36 @@ async function sheetOf(root, shots, file, { elements = false, dpr = 1 } = {}) {
   return true;
 }
 
+// the other commands live in studio/commands/<file>.mjs, each `export async function run(sub, args, cfg) → exit code`
+// (CONTRACTS.md §7): comments, drafts and options, «make it real», the prototype
+export const COMMANDS = { comments: "comments", reply: "comments", done: "comments", resolve: "comments", comment: "comments",
+  option: "drafts", options: "drafts", draft: "drafts", page: "drafts", keep: "drafts", discard: "drafts", need: "drafts",
+  real: "real", proto: "proto", style: "proto", token: "proto", text: "proto" };
+
 export async function run(args, cfg) {
   const [sub, ...rest] = args;
-  if (sub !== "shoot") { console.log(USAGE); return sub && sub !== "help" ? 2 : 0; }
-  const opt = options(rest, ["selector", "url", "out", "dpr"]);
+  if (COMMANDS[sub]) {
+    let mod;
+    try { mod = await import(`./commands/${COMMANDS[sub]}.mjs`); } catch (e) { if (e.code !== "ERR_MODULE_NOT_FOUND") throw e; console.error(`${SLUG} ${sub}: not here yet`); return 2; }
+    return mod.run(sub, rest, cfg);
+  }
+  if (sub !== "shoot") {
+    // every command's usage, each from its own module (a module prints its usage for --help)
+    console.log(USAGE + "\n");
+    const firsts = [...new Map(Object.entries(COMMANDS).map(([s, m]) => [m, s])).entries()];
+    for (const [m, s] of firsts) { try { const mod = await import(`./commands/${m}.mjs`); await mod.run(s, ["--help"], cfg); console.log(""); } catch {} }
+    console.log(`For an agent: node_modules/site-kit/${SLUG}/guide/README.md (then comments.md, drafts.md, real.md there)`);
+    return sub && sub !== "help" && sub !== "--help" ? 2 : 0;
+  }
+  const opt = options(rest, ["selector", "url", "out", "dpr", "page"]);
   const S = settingsOf(cfg);
   const id = rest[0] && !rest[0].startsWith("--") ? rest[0] : S.board;
   const all = boardsOf(S);
   if (!all[id]) { console.error(`${SLUG} shoot: no board «${id}» (${Object.keys(all).join(", ")}; ${S.boards}/)`); return 2; }
   if (all[id].error) { console.error(`${SLUG} shoot: ${S.boards}/${id}.json: ${all[id].error}`); return 2; }
   const board = boardOf(S, all[id]);
+  // --page a[,b]: these pages instead of the board's; draft:<id> is a draft, an option or a new page (CONTRACTS.md §7)
+  if (typeof opt("page") === "string") board.pages = opt("page").split(",").map((p) => p.trim()).map((p) => (p.startsWith("draft:") ? `${ROUTE.slice(1)}draft/${p.slice(6)}/` : p === "home" ? "" : p.replace(/^\/+/, "")));
   if (!board.pages.length || !board.sizes.length) { console.error(`${SLUG} shoot: the board «${id}» has no pages or no screens the adapter knows`); return 2; }
   const selector = typeof opt("selector") === "string" ? opt("selector") : null;
   const dpr = Math.max(0.25, Math.min(3, parseFloat(opt("dpr", "1")) || 1));
@@ -110,7 +130,8 @@ export async function run(args, cfg) {
 
   rmSync(out, { recursive: true, force: true });
   mkdirSync(out, { recursive: true });
-  const shooter = createShooter(cfg, { baseUrl: () => url, log: (m) => console.warn(m) });
+  // a missing browser is said once, at the end, with its command
+  const shooter = createShooter(cfg, { baseUrl: () => url, log: (m) => { if (!m.startsWith("shooter: no browser")) console.warn(m); } });
   const t0 = Date.now();
   const shots = [];
   try {
@@ -120,7 +141,7 @@ export async function run(args, cfg) {
       const name = `${slugOf(page)}--${z.w}x${z.h}.png`;
       jobs.push((async () => {
         const r = selector ? await shooter.element(page, z.w, z.h, selector, { dpr, pad: 24 }) : { png: await shooter.screen(page, z.w, z.h, { dpr, full }), found: null };
-        const shot = { page, title, w: z.w, h: z.h, file: r && r.png ? name : null, png: r && r.png, missing: !r ? shooter.why() || shooter.lastError() || "the page did not load" : r.found === false ? "not found" : r.found === "hidden" ? "hidden (no size)" : null, box: r?.box || null, font: r?.font || null, all: r?.all || null };
+        const shot = { page, title, w: z.w, h: z.h, file: r && r.png ? name : null, png: r && r.png, missing: r && r.png ? null : !r || r.found == null ? shooter.why() || shooter.lastError() || "the page did not load" : r.found === false ? "not found" : "hidden (no size)", box: r?.box || null, font: r?.font || null, all: r?.all || null };
         if (shot.png) writeFileSync(join(out, name), shot.png);
         shots.push(shot);
         process.stdout.write(shot.file ? "." : "x");
@@ -148,7 +169,10 @@ export async function run(args, cfg) {
     const all = row.filter((x) => x.all);
     if (all.length) console.log(`    every match: ${all.map((x) => `${x.w}×${x.h} ${x.all.shown}${x.all.multi ? `, ${x.all.multi} on ${x.all.most > 2 ? "2–" + x.all.most : 2} lines` : ""}`).join(" · ")}`);
   }
-  for (const m of missed) console.log(`  ${m.title} ${m.w}×${m.h}: ${m.missing}`);
+  // no browser: once, in full, with the command (not the same long line under every frame)
+  const why = shooter.why(), nobrowser = why ? missed.filter((m) => m.missing === why) : [];
+  for (const m of missed) if (!nobrowser.includes(m)) console.log(`  ${m.title} ${m.w}×${m.h}: ${m.missing}`);
+  if (nobrowser.length) console.log(`  ${nobrowser.length} frames without a picture: no browser.\n\n${shooter.explain().replace(/^(?!\s*$)/gm, "  ")}\n`);
   return missed.length === shots.length ? 1 : 0;
 }
 
