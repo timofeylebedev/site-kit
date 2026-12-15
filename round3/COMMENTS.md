@@ -40,6 +40,8 @@ It also checks ⌘-click, Esc and a real mouse. It stays in the kit (`test/studi
   last merge): hover 50,364 of 50,364, click 50,364 of 50,364, the outline after a scroll 4,202 of 4,202, ⌘-click
   2,896 of 2,896, Esc 6,532 of 6,532, a real mouse 9,588 of 9,588. One line per page and screen:
   `round3/evidence/canvas/hovercheck-qq.txt`.
+  Again on the final kit (`d805aeb`), on the home page, the catalog, a coffee and about at 390 × 844 and 1440 × 900:
+  8 frames, 0 failures, hover and click 4,520 of 4,520 each (`round3/evidence/canvas/hovercheck-qq-d805aeb.txt`).
 
 ## Bugs
 
