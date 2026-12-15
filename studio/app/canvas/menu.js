@@ -58,8 +58,8 @@ export function dropdown(at, items, { el = document.getElementById("ctx-menu"), 
     try { it.run?.(); } catch (err) { console.error(err); toast(`${it.label}: ${err.message}`, { kind: "err" }); }
   };
   addEventListener("pointerdown", outside, true); addEventListener("keydown", keys, true); addEventListener("blur", close);
-  openMenu = { el, close };
-  setTimeout(() => (r ? buttons()[0] : el).focus?.({ preventScroll: true }), 0);
+  const me = openMenu = { el, close };
+  setTimeout(() => { if (openMenu === me) (r && buttons()[0] || el).focus({ preventScroll: true }); }, 0);   // not if already chosen
   if (!r) el.tabIndex = -1;
   return close;
 }

@@ -298,4 +298,88 @@ describe("the canvas", { skip: !on && "set SITE_KIT_BROWSER=1" }, () => {
     await s.page.mouse.click(a.x, a.y);
     assert.deepEqual(s.errors, []);
   });
+
+  test("the rest of the bar: a section holds what it is drawn round; the pen draws corners and curves; polygon and star from the group's list; a picture placed from a file (49)", async () => {
+    const all = (await s.state()).objects, left = Math.min(...all.map((o) => o.x)) - 60, top = Math.min(...all.map((o) => o.y));
+    await s.page.evaluate(([x, y]) => { const b = window.__studio.board, r = b.canvas.getBoundingClientRect(); b.view.k = 0.5; b.view.tx = r.width / 2 - x * 0.5; b.view.ty = r.height / 2 - y * 0.5; b.apply(); }, [left - 600, top + 400]);
+    await sleep(100);
+    // a rectangle, then a section drawn round it
+    const r0 = await s.emptyNear(left - 700, top + 300);
+    await s.press("r");
+    await s.drag(r0, { x: r0.x + 50, y: r0.y + 40 }, { steps: 4 });
+    const rect = (await s.waitObjects((o) => o.some((x) => x.type === "rect"), "a rectangle")).objects.find((x) => x.type === "rect");
+    const a = await s.emptyNear(left - 900, top + 100);
+    await s.press("Shift+s");
+    await s.drag(a, { x: a.x + 300, y: a.y + 300 }, { steps: 6 });
+    let st = await s.waitObjects((o) => o.some((x) => x.type === "section"), "a section");
+    const sec = st.objects.find((x) => x.type === "section");
+    assert.equal(st.objects.find((x) => x.id === rect.id).parent, sec.id, "the rectangle is the section's");
+    // moving the section moves what it holds
+    const lab = await s.page.evaluate((id) => { const r = document.querySelector(`[data-obj="${id}"] .sec-name`).getBoundingClientRect(); return { x: r.left + 10, y: r.top + r.height / 2 }; }, sec.id);
+    await s.drag(lab, { x: lab.x + 40, y: lab.y }, { steps: 5 });
+    st = await s.waitObjects((o) => o.find((x) => x.id === sec.id).x !== sec.x, "the section moved");
+    assert.equal(st.objects.find((x) => x.id === rect.id).x - rect.x, st.objects.find((x) => x.id === sec.id).x - sec.x);
+    // the pen: two corners and a curve, closed on its first point
+    await s.press("Escape");
+    const p0 = await s.emptyNear(left - 200, top + 250);
+    await s.press("p");
+    await s.page.mouse.click(p0.x, p0.y);
+    await s.page.mouse.click(p0.x + 60, p0.y);
+    await s.drag({ x: p0.x + 60, y: p0.y + 60 }, { x: p0.x + 90, y: p0.y + 80 }, { steps: 4 });
+    await s.page.mouse.click(p0.x, p0.y);
+    st = await s.waitObjects((o) => o.some((x) => x.type === "path" && x.tool === "pen"), "a pen path");
+    const pen = st.objects.find((x) => x.type === "path" && x.tool === "pen");
+    assert.match(pen.d, /C/, "a curve where it was dragged");
+    assert.match(pen.d, /Z$/, "closed");
+    // polygon and star from the shapes' chevron
+    for (const [tool, sides] of [["polygon", 3], ["star", 5]]) {
+      await s.page.click('#toolbar .tc[data-g="3"]');
+      await s.page.evaluate((label) => [...document.querySelectorAll("#ctx-menu button")].find((b) => b.textContent.includes(label)).click(), tool === "polygon" ? "Polygon" : "Star");
+      assert.equal((await s.state()).tool, tool);
+      const q = await s.emptyNear(left - 1100 + (tool === "star" ? 150 : 0), top - 100);
+      await s.drag(q, { x: q.x + 50, y: q.y + 50 }, { steps: 4 });
+      st = await s.waitObjects((o) => o.some((x) => x.type === tool), tool);
+      assert.equal(st.objects.find((x) => x.type === tool).sides, sides);
+      assert.equal(await s.page.evaluate(() => document.querySelector('#toolbar .tg[data-g="3"] .tl').dataset.tool), tool, "the group shows the tool used last");
+    }
+    // a picture from a file: uploaded to the canvas's assets, placed at its size
+    const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAIAAAABCAYAAAD0In+KAAAAEUlEQVR4nGP4z8DwHwQZGBgAJ/wF+3K+ZUsAAAAASUVORK5CYII=", "base64");
+    const chooser = s.page.waitForEvent("filechooser");
+    await s.press("Shift+Mod+k");
+    await (await chooser).setFiles({ name: "dot.png", mimeType: "image/png", buffer: png });
+    st = await s.waitObjects((o) => o.some((x) => x.type === "image"), "a picture");
+    const img = st.objects.find((x) => x.type === "image");
+    assert.match(img.src, /^assets\/.+\.png$/);
+    assert.equal(img.w / img.h, 2, "its own proportions");
+    assert.ok(existsSync(join(s.root, "design/studio/canvas", img.src)), "the file is in the canvas's assets");
+    assert.equal(await s.page.evaluate((id) => document.querySelector(`[data-obj="${id}"] img`).naturalWidth, img.id), 2, "and shown");
+    assert.deepEqual(s.changed(), [], "the site's own files untouched");
+  });
+
+  test("the project menu: this site, and «Add a site…» in the studio's own dialog (11)", async () => {
+    await s.page.click("#project-btn");
+    await s.page.waitForSelector("#ctx-menu:not([hidden]) button");
+    const items = await s.menu();
+    assert.ok(items.some((x) => x[0] === "Add a site…"), JSON.stringify(items));
+    await s.page.evaluate(() => [...document.querySelectorAll("#ctx-menu button")].find((b) => /Add a site/.test(b.textContent)).click());
+    await s.page.waitForSelector("#pj-root");
+    assert.equal(await s.page.evaluate(() => document.activeElement.id), "pj-root");
+    await s.press("Escape");
+    assert.equal(await s.page.locator("#pj-root").count(), 0);
+  });
+
+  test("the temporary board (?board=default) is never saved: moving round it writes no canvas file", async () => {
+    const files = () => { const d = join(s.root, "design/studio/canvas"); const out = []; const walk = (p) => { if (!existsSync(p)) return; for (const f of readdirSync(p, { withFileTypes: true })) f.isDirectory() ? walk(join(p, f.name)) : out.push(join(p, f.name).slice(d.length)); }; walk(d); return out.sort(); };
+    const before = files();
+    await s.open("?board=default");
+    await s.waitLive();
+    assert.equal(await s.page.evaluate(() => window.__studio.board.mode()), "board");
+    const fr = await s.frames();
+    assert.ok(fr.some((f) => f.kind === "board"), "round 2's frames");
+    await s.page.evaluate(() => { const b = window.__studio.board; b.zoomBy(0.8); b.setScrub(900, 700); });
+    await s.clickIn({ page: "", w: 1440 }, ".list__more .btn");
+    await s.press("Escape");
+    await sleep(400);
+    assert.deepEqual(files(), before);
+  });
 });

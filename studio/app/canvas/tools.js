@@ -82,7 +82,7 @@ export function initTools() {
 
   // ── images and videos: a file picker, then placed in the middle of the view ──
   const input = document.createElement("input");
-  input.type = "file"; input.accept = "image/*,video/*"; input.multiple = true; input.hidden = true;
+  input.type = "file"; input.id = "tool-file"; input.accept = "image/*,video/*"; input.multiple = true; input.hidden = true;
   document.body.appendChild(input);
   function pickFiles() { input.value = ""; input.click(); }
   input.addEventListener("change", () => { const r = cv.getBoundingClientRect(); C.placeFiles([...input.files], C.toCanvas(r.left + r.width / 2, r.top + r.height / 2)); });
