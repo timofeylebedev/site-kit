@@ -211,7 +211,7 @@ folders come from the CSS files' directories.
 
 **44. The chart and a strip of live frames that follow a drag.** The same test. Demo 6.
 
-**50. Motion and effects.** `studio/app/tokens/`. Test: «Tokens, round 3: the rest of the system (51) and motion
+**50. Motion and effects (partly done).** `studio/app/tokens/`. Test: «Tokens, round 3: the rest of the system (51) and motion
 (50)…». Demo 6 shows three things:
 
 - `--ease-out` is changed as a curve, and a hover is played with it.
