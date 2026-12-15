@@ -558,7 +558,10 @@ export function snapshotInPage({ probes, page }) {
     }
     if (p.kind === "component") {
       let els = []; try { els = [...document.querySelectorAll(p.selector)].slice(0, 6); } catch {}
-      return { found: els.length, values: els.map((el) => Object.fromEntries(p.props.map((pr) => [pr, val(el, pr)]))) };
+      // its first instance on screen is the one pictured (a request's pictures show a component too, not only elements)
+      const vis = els.find((el) => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0; });
+      if (vis) vis.setAttribute("data-sk-real", String(i));
+      return { found: els.length, shown: !!vis, values: els.map((el) => Object.fromEntries(p.props.map((pr) => [pr, val(el, pr)]))) };
     }
     if (p.kind === "structure") {
       const t = p.parentOf ? find(p.parentOf) : null;
@@ -684,11 +687,16 @@ async function requestIn({ S, deps, rest, options, now, id, rel, dir, shots, com
     const per = {};
     try {
       await Promise.all(sizes.map(async (z, zi) => {
-        const before = await snap(page, z, probes, { skip: ids });
+        // pictures at the smallest and the largest screen: each element or component instance now (the code as it
+        // is) and with the prototype, so Claude sees the change, not only its result
+        const edge = zi === 0 || zi === sizes.length - 1;
+        const slug = (page || "home").replace(/[^a-z0-9]+/gi, "-").replace(/^-|-$/g, "") || "home";
+        const named = (list, tail) => (edge ? (i) => (list[i].anchor || list[i].kind === "component" ? `${slug}--${list[i].op}-${i}--${z.w}x${z.h}${tail}.png` : null) : null);
+        const before = await snap(page, z, probes, { skip: ids, picture: named(probes, "--now") });
         if (!before) return;
         // a deleted or moved element's container is found in the code as it is, and named for the next loads
         const probes2 = probes.map((p, i) => (p.parentOf && before[i]?.parentAnchor ? { ...p, parent: before[i].parentAnchor, parentOf: null, from: p.parentOf } : p));
-        const pic = zi === 0 || zi === sizes.length - 1 ? (i) => (probes2[i].anchor ? `${(page || "home").replace(/[^a-z0-9]+/gi, "-").replace(/^-|-$/g, "") || "home"}--${probes2[i].op}-${i}--${z.w}x${z.h}.png` : null) : null;
+        const pic = named(probes2, "");
         const after = await snap(page, z, probes2, { picture: pic });
         if (!after) return;
         per[`${z.w}x${z.h}`] = { probes: probes2, before, after };
@@ -767,7 +775,7 @@ function requestMd(S, req, P, rel) {
     const pics = req.pictures.filter((p) => p.includes(`--${i.id}-`));
     return `### ${i.title} [${i.id}]
 
-${i.where ? `- Where: ${i.where}${i.moved ? ` (moved; ${i.moved})` : ""}\n` : ""}${(i.elements || []).map((e) => `- Element: ${e.name}${e.repeat ? `, ${e.repeat}` : ""} on /${e.page || ""} — written at ${e.src || "an unknown place"}${e.stale ? " (not confirmed in today's source)" : ""}\n`).join("")}${(i.changes || []).map((c) => `- \`${c.prop}\`: ${c.from ?? "(not set in this rule)"} → \`${c.to}\`${c.token ? ` (the token ${c.token})` : ""}${c.off ? " — off the system" : ""}\n`).join("")}${i.files?.length ? `- Files: ${i.files.join(", ")}\n` : ""}${i.code ? `- Clean code: ${i.code.replace(/\n/g, " ")}\n` : ""}${(i.notes || []).map((n) => `- Note: ${n}\n`).join("")}${vals.length ? `- In the browser (now → with the prototype):\n${vals.map((v) => `  - ${v}`).join("\n")}\n` : ""}${pics.length ? `- Pictures (with the prototype): ${pics.map((p) => `[${p.split("/").pop()}](${p})`).join(" · ")}\n` : ""}${op ? `- The op: \`${JSON.stringify(op).slice(0, 600)}\`\n` : ""}`;
+${i.where ? `- Where: ${i.where}${i.moved ? ` (moved; ${i.moved})` : ""}\n` : ""}${(i.elements || []).map((e) => `- Element: ${e.name}${e.repeat ? `, ${e.repeat}` : ""} on /${e.page || ""} — written at ${e.src || "an unknown place"}${e.stale ? " (not confirmed in today's source)" : ""}\n`).join("")}${(i.changes || []).map((c) => `- \`${c.prop}\`: ${c.from ?? "(not set in this rule)"} → \`${c.to}\`${c.token ? ` (the token ${c.token})` : ""}${c.off ? " — off the system" : ""}\n`).join("")}${i.files?.length ? `- Files: ${i.files.join(", ")}\n` : ""}${i.code ? `- Clean code: ${i.code.replace(/\n/g, " ")}\n` : ""}${(i.notes || []).map((n) => `- Note: ${n}\n`).join("")}${vals.length ? `- In the browser (now → with the prototype):\n${vals.map((v) => `  - ${v}`).join("\n")}\n` : ""}${pics.length ? `- Pictures (now → with the prototype): ${pics.map((p) => `[${p.split("/").pop()}](${p})`).join(" · ")}\n` : ""}${op ? `- The op: \`${JSON.stringify(op).slice(0, 600)}\`\n` : ""}`;
   }).join("\n");
   return `# Make it real: ${req.id}
 

@@ -60,10 +60,20 @@ describe("the Data tab", { skip }, () => {
     // the plan says the studio writes it; then it is written
     const plan = await s.page.evaluate(async () => (await fetch(window.__studio.app.route + "api/real/plan")).json());
     assert.deepEqual(plan.items.map((i) => [i.group, i.writes]), [["data", "studio"]]);
-    const r = await s.page.evaluate(async () => (await fetch(window.__studio.app.route + "api/real/start", { method: "POST", headers: { "content-type": "application/json" }, body: "{}" })).json());
+    // through the dialog, as Tim does it: it says what the studio writes (a data cell, not a token) and then writes it
+    const answers = [];
+    s.page.on("response", async (res) => { if (/\/api\/real\/start$/.test(res.url())) answers.push(await res.json().catch(() => null)); });
+    await s.page.evaluate(() => window.__studio.app.real.open());
+    await s.page.waitForSelector(".rdialog .ritem input");
+    assert.match(await s.page.innerText(".rdialog .rsplit"), /Written now by the studio 1 data cell, into items\.json \(only those cells\): one step/);
+    await s.page.click('.rdialog [data-act="go"]');
+    await s.page.waitForFunction(() => window.__studio.app.real.state().stage === "done", null, { timeout: 15000 });
+    assert.match(await s.page.innerText(".rdialog .rsteps"), /Written by the studio: 1 data cell in items\.json[\s\S]*Made real: 1 data cell/);
+    const r = answers[0];
     assert.equal(r.ok, true, JSON.stringify(r));
     assert.deepEqual(r.data.removed, [op.id]);
     assert.equal(r.request, null, "nothing for Claude");
+    await s.page.evaluate(() => window.__studio.app.real.close());
     assert.equal(readFileSync(join(s.root, "src/data/items.json"), "utf8"), original.replace('"name": "Kenya Kisii"', '"name": "Kenya Kisii AA"'), "one value written, the rest of the file as it was");
     await s.page.waitForFunction(() => window.__studio.proto.ops.length === 0, null, { timeout: 5000 });
     assert.deepEqual(s.errors, []);

@@ -62,4 +62,23 @@ describe("make it real, round 3", { skip }, () => {
     await s.page.evaluate(() => window.__studio.app.real.close());
     assert.deepEqual(s.errors, []);
   });
+
+  test("a component's change has pictures in its request: an instance now and with the prototype", { timeout: 180000 }, async () => {
+    const id = await s.page.evaluate(async () => {
+      const { app } = window.__studio;
+      await app.proto.edit({ kind: "style", scope: "component", rule: { selector: ".hero__label", file: "src/styles/sections/home.css", line: 6, at: [] }, props: { "letter-spacing": { value: "0.2em" } } }, { label: "Hero labels wider", by: "Tim" });
+      return app.proto.ops.at(-1).id;
+    });
+    const made = await s.page.evaluate(async (ids) => (await fetch(window.__studio.app.route + "api/real/start", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ ids }) })).json(), [id]);
+    assert.ok(made.ok && made.request?.dir, JSON.stringify(made).slice(0, 300));
+    const req = JSON.parse(read(`${made.request.dir}/request.json`));
+    const mine = req.pictures.filter((p) => p.includes(`--${id}-`));
+    assert.ok(mine.some((p) => p.endsWith("--now.png")), `a picture of an instance now: ${mine.join(", ")}`);
+    assert.ok(mine.some((p) => !p.endsWith("--now.png")), `and with the prototype: ${mine.join(", ")}`);
+    for (const p of mine) assert.ok(existsSync(join(s.root, made.request.dir, p)), p);
+    assert.match(read(`${made.request.dir}/request.md`), new RegExp(`Pictures \\(now → with the prototype\\): .*${id}`));
+    console.log(`  ${mine.length} pictures for the component's change: ${mine.map((p) => p.split("/").pop()).join(", ")}`);
+    await s.page.evaluate((ids) => window.__studio.proto.remove(ids), [id]);
+    assert.deepEqual(s.errors, []);
+  });
 });

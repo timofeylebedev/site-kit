@@ -204,7 +204,13 @@ function drawDialog() {
   const scroll = body.scrollTop;
   const sent = sentIds();
   const P = picked(), studio = P.filter((i) => i.writes === "studio"), claude = P.filter((i) => i.writes !== "studio");
-  const tokenFiles = [...new Set(studio.flatMap((i) => (i.edits || []).map((e) => e.file.split("/").pop())))];
+  const tokS = studio.filter((i) => i.group !== "data"), dataS = studio.filter((i) => i.group === "data");
+  const tokenFiles = [...new Set(tokS.flatMap((i) => (i.edits || []).map((e) => e.file.split("/").pop())))];
+  const dataFiles = [...new Set(dataS.map((i) => String(i.where || "").replace(/ \(.*$/, "").split("/").pop()).filter(Boolean))];
+  const studioSays = [
+    tokS.length ? `${plural(tokS.length, "token change")}, into ${tokenFiles.map((f) => `<code>${esc(f)}</code>`).join(" and ") || "the tokens' files"} through the site's tokens build` : "",
+    dataS.length ? `${plural(dataS.length, "data cell")}, into ${dataFiles.map((f) => `<code>${esc(f)}</code>`).join(" and ") || "the data's sources"} (only those cells)` : "",
+  ].filter(Boolean);
   if (!items().length) {
     body.innerHTML = `<p class="rempty">Nothing to make real: the prototype is empty${kept.length ? "" : " and no option is kept"}.</p>`;
     foot.innerHTML = `<button type="button" class="btn" data-act="close">Close</button>`;
@@ -212,7 +218,7 @@ function drawDialog() {
     return;
   }
   body.innerHTML = `<div class="rsplit">
-      <p><b class="rk rk--studio">Written now by the studio</b> ${studio.length ? `${plural(studio.length, "token change")}, into ${tokenFiles.map((f) => `<code>${esc(f)}</code>`).join(" and ") || "the tokens' files"} through the site's tokens build: one step, <kbd>⌘Z</kbd> undoes it.` : "nothing (no token change is picked)."}</p>
+      <p><b class="rk rk--studio">Written now by the studio</b> ${studioSays.length ? `${studioSays.join("; ")}: one step, <kbd>⌘Z</kbd> undoes it.` : "nothing (no token change or data cell is picked)."}</p>
       <p><b class="rk rk--claude">Sent to Claude as a request</b> ${claude.length ? `${plural(claude.length, "change")}: Claude writes the clean code in the site's templates, data and stylesheets; the studio checks it in the browser, and only then do they leave the prototype.` : "nothing."}</p>
       <p class="rsplit__keep">Unticked items stay in the prototype, as they are.</p>
     </div>
@@ -251,10 +257,12 @@ function drawDialog() {
 async function start() {
   const P = picked(); if (!P.length) return;
   const tok = P.filter((i) => i.writes === "studio").map((i) => i.id), rest = P.filter((i) => i.writes !== "studio").map((i) => i.id);
+  const nData = P.filter((i) => i.writes === "studio" && i.group === "data").length, nTok = tok.length - nData;
+  const what = [nTok ? plural(nTok, "token change") : "", nData ? plural(nData, "data cell") : ""].filter(Boolean).join(" and ");
   const t0 = performance.now();
   dlg.stage = "run"; dlg.t0 = t0;
   dlg.steps = [
-    { key: "tokens", state: tok.length ? "run" : "skip", text: tok.length ? `Writing ${plural(tok.length, "token change")} through the site's tokens build…` : "No token change picked" },
+    { key: "tokens", state: tok.length ? "run" : "skip", text: tok.length ? `Writing ${what}${nTok ? " through the site's tokens build" : " into their sources"}…` : "No token change or data cell picked" },
     { key: "request", state: rest.length ? "todo" : "skip", text: rest.length ? `The request for Claude: ${plural(rest.length, "change")}, with pictures` : "Nothing for Claude" },
     { key: "wait", state: "todo", text: rest.length ? "Waiting for Claude" : "Done" },
   ];
@@ -264,14 +272,18 @@ async function start() {
   if (tok.length) {
     const r = await api("real/start", { ids: tok });
     if (!dlg) return;
-    if (!r.ok) return fail("tokens", "The site's tokens build refused the token changes: nothing was written, nothing was sent", r.message || r.error);
-    await tokensWritten(r);
-    const files = [...new Set((r.tokens?.written || []).map((w) => w.file))];
-    Object.assign(step("tokens"), { state: "done", ms: performance.now() - t0, text: `Tokens written by the studio: ${plural(r.tokens?.written?.length || 0, "value")} in ${files.map((f) => f.split("/").pop()).join(" and ") || "the tokens' files"}` });
+    if (!r.ok) return fail("tokens", nTok ? "The site's tokens build refused the token changes: nothing was written, nothing was sent" : "The data cells were not written: nothing was sent", r.message || r.error);
+    if (nTok) await tokensWritten(r);
+    const files = [...new Set([...(r.tokens?.written || []), ...(r.data?.written || [])].map((w) => w.file))];
+    const nVal = (r.tokens?.written?.length || 0), nCell = (r.data?.written?.length || 0);
+    const said = [nVal ? plural(nVal, "token value") : "", nCell ? plural(nCell, "data cell") : ""].filter(Boolean).join(" and ") || "nothing";
+    Object.assign(step("tokens"), { state: "done", ms: performance.now() - t0, text: `Written by the studio: ${said} in ${files.map((f) => f.split("/").pop()).join(" and ") || "the site's files"}` });
+    // a cell the studio could not write after all stays in the prototype: say so (it can go to Claude next time)
+    if (r.data?.refused?.length) Object.assign(step("tokens"), { detail: r.data.refused.map((x) => `${x.id}: ${x.reason}`).join("\n") });
     if (!rest.length) {
-      Object.assign(step("wait"), { state: "done", text: `Made real: ${plural(tok.length, "token change")}` });
+      Object.assign(step("wait"), { state: "done", text: `Made real: ${what}` });
       dlg.stage = "done"; drawDialog();
-      toast(`Made real: ${plural(tok.length, "change")} (tokens, written by the studio)`);
+      toast(`Made real: ${plural(tok.length, "change")} (${nTok && nData ? "tokens and data" : nData ? "data" : "tokens"}, written by the studio)`);
       return;
     }
   }
