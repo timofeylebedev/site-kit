@@ -92,7 +92,7 @@ async function sheetOf(root, shots, file, { elements = false, dpr = 1 } = {}) {
 export const COMMANDS = { comments: "comments", reply: "comments", done: "comments", resolve: "comments", comment: "comments",
   option: "drafts", options: "drafts", draft: "drafts", page: "drafts", keep: "drafts", discard: "drafts", need: "drafts",
   real: "real", proto: "proto", style: "proto", token: "proto", text: "proto", hovercheck: "hovercheck",
-  start: "start", history: "history", restore: "history", canvas: "canvas" };
+  start: "start", history: "history", restore: "history", canvas: "canvas", projects: "projects" };
 
 export async function run(args, cfg) {
   const [sub, ...rest] = args;
