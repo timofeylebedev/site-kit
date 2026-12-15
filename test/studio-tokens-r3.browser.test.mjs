@@ -22,7 +22,10 @@ const until = async (fn, ms = 20000) => { const t0 = Date.now(); while (!(await 
 async function open(viewport = { width: 1600, height: 1000 }) {
   const site = systemSite();
   execFileSync(process.execPath, ["build/tokens.mjs"], { cwd: site.root });
-  return openStudio({ site, viewport });
+  const s = await openStudio({ site, viewport });
+  // the evidence pictures at dpr 2, as on a Retina screen (the harness's context is dpr 1)
+  if (SHOTS) { const cdp = await s.context.newCDPSession(s.page); await cdp.send("Emulation.setDeviceMetricsOverride", { width: viewport.width, height: viewport.height, deviceScaleFactor: 2, mobile: false }); }
+  return s;
 }
 /** a value read in one of the strip's frames: fn(doc) in the frame of that width */
 const inStrip = (page, w, fn, arg) => page.evaluate(([w, src, arg]) => {
