@@ -1,0 +1,718 @@
+{
+ "at": "2026-12-15T18:22:41.966Z",
+ "url": "http://localhost:5181/",
+ "summary": {
+  "frames": 1,
+  "elements": 1184,
+  "tested": 1205,
+  "hover": 304,
+  "click": 279,
+  "covered": 571,
+  "fails": 1883,
+  "byKind": {
+   "hover": 901,
+   "click": 926,
+   "scroll": 56
+  },
+  "wheel": {
+   "tried": 78,
+   "ok": 22
+  },
+  "ms": 114057,
+  "errors": []
+ },
+ "results": [
+  {
+   "page": "catalog/",
+   "w": 390,
+   "h": 844,
+   "tested": 1205,
+   "hover": 304,
+   "click": 279,
+   "covered": 571,
+   "moving": 0,
+   "wheel": {
+    "tried": 78,
+    "ok": 22
+   },
+   "fails": [
+    {
+     "kind": "hover",
+     "el": "img",
+     "key": "1.1.4.0.0.6.2.0.0.0.1",
+     "at": [
+      195,
+      765
+     ],
+     "want": {
+      "left": 708,
+      "top": 631,
+      "width": 213,
+      "height": 266
+     },
+     "got": {
+      "left": 715,
+      "top": 638,
+      "width": 115,
+      "height": 12
+     },
+     "scrollY": 0
+    },
+    {
+     "kind": "click",
+     "el": "img",
+     "key": "1.1.4.0.0.6.2.0.0.0.1",
+     "at": [
+      195,
+      765
+     ],
+     "got": "a.card__link «Кения Найваша ПБ»",
+     "scrollY": 0
+    },
+    {
+     "kind": "hover",
+     "el": "div.card__top «Кения Найваша ПБ»",
+     "key": "1.1.4.0.0.6.2.0.1",
+     "at": [
+      54,
+      691
+     ],
+     "want": {
+      "left": 708,
+      "top": 631,
+      "width": 213,
+      "height": 29
+     },
+     "got": {
+      "left": 715,
+      "top": 638,
+      "width": 115,
+      "height": 12
+     },
+     "scrollY": 0
+    },
+    {
+     "kind": "click",
+     "el": "div.card__top «Кения Найваша ПБ»",
+     "key": "1.1.4.0.0.6.2.0.1",
+     "at": [
+      54,
+      691
+     ],
+     "got": "a.card__link «Кения Найваша ПБ»",
+     "scrollY": 0
+    },
+    {
+     "kind": "hover",
+     "el": "h2.card__title «Кения Найваша ПБ»",
+     "key": "1.1.4.0.0.6.2.0.1.0",
+     "at": [
+      235,
+      701
+     ],
+     "want": {
+      "left": 715,
+      "top": 638,
+      "width": 176,
+      "height": 13
+     },
+     "got": {
+      "left": 715,
+      "top": 638,
+      "width": 115,
+      "height": 12
+     },
+     "scrollY": 0
+    },
+    {
+     "kind": "click",
+     "el": "h2.card__title «Кения Найваша ПБ»",
+     "key": "1.1.4.0.0.6.2.0.1.0",
+     "at": [
+      235,
+      701
+     ],
+     "got": "a.card__link «Кения Найваша ПБ»",
+     "scrollY": 0
+    },
+    {
+     "kind": "hover",
+     "el": "svg.i-on",
+     "key": "1.1.4.0.0.6.2.0.1.1.1",
+     "at": [
+      348,
+      710
+     ],
+     "want": {
+      "left": 898,
+      "top": 638,
+      "width": 14,
+      "height": 14
+     },
+     "got": {
+      "left": 899,
+      "top": 640,
+      "width": 13,
+      "height": 11
+     },
+     "scrollY": 0
+    },
+    {
+     "kind": "click",
+     "el": "svg.i-on",
+     "key": "1.1.4.0.0.6.2.0.1.1.1",
+     "at": [
+      348,
+      710
+     ],
+     "got": "use",
+     "scrollY": 0
+    },
+    {
+     "kind": "scroll",
+     "el": "li «Передадим в доставку в Чт, 17 де»",
+     "now": "div.filters__bar «Подобрать кофе СортировкаПопуляр»",
+     "at": [
+      253,
+      71
+     ],
+     "scrolled": 200,
+     "want": {
+      "left": 708,
+      "top": 254,
+      "width": 213,
+      "height": 177
+     },
+     "got": {
+      "left": 818,
+      "top": 258,
+      "width": 102,
+      "height": 40
+     },
+     "stale": true
+    },
+    {
+     "kind": "scroll",
+     "el": "span.filter__value «Популярные»",
+     "now": "form.filters «Подобрать кофе СортировкаПопуляр»",
+     "at": [
+      95,
+      356
+     ],
+     "scrolled": 200,
+     "want": {
+      "left": 708,
+      "top": 254,
+      "width": 213,
+      "height": 242
+     },
+     "got": {
+      "left": 718,
+      "top": 428,
+      "width": 72,
+      "height": 10
+     },
+     "stale": true
+    },
+    {
+     "kind": "scroll",
+     "el": "span.filter__value «9 стран»",
+     "now": "div.col «Каталог До обжарки менее 13 часо»",
+     "at": [
+      95,
+      473
+     ],
+     "scrolled": 200,
+     "want": {
+      "left": 708,
+      "top": 138,
+      "width": 213,
+      "height": 9980
+     },
+     "got": {
+      "left": 718,
+      "top": 498,
+      "width": 72,
+      "height": 10
+     },
+     "stale": true
+    },
+    {
+     "kind": "scroll",
+     "el": "input.box",
+     "now": "img",
+     "at": [
+      160,
+      590
+     ],
+     "scrolled": 200,
+     "want": {
+      "left": 708,
+      "top": 511,
+      "width": 213,
+      "height": 266
+     },
+     "got": {
+      "left": 787,
+      "top": 568,
+      "width": 12,
+      "height": 12
+     },
+     "stale": true
+    },
+    {
+     "kind": "hover",
+     "el": "form.buy «200 г1 кг 200 г1 кг 1 180 ₽»",
+     "key": "1.1.4.0.0.6.2.0.2",
+     "at": [
+      195,
+      359
+     ],
+     "want": {
+      "left": 708,
+      "top": 403,
+      "width": 213,
+      "height": 63
+     },
+     "got": {
+      "left": 715,
+      "top": 208,
+      "width": 115,
+      "height": 12
+     },
+     "scrollY": 717
+    },
+    {
+     "kind": "click",
+     "el": "form.buy «200 г1 кг 200 г1 кг 1 180 ₽»",
+     "key": "1.1.4.0.0.6.2.0.2",
+     "at": [
+      195,
+      359
+     ],
+     "got": "a.card__link «Кения Найваша ПБ»",
+     "scrollY": 717
+    },
+    {
+     "kind": "hover",
+     "el": "svg.buy__chevron",
+     "key": "1.1.4.0.0.6.2.0.2.2.2",
+     "at": [
+      136,
+      387
+     ],
+     "want": {
+      "left": 772,
+      "top": 446,
+      "width": 12,
+      "height": 12
+     },
+     "got": {
+      "left": 708,
+      "top": 438,
+      "width": 106,
+      "height": 29
+     },
+     "scrollY": 717
+    },
+    {
+     "kind": "click",
+     "el": "svg.buy__chevron",
+     "key": "1.1.4.0.0.6.2.0.2.2.2",
+     "at": [
+      136,
+      387
+     ],
+     "got": "select.buy__select «200 г1 кг»",
+     "scrollY": 717
+    },
+    {
+     "kind": "click",
+     "el": "svg",
+     "key": "1.1.4.0.0.6.2.0.2.3.0",
+     "at": [
+      254,
+      385
+     ],
+     "got": "use",
+     "scrollY": 717
+    },
+    {
+     "kind": "hover",
+     "el": "dl.props «Плотность2 из 5Кислотность4,5 из»",
+     "key": "1.1.4.0.0.6.2.1",
+     "at": [
+      54,
+      422
+     ],
+     "want": {
+      "left": 708,
+      "top": 466,
+      "width": 213,
+      "height": 65
+     },
+     "got": {
+      "left": 715,
+      "top": 208,
+      "width": 115,
+      "height": 12
+     },
+     "scrollY": 717
+    },
+    {
+     "kind": "click",
+     "el": "dl.props «Плотность2 из 5Кислотность4,5 из»",
+     "key": "1.1.4.0.0.6.2.1",
+     "at": [
+      54,
+      422
+     ],
+     "got": "a.card__link «Кения Найваша ПБ»",
+     "scrollY": 717
+    },
+    {
+     "kind": "hover",
+     "el": "div.props__row «Плотность2 из 5»",
+     "key": "1.1.4.0.0.6.2.1.0",
+     "at": [
+      124,
+      429
+     ],
+     "want": {
+      "left": 708,
+      "top": 476,
+      "width": 213,
+      "height": 10
+     },
+     "got": {
+      "left": 715,
+      "top": 208,
+      "width": 115,
+      "height": 12
+     },
+     "scrollY": 717
+    },
+    {
+     "kind": "click",
+     "el": "div.props__row «Плотность2 из 5»",
+     "key": "1.1.4.0.0.6.2.1.0",
+     "at": [
+      124,
+      429
+     ],
+     "got": "a.card__link «Кения Найваша ПБ»",
+     "scrollY": 717
+    },
+    {
+     "kind": "hover",
+     "el": "dt «Плотность»",
+     "key": "1.1.4.0.0.6.2.1.0.0",
+     "at": [
+      52,
+      436
+     ],
+     "want": {
+      "left": 708,
+      "top": 476,
+      "width": 41,
+      "height": 10
+     },
+     "got": {
+      "left": 715,
+      "top": 208,
+      "width": 115,
+      "height": 12
+     },
+     "scrollY": 717
+    },
+    {
+     "kind": "click",
+     "el": "dt «Плотность»",
+     "key": "1.1.4.0.0.6.2.1.0.0",
+     "at": [
+      52,
+      436
+     ],
+     "got": "a.card__link «Кения Найваша ПБ»",
+     "scrollY": 717
+    },
+    {
+     "kind": "hover",
+     "el": "i",
+     "key": "1.1.4.0.0.6.2.1.0.1.0.0",
+     "at": [
+      212,
+      436
+     ],
+     "want": {
+      "left": 814,
+      "top": 480,
+      "width": 20,
+      "height": 2
+     },
+     "got": {
+      "left": 715,
+      "top": 208,
+      "width": 115,
+      "height": 12
+     },
+     "scrollY": 717
+    },
+    {
+     "kind": "click",
+     "el": "i",
+     "key": "1.1.4.0.0.6.2.1.0.1.0.0",
+     "at": [
+      212,
+      436
+     ],
+     "got": "a.card__link «Кения Найваша ПБ»",
+     "scrollY": 717
+    },
+    {
+     "kind": "hover",
+     "el": "i",
+     "key": "1.1.4.0.0.6.2.1.0.1.0.1",
+     "at": [
+      248,
+      436
+     ],
+     "want": {
+      "left": 835,
+      "top": 480,
+      "width": 20,
+      "height": 2
+     },
+     "got": {
+      "left": 715,
+      "top": 208,
+      "width": 115,
+      "height": 12
+     },
+     "scrollY": 717
+    },
+    {
+     "kind": "click",
+     "el": "i",
+     "key": "1.1.4.0.0.6.2.1.0.1.0.1",
+     "at": [
+      248,
+      436
+     ],
+     "got": "a.card__link «Кения Найваша ПБ»",
+     "scrollY": 717
+    },
+    {
+     "kind": "hover",
+     "el": "i",
+     "key": "1.1.4.0.0.6.2.1.0.1.0.2",
+     "at": [
+      283,
+      436
+     ],
+     "want": {
+      "left": 857,
+      "top": 480,
+      "width": 20,
+      "height": 2
+     },
+     "got": {
+      "left": 715,
+      "top": 208,
+      "width": 115,
+      "height": 12
+     },
+     "scrollY": 717
+    },
+    {
+     "kind": "scroll",
+     "el": "i",
+     "now": "h2.card__title «Вьетнам Куа Мон»",
+     "at": [
+      319,
+      436
+     ],
+     "scrolled": 200,
+     "want": {
+      "left": 715,
+      "top": 471,
+      "width": 176,
+      "height": 13
+     },
+     "got": {
+      "left": 715,
+      "top": 208,
+      "width": 115,
+      "height": 12
+     },
+     "stale": true
+    },
+    {
+     "kind": "scroll",
+     "el": "i",
+     "now": "img",
+     "at": [
+      319,
+      486
+     ],
+     "scrolled": 200,
+     "want": {
+      "left": 708,
+      "top": 464,
+      "width": 213,
+      "height": 266
+     },
+     "got": {
+      "left": 715,
+      "top": 208,
+      "width": 115,
+      "height": 12
+     },
+     "stale": true
+    },
+    {
+     "kind": "scroll",
+     "el": "i",
+     "now": "svg.i-on",
+     "at": [
+      355,
+      357
+     ],
+     "scrolled": 200,
+     "want": {
+      "left": 898,
+      "top": 424,
+      "width": 14,
+      "height": 14
+     },
+     "got": {
+      "left": 715,
+      "top": 161,
+      "width": 107,
+      "height": 12
+     },
+     "stale": true
+    },
+    {
+     "kind": "scroll",
+     "el": "i",
+     "now": "img",
+     "at": [
+      355,
+      407
+     ],
+     "scrolled": 200,
+     "want": {
+      "left": 708,
+      "top": 416,
+      "width": 213,
+      "height": 266
+     },
+     "got": {
+      "left": 715,
+      "top": 161,
+      "width": 107,
+      "height": 12
+     },
+     "stale": true
+    },
+    {
+     "kind": "scroll",
+     "el": "i",
+     "now": "svg.i-on",
+     "at": [
+      355,
+      278
+     ],
+     "scrolled": 200,
+     "want": {
+      "left": 898,
+      "top": 377,
+      "width": 14,
+      "height": 14
+     },
+     "got": {
+      "left": 715,
+      "top": 114,
+      "width": 143,
+      "height": 12
+     },
+     "stale": true
+    },
+    {
+     "kind": "scroll",
+     "el": "i",
+     "now": "img",
+     "at": [
+      355,
+      328
+     ],
+     "scrolled": 200,
+     "want": {
+      "left": 708,
+      "top": 369,
+      "width": 213,
+      "height": 266
+     },
+     "got": {
+      "left": 715,
+      "top": 114,
+      "width": 143,
+      "height": 12
+     },
+     "stale": true
+    },
+    {
+     "kind": "scroll",
+     "el": "dt «Кислотность»",
+     "now": "img",
+     "at": [
+      59,
+      225
+     ],
+     "scrolled": 200,
+     "want": {
+      "left": 708,
+      "top": 322,
+      "width": 213,
+      "height": 266
+     },
+     "got": {
+      "left": 715,
+      "top": 66,
+      "width": 115,
+      "height": 12
+     },
+     "stale": true
+    },
+    {
+     "kind": "scroll",
+     "el": "i",
+     "now": "img",
+     "at": [
+      248,
+      275
+     ],
+     "scrolled": 200,
+     "want": {
+      "left": 708,
+      "top": 322,
+      "width": 213,
+      "height": 266
+     },
+     "got": {
+      "left": 715,
+      "top": 66,
+      "width": 115,
+      "height": 12
+     },
+     "stale": true
+    }
+   ],
+   "elements": 1184,
+   "ms": 113777,
+   "failCount": 1883
+  }
+ ],
+ "note": "Round 2 (site-kit v0.2.1, unchanged) under studio/hovercheck.mjs. Each frame keeps its first 12 failures of each kind."
+}

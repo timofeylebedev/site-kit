@@ -1,0 +1,1947 @@
+{
+ "at": "2026-12-15T18:20:26.882Z",
+ "url": "http://127.0.0.1:41239/",
+ "summary": {
+  "frames": 6,
+  "elements": 232,
+  "tested": 234,
+  "hover": 163,
+  "click": 163,
+  "covered": 38,
+  "fails": 169,
+  "byKind": {
+   "hover": 71,
+   "click": 71,
+   "scroll": 27
+  },
+  "wheel": {
+   "tried": 27,
+   "ok": 0
+  },
+  "ms": 8344,
+  "errors": []
+ },
+ "results": [
+  {
+   "page": "",
+   "w": 390,
+   "h": 844,
+   "tested": 54,
+   "hover": 30,
+   "click": 30,
+   "covered": 7,
+   "moving": 0,
+   "wheel": {
+    "tried": 9,
+    "ok": 0
+   },
+   "fails": [
+    {
+     "kind": "hover",
+     "el": "article.card «Kenya Kisii Blackcurrant, tomato»",
+     "key": "1.1.1.0.1.0",
+     "at": [
+      54,
+      446
+     ],
+     "want": {
+      "left": 708,
+      "top": 480,
+      "width": 213,
+      "height": 65
+     },
+     "got": {
+      "left": 718,
+      "top": 490,
+      "width": 88,
+      "height": 14
+     },
+     "scrollY": 0
+    },
+    {
+     "kind": "click",
+     "el": "article.card «Kenya Kisii Blackcurrant, tomato»",
+     "key": "1.1.1.0.1.0",
+     "at": [
+      54,
+      446
+     ],
+     "got": "a.card__link «Kenya Kisii»",
+     "scrollY": 0
+    },
+    {
+     "kind": "hover",
+     "el": "h3.card__name «Kenya Kisii»",
+     "key": "1.1.1.0.1.0.0",
+     "at": [
+      195,
+      464
+     ],
+     "want": {
+      "left": 718,
+      "top": 491,
+      "width": 192,
+      "height": 14
+     },
+     "got": {
+      "left": 718,
+      "top": 490,
+      "width": 88,
+      "height": 14
+     },
+     "scrollY": 0
+    },
+    {
+     "kind": "click",
+     "el": "h3.card__name «Kenya Kisii»",
+     "key": "1.1.1.0.1.0.0",
+     "at": [
+      195,
+      464
+     ],
+     "got": "a.card__link «Kenya Kisii»",
+     "scrollY": 0
+    },
+    {
+     "kind": "hover",
+     "el": "p.card__note «Blackcurrant, tomato, bright»",
+     "key": "1.1.1.0.1.0.1",
+     "at": [
+      195,
+      491
+     ],
+     "want": {
+      "left": 718,
+      "top": 509,
+      "width": 192,
+      "height": 11
+     },
+     "got": {
+      "left": 718,
+      "top": 490,
+      "width": 88,
+      "height": 14
+     },
+     "scrollY": 0
+    },
+    {
+     "kind": "click",
+     "el": "p.card__note «Blackcurrant, tomato, bright»",
+     "key": "1.1.1.0.1.0.1",
+     "at": [
+      195,
+      491
+     ],
+     "got": "a.card__link «Kenya Kisii»",
+     "scrollY": 0
+    },
+    {
+     "kind": "hover",
+     "el": "span.card__price «890 ₽»",
+     "key": "1.1.1.0.1.0.2",
+     "at": [
+      195,
+      517
+     ],
+     "want": {
+      "left": 718,
+      "top": 524,
+      "width": 192,
+      "height": 11
+     },
+     "got": {
+      "left": 718,
+      "top": 490,
+      "width": 88,
+      "height": 14
+     },
+     "scrollY": 0
+    },
+    {
+     "kind": "click",
+     "el": "span.card__price «890 ₽»",
+     "key": "1.1.1.0.1.0.2",
+     "at": [
+      195,
+      517
+     ],
+     "got": "a.card__link «Kenya Kisii»",
+     "scrollY": 0
+    },
+    {
+     "kind": "hover",
+     "el": "article.card.card--special «Ethiopia Bekele Jasmine, peach, »",
+     "key": "1.1.1.0.1.1",
+     "at": [
+      54,
+      567
+     ],
+     "want": {
+      "left": 708,
+      "top": 553,
+      "width": 213,
+      "height": 65
+     },
+     "got": {
+      "left": 718,
+      "top": 563,
+      "width": 120,
+      "height": 14
+     },
+     "scrollY": 0
+    },
+    {
+     "kind": "click",
+     "el": "article.card.card--special «Ethiopia Bekele Jasmine, peach, »",
+     "key": "1.1.1.0.1.1",
+     "at": [
+      54,
+      567
+     ],
+     "got": "a.card__link «Ethiopia Bekele»",
+     "scrollY": 0
+    },
+    {
+     "kind": "hover",
+     "el": "h3.card__name «Ethiopia Bekele»",
+     "key": "1.1.1.0.1.1.0",
+     "at": [
+      259,
+      576
+     ],
+     "want": {
+      "left": 718,
+      "top": 563,
+      "width": 192,
+      "height": 14
+     },
+     "got": {
+      "left": 718,
+      "top": 563,
+      "width": 120,
+      "height": 14
+     },
+     "scrollY": 0
+    },
+    {
+     "kind": "click",
+     "el": "h3.card__name «Ethiopia Bekele»",
+     "key": "1.1.1.0.1.1.0",
+     "at": [
+      259,
+      576
+     ],
+     "got": "a.card__link «Ethiopia Bekele»",
+     "scrollY": 0
+    },
+    {
+     "kind": "hover",
+     "el": "p.card__note «Jasmine, peach, light»",
+     "key": "1.1.1.0.1.1.1",
+     "at": [
+      195,
+      613
+     ],
+     "want": {
+      "left": 718,
+      "top": 581,
+      "width": 192,
+      "height": 11
+     },
+     "got": {
+      "left": 718,
+      "top": 563,
+      "width": 120,
+      "height": 14
+     },
+     "scrollY": 0
+    },
+    {
+     "kind": "click",
+     "el": "p.card__note «Jasmine, peach, light»",
+     "key": "1.1.1.0.1.1.1",
+     "at": [
+      195,
+      613
+     ],
+     "got": "a.card__link «Ethiopia Bekele»",
+     "scrollY": 0
+    },
+    {
+     "kind": "hover",
+     "el": "span.card__price «940 ₽»",
+     "key": "1.1.1.0.1.1.2",
+     "at": [
+      195,
+      638
+     ],
+     "want": {
+      "left": 718,
+      "top": 597,
+      "width": 192,
+      "height": 11
+     },
+     "got": {
+      "left": 718,
+      "top": 563,
+      "width": 120,
+      "height": 14
+     },
+     "scrollY": 0
+    },
+    {
+     "kind": "click",
+     "el": "span.card__price «940 ₽»",
+     "key": "1.1.1.0.1.1.2",
+     "at": [
+      195,
+      638
+     ],
+     "got": "a.card__link «Ethiopia Bekele»",
+     "scrollY": 0
+    },
+    {
+     "kind": "hover",
+     "el": "article.card «Brazil Santa Maria Nuts, cocoa, »",
+     "key": "1.1.1.0.1.2",
+     "at": [
+      54,
+      688
+     ],
+     "want": {
+      "left": 708,
+      "top": 626,
+      "width": 213,
+      "height": 65
+     },
+     "got": {
+      "left": 718,
+      "top": 635,
+      "width": 144,
+      "height": 14
+     },
+     "scrollY": 0
+    },
+    {
+     "kind": "click",
+     "el": "article.card «Brazil Santa Maria Nuts, cocoa, »",
+     "key": "1.1.1.0.1.2",
+     "at": [
+      54,
+      688
+     ],
+     "got": "a.card__link «Brazil Santa Maria»",
+     "scrollY": 0
+    },
+    {
+     "kind": "hover",
+     "el": "h3.card__name «Brazil Santa Maria»",
+     "key": "1.1.1.0.1.2.0",
+     "at": [
+      323,
+      697
+     ],
+     "want": {
+      "left": 718,
+      "top": 636,
+      "width": 192,
+      "height": 14
+     },
+     "got": {
+      "left": 718,
+      "top": 635,
+      "width": 144,
+      "height": 14
+     },
+     "scrollY": 0
+    },
+    {
+     "kind": "click",
+     "el": "h3.card__name «Brazil Santa Maria»",
+     "key": "1.1.1.0.1.2.0",
+     "at": [
+      323,
+      697
+     ],
+     "got": "a.card__link «Brazil Santa Maria»",
+     "scrollY": 0
+    },
+    {
+     "kind": "hover",
+     "el": "p.card__note «Nuts, cocoa, dense»",
+     "key": "1.1.1.0.1.2.1",
+     "at": [
+      195,
+      734
+     ],
+     "want": {
+      "left": 718,
+      "top": 654,
+      "width": 192,
+      "height": 11
+     },
+     "got": {
+      "left": 718,
+      "top": 635,
+      "width": 144,
+      "height": 14
+     },
+     "scrollY": 0
+    },
+    {
+     "kind": "click",
+     "el": "p.card__note «Nuts, cocoa, dense»",
+     "key": "1.1.1.0.1.2.1",
+     "at": [
+      195,
+      734
+     ],
+     "got": "a.card__link «Brazil Santa Maria»",
+     "scrollY": 0
+    },
+    {
+     "kind": "hover",
+     "el": "span.card__price «690 ₽»",
+     "key": "1.1.1.0.1.2.2",
+     "at": [
+      195,
+      759
+     ],
+     "want": {
+      "left": 718,
+      "top": 669,
+      "width": 192,
+      "height": 11
+     },
+     "got": {
+      "left": 718,
+      "top": 635,
+      "width": 144,
+      "height": 14
+     },
+     "scrollY": 0
+    },
+    {
+     "kind": "click",
+     "el": "span.card__price «690 ₽»",
+     "key": "1.1.1.0.1.2.2",
+     "at": [
+      195,
+      759
+     ],
+     "got": "a.card__link «Brazil Santa Maria»",
+     "scrollY": 0
+    },
+    {
+     "kind": "scroll",
+     "el": "div.col.nav__row «Fixture Coffee HomeAbout»",
+     "now": "div.col «Fresh roast every week CatalogAb»",
+     "at": [
+      195,
+      18
+     ],
+     "scrolled": 200,
+     "want": {
+      "left": 697,
+      "top": 148,
+      "width": 234,
+      "height": 136
+     },
+     "got": {
+      "left": 697,
+      "top": 219,
+      "width": 234,
+      "height": 22
+     },
+     "stale": true
+    },
+    {
+     "kind": "scroll",
+     "el": "section.hero «Fresh roast every week CatalogAb»",
+     "now": "a.hero__link «Contacts»",
+     "at": [
+      39,
+      69
+     ],
+     "scrolled": 200,
+     "want": {
+      "left": 708,
+      "top": 261,
+      "width": 213,
+      "height": 22
+     },
+     "got": {
+      "left": 697,
+      "top": 242,
+      "width": 234,
+      "height": 188
+     },
+     "stale": true
+    },
+    {
+     "kind": "scroll",
+     "el": "span.hero__label «Catalog»",
+     "now": "article.card «Kenya Kisii Blackcurrant, tomato»",
+     "at": [
+      52,
+      239
+     ],
+     "scrolled": 200,
+     "want": {
+      "left": 708,
+      "top": 360,
+      "width": 213,
+      "height": 65
+     },
+     "got": {
+      "left": 708,
+      "top": 357,
+      "width": 41,
+      "height": 10
+     },
+     "stale": true
+    },
+    {
+     "kind": "scroll",
+     "el": "h2.list__title «Coffee»",
+     "now": "p.card__note «Jasmine, peach, light»",
+     "at": [
+      195,
+      408
+     ],
+     "scrolled": 200,
+     "want": {
+      "left": 718,
+      "top": 461,
+      "width": 192,
+      "height": 11
+     },
+     "got": {
+      "left": 708,
+      "top": 455,
+      "width": 213,
+      "height": 17
+     },
+     "stale": true
+    },
+    {
+     "kind": "scroll",
+     "el": "span.card__price «890 ₽»",
+     "now": "a.card__link «Brazil Santa Maria»",
+     "at": [
+      195,
+      517
+     ],
+     "scrolled": 200,
+     "want": {
+      "left": 718,
+      "top": 515,
+      "width": 144,
+      "height": 14
+     },
+     "got": {
+      "left": 718,
+      "top": 490,
+      "width": 88,
+      "height": 14
+     },
+     "stale": true
+    },
+    {
+     "kind": "scroll",
+     "el": "span.card__price «940 ₽»",
+     "now": "a.card__link «Colombia Alta»",
+     "at": [
+      195,
+      638
+     ],
+     "scrolled": 200,
+     "want": {
+      "left": 718,
+      "top": 588,
+      "width": 104,
+      "height": 14
+     },
+     "got": {
+      "left": 718,
+      "top": 563,
+      "width": 120,
+      "height": 14
+     },
+     "stale": true
+    },
+    {
+     "kind": "scroll",
+     "el": "p.card__note «Caramel, apple, round»",
+     "now": "article.card.card--special «Ethiopia Bekele Jasmine, peach, »",
+     "at": [
+      195,
+      166
+     ],
+     "scrolled": -200,
+     "want": {
+      "left": 708,
+      "top": 260,
+      "width": 213,
+      "height": 65
+     },
+     "got": {
+      "left": 718,
+      "top": 295,
+      "width": 104,
+      "height": 14
+     },
+     "stale": true
+    },
+    {
+     "kind": "scroll",
+     "el": "span.card__price «590 ₽»",
+     "now": "article.card «Colombia Alta Caramel, apple, ro»",
+     "at": [
+      195,
+      313
+     ],
+     "scrolled": -200,
+     "want": {
+      "left": 708,
+      "top": 405,
+      "width": 213,
+      "height": 65
+     },
+     "got": {
+      "left": 718,
+      "top": 367,
+      "width": 88,
+      "height": 14
+     },
+     "stale": true
+    },
+    {
+     "kind": "scroll",
+     "el": "div.list__more «All coffee»",
+     "now": "p.card__note «Dark chocolate, spice»",
+     "at": [
+      195,
+      490
+     ],
+     "scrolled": -200,
+     "want": {
+      "left": 718,
+      "top": 506,
+      "width": 192,
+      "height": 11
+     },
+     "got": {
+      "left": 708,
+      "top": 503,
+      "width": 213,
+      "height": 20
+     },
+     "stale": true
+    }
+   ],
+   "elements": 54,
+   "ms": 1819,
+   "failCount": 57
+  },
+  {
+   "page": "",
+   "w": 768,
+   "h": 1024,
+   "tested": 56,
+   "hover": 33,
+   "click": 33,
+   "covered": 7,
+   "moving": 0,
+   "wheel": {
+    "tried": 9,
+    "ok": 0
+   },
+   "fails": [
+    {
+     "kind": "hover",
+     "el": "article.card «Kenya Kisii Blackcurrant, tomato»",
+     "key": "1.1.1.0.1.0",
+     "at": [
+      64,
+      515
+     ],
+     "want": {
+      "left": 631,
+      "top": 457,
+      "width": 179,
+      "height": 66
+     },
+     "got": {
+      "left": 642,
+      "top": 468,
+      "width": 86,
+      "height": 14
+     },
+     "scrollY": 0
+    },
+    {
+     "kind": "click",
+     "el": "article.card «Kenya Kisii Blackcurrant, tomato»",
+     "key": "1.1.1.0.1.0",
+     "at": [
+      64,
+      515
+     ],
+     "got": "a.card__link «Kenya Kisii»",
+     "scrollY": 0
+    },
+    {
+     "kind": "hover",
+     "el": "h3.card__name «Kenya Kisii»",
+     "key": "1.1.1.0.1.0.0",
+     "at": [
+      262,
+      528
+     ],
+     "want": {
+      "left": 642,
+      "top": 468,
+      "width": 156,
+      "height": 14
+     },
+     "got": {
+      "left": 642,
+      "top": 468,
+      "width": 86,
+      "height": 14
+     },
+     "scrollY": 0
+    },
+    {
+     "kind": "click",
+     "el": "h3.card__name «Kenya Kisii»",
+     "key": "1.1.1.0.1.0.0",
+     "at": [
+      262,
+      528
+     ],
+     "got": "a.card__link «Kenya Kisii»",
+     "scrollY": 0
+    },
+    {
+     "kind": "hover",
+     "el": "p.card__note «Blackcurrant, tomato, bright»",
+     "key": "1.1.1.0.1.0.1",
+     "at": [
+      202,
+      570
+     ],
+     "want": {
+      "left": 642,
+      "top": 486,
+      "width": 156,
+      "height": 10
+     },
+     "got": {
+      "left": 642,
+      "top": 468,
+      "width": 86,
+      "height": 14
+     },
+     "scrollY": 0
+    },
+    {
+     "kind": "click",
+     "el": "p.card__note «Blackcurrant, tomato, bright»",
+     "key": "1.1.1.0.1.0.1",
+     "at": [
+      202,
+      570
+     ],
+     "got": "a.card__link «Kenya Kisii»",
+     "scrollY": 0
+    },
+    {
+     "kind": "hover",
+     "el": "span.card__price «890 ₽»",
+     "key": "1.1.1.0.1.0.2",
+     "at": [
+      202,
+      598
+     ],
+     "want": {
+      "left": 642,
+      "top": 501,
+      "width": 156,
+      "height": 10
+     },
+     "got": {
+      "left": 642,
+      "top": 468,
+      "width": 86,
+      "height": 14
+     },
+     "scrollY": 0
+    },
+    {
+     "kind": "click",
+     "el": "span.card__price «890 ₽»",
+     "key": "1.1.1.0.1.0.2",
+     "at": [
+      202,
+      598
+     ],
+     "got": "a.card__link «Kenya Kisii»",
+     "scrollY": 0
+    },
+    {
+     "kind": "hover",
+     "el": "article.card.card--special «Ethiopia Bekele Jasmine, peach, »",
+     "key": "1.1.1.0.1.1",
+     "at": [
+      427,
+      515
+     ],
+     "want": {
+      "left": 818,
+      "top": 457,
+      "width": 179,
+      "height": 66
+     },
+     "got": {
+      "left": 830,
+      "top": 468,
+      "width": 117,
+      "height": 14
+     },
+     "scrollY": 0
+    },
+    {
+     "kind": "click",
+     "el": "article.card.card--special «Ethiopia Bekele Jasmine, peach, »",
+     "key": "1.1.1.0.1.1",
+     "at": [
+      427,
+      515
+     ],
+     "got": "a.card__link «Ethiopia Bekele»",
+     "scrollY": 0
+    },
+    {
+     "kind": "hover",
+     "el": "h3.card__name «Ethiopia Bekele»",
+     "key": "1.1.1.0.1.1.0",
+     "at": [
+      686,
+      528
+     ],
+     "want": {
+      "left": 830,
+      "top": 468,
+      "width": 156,
+      "height": 14
+     },
+     "got": {
+      "left": 830,
+      "top": 468,
+      "width": 117,
+      "height": 14
+     },
+     "scrollY": 0
+    },
+    {
+     "kind": "click",
+     "el": "h3.card__name «Ethiopia Bekele»",
+     "key": "1.1.1.0.1.1.0",
+     "at": [
+      686,
+      528
+     ],
+     "got": "a.card__link «Ethiopia Bekele»",
+     "scrollY": 0
+    },
+    {
+     "kind": "hover",
+     "el": "p.card__note «Jasmine, peach, light»",
+     "key": "1.1.1.0.1.1.1",
+     "at": [
+      566,
+      570
+     ],
+     "want": {
+      "left": 830,
+      "top": 486,
+      "width": 156,
+      "height": 10
+     },
+     "got": {
+      "left": 830,
+      "top": 468,
+      "width": 117,
+      "height": 14
+     },
+     "scrollY": 0
+    },
+    {
+     "kind": "click",
+     "el": "p.card__note «Jasmine, peach, light»",
+     "key": "1.1.1.0.1.1.1",
+     "at": [
+      566,
+      570
+     ],
+     "got": "a.card__link «Ethiopia Bekele»",
+     "scrollY": 0
+    },
+    {
+     "kind": "hover",
+     "el": "span.card__price «940 ₽»",
+     "key": "1.1.1.0.1.1.2",
+     "at": [
+      566,
+      598
+     ],
+     "want": {
+      "left": 830,
+      "top": 501,
+      "width": 156,
+      "height": 10
+     },
+     "got": {
+      "left": 830,
+      "top": 468,
+      "width": 117,
+      "height": 14
+     },
+     "scrollY": 0
+    },
+    {
+     "kind": "click",
+     "el": "span.card__price «940 ₽»",
+     "key": "1.1.1.0.1.1.2",
+     "at": [
+      566,
+      598
+     ],
+     "got": "a.card__link «Ethiopia Bekele»",
+     "scrollY": 0
+    },
+    {
+     "kind": "hover",
+     "el": "article.card «Brazil Santa Maria Nuts, cocoa, »",
+     "key": "1.1.1.0.1.2",
+     "at": [
+      64,
+      660
+     ],
+     "want": {
+      "left": 631,
+      "top": 532,
+      "width": 179,
+      "height": 66
+     },
+     "got": {
+      "left": 642,
+      "top": 543,
+      "width": 140,
+      "height": 14
+     },
+     "scrollY": 0
+    },
+    {
+     "kind": "click",
+     "el": "article.card «Brazil Santa Maria Nuts, cocoa, »",
+     "key": "1.1.1.0.1.2",
+     "at": [
+      64,
+      660
+     ],
+     "got": "a.card__link «Brazil Santa Maria»",
+     "scrollY": 0
+    },
+    {
+     "kind": "hover",
+     "el": "p.card__note «Nuts, cocoa, dense»",
+     "key": "1.1.1.0.1.2.1",
+     "at": [
+      202,
+      714
+     ],
+     "want": {
+      "left": 642,
+      "top": 561,
+      "width": 156,
+      "height": 10
+     },
+     "got": {
+      "left": 642,
+      "top": 543,
+      "width": 140,
+      "height": 14
+     },
+     "scrollY": 0
+    },
+    {
+     "kind": "click",
+     "el": "p.card__note «Nuts, cocoa, dense»",
+     "key": "1.1.1.0.1.2.1",
+     "at": [
+      202,
+      714
+     ],
+     "got": "a.card__link «Brazil Santa Maria»",
+     "scrollY": 0
+    },
+    {
+     "kind": "hover",
+     "el": "span.card__price «690 ₽»",
+     "key": "1.1.1.0.1.2.2",
+     "at": [
+      202,
+      743
+     ],
+     "want": {
+      "left": 642,
+      "top": 576,
+      "width": 156,
+      "height": 10
+     },
+     "got": {
+      "left": 642,
+      "top": 543,
+      "width": 140,
+      "height": 14
+     },
+     "scrollY": 0
+    },
+    {
+     "kind": "click",
+     "el": "span.card__price «690 ₽»",
+     "key": "1.1.1.0.1.2.2",
+     "at": [
+      202,
+      743
+     ],
+     "got": "a.card__link «Brazil Santa Maria»",
+     "scrollY": 0
+    },
+    {
+     "kind": "hover",
+     "el": "article.card «Colombia Alta Caramel, apple, ro»",
+     "key": "1.1.1.0.1.3",
+     "at": [
+      427,
+      660
+     ],
+     "want": {
+      "left": 818,
+      "top": 532,
+      "width": 179,
+      "height": 66
+     },
+     "got": {
+      "left": 830,
+      "top": 543,
+      "width": 101,
+      "height": 14
+     },
+     "scrollY": 0
+    },
+    {
+     "kind": "click",
+     "el": "article.card «Colombia Alta Caramel, apple, ro»",
+     "key": "1.1.1.0.1.3",
+     "at": [
+      427,
+      660
+     ],
+     "got": "a.card__link «Colombia Alta»",
+     "scrollY": 0
+    },
+    {
+     "kind": "scroll",
+     "el": "div.col.nav__row «Fixture Coffee HomeAbout»",
+     "now": "div.col «Fresh roast every week CatalogAb»",
+     "at": [
+      384,
+      21
+     ],
+     "scrolled": 200,
+     "want": {
+      "left": 616,
+      "top": 149,
+      "width": 396,
+      "height": 113
+     },
+     "got": {
+      "left": 616,
+      "top": 198,
+      "width": 396,
+      "height": 22
+     },
+     "stale": true
+    },
+    {
+     "kind": "scroll",
+     "el": "a.hero__link «Catalog»",
+     "now": "article.card «Kenya Kisii Blackcurrant, tomato»",
+     "at": [
+      142,
+      304
+     ],
+     "scrolled": 200,
+     "want": {
+      "left": 631,
+      "top": 354,
+      "width": 179,
+      "height": 66
+     },
+     "got": {
+      "left": 631,
+      "top": 343,
+      "width": 116,
+      "height": 22
+     },
+     "stale": true
+    },
+    {
+     "kind": "scroll",
+     "el": "div.list__grid «Kenya Kisii Blackcurrant, tomato»",
+     "now": "div.list__grid «Kenya Kisii Blackcurrant, tomato»",
+     "at": [
+      384,
+      711
+     ],
+     "scrolled": 200,
+     "want": {
+      "left": 631,
+      "top": 354,
+      "width": 366,
+      "height": 216
+     },
+     "got": {
+      "left": 631,
+      "top": 457,
+      "width": 366,
+      "height": 216
+     },
+     "stale": true
+    },
+    {
+     "kind": "scroll",
+     "el": "a.card__link «Ethiopia Bekele»",
+     "now": "span.card__price «790 ₽»",
+     "at": [
+      528,
+      537
+     ],
+     "scrolled": 200,
+     "want": {
+      "left": 830,
+      "top": 473,
+      "width": 156,
+      "height": 10
+     },
+     "got": {
+      "left": 830,
+      "top": 468,
+      "width": 117,
+      "height": 14
+     },
+     "stale": true
+    },
+    {
+     "kind": "scroll",
+     "el": "h3.card__name «Colombia Alta»",
+     "now": "article.card «Q Optimistic A blend for milk 65»",
+     "at": [
+      626,
+      672
+     ],
+     "scrolled": 200,
+     "want": {
+      "left": 818,
+      "top": 503,
+      "width": 179,
+      "height": 66
+     },
+     "got": {
+      "left": 830,
+      "top": 543,
+      "width": 101,
+      "height": 14
+     },
+     "stale": true
+    },
+    {
+     "kind": "scroll",
+     "el": "span.card__price «590 ₽»",
+     "now": "section.band «Roasted on Mondays, sent on Tues»",
+     "at": [
+      202,
+      888
+     ],
+     "scrolled": 200,
+     "want": {
+      "left": 616,
+      "top": 631,
+      "width": 396,
+      "height": 85
+     },
+     "got": {
+      "left": 642,
+      "top": 617,
+      "width": 86,
+      "height": 14
+     },
+     "stale": true
+    },
+    {
+     "kind": "scroll",
+     "el": "a.card__link «Ethiopia Bekele»",
+     "now": "section.hero «Fresh roast every week CatalogAb»",
+     "at": [
+      528,
+      211
+     ],
+     "scrolled": -200,
+     "want": {
+      "left": 616,
+      "top": 155,
+      "width": 396,
+      "height": 178
+     },
+     "got": {
+      "left": 830,
+      "top": 300,
+      "width": 117,
+      "height": 14
+     },
+     "stale": true
+    },
+    {
+     "kind": "scroll",
+     "el": "section.band «Roasted on Mondays, sent on Tues»",
+     "now": "p.card__note «Dark chocolate, spice»",
+     "at": [
+      77,
+      731
+     ],
+     "scrolled": -200,
+     "want": {
+      "left": 642,
+      "top": 571,
+      "width": 156,
+      "height": 10
+     },
+     "got": {
+      "left": 616,
+      "top": 566,
+      "width": 396,
+      "height": 85
+     },
+     "stale": true
+    },
+    {
+     "kind": "scroll",
+     "el": "p.band__text «Roasted on Mondays, sent on Tues»",
+     "now": "div.col «Coffee Kenya Kisii Blackcurrant,»",
+     "at": [
+      250,
+      797
+     ],
+     "scrolled": -200,
+     "want": {
+      "left": 616,
+      "top": 365,
+      "width": 396,
+      "height": 272
+     },
+     "got": {
+      "left": 631,
+      "top": 601,
+      "width": 228,
+      "height": 16
+     },
+     "stale": true
+    }
+   ],
+   "elements": 54,
+   "ms": 1650,
+   "failCount": 55
+  },
+  {
+   "page": "",
+   "w": 1440,
+   "h": 900,
+   "tested": 55,
+   "hover": 31,
+   "click": 31,
+   "covered": 6,
+   "moving": 0,
+   "wheel": {
+    "tried": 9,
+    "ok": 0
+   },
+   "fails": [
+    {
+     "kind": "hover",
+     "el": "article.card «Kenya Kisii Blackcurrant, tomato»",
+     "key": "1.1.1.0.1.0",
+     "at": [
+      91,
+      714
+     ],
+     "want": {
+      "left": 430,
+      "top": 611,
+      "width": 247,
+      "height": 92
+     },
+     "got": {
+      "left": 447,
+      "top": 628,
+      "width": 114,
+      "height": 19
+     },
+     "scrollY": 0
+    },
+    {
+     "kind": "click",
+     "el": "article.card «Kenya Kisii Blackcurrant, tomato»",
+     "key": "1.1.1.0.1.0",
+     "at": [
+      91,
+      714
+     ],
+     "got": "a.card__link «Kenya Kisii»",
+     "scrollY": 0
+    },
+    {
+     "kind": "hover",
+     "el": "h3.card__name «Kenya Kisii»",
+     "key": "1.1.1.0.1.0.0",
+     "at": [
+      337,
+      733
+     ],
+     "want": {
+      "left": 447,
+      "top": 629,
+      "width": 211,
+      "height": 18
+     },
+     "got": {
+      "left": 447,
+      "top": 628,
+      "width": 114,
+      "height": 19
+     },
+     "scrollY": 0
+    },
+    {
+     "kind": "click",
+     "el": "h3.card__name «Kenya Kisii»",
+     "key": "1.1.1.0.1.0.0",
+     "at": [
+      337,
+      733
+     ],
+     "got": "a.card__link «Kenya Kisii»",
+     "scrollY": 0
+    },
+    {
+     "kind": "hover",
+     "el": "p.card__note «Blackcurrant, tomato, bright»",
+     "key": "1.1.1.0.1.0.1",
+     "at": [
+      263,
+      784
+     ],
+     "want": {
+      "left": 447,
+      "top": 653,
+      "width": 211,
+      "height": 12
+     },
+     "got": {
+      "left": 447,
+      "top": 628,
+      "width": 114,
+      "height": 19
+     },
+     "scrollY": 0
+    },
+    {
+     "kind": "click",
+     "el": "p.card__note «Blackcurrant, tomato, bright»",
+     "key": "1.1.1.0.1.0.1",
+     "at": [
+      263,
+      784
+     ],
+     "got": "a.card__link «Kenya Kisii»",
+     "scrollY": 0
+    },
+    {
+     "kind": "hover",
+     "el": "span.card__price «890 ₽»",
+     "key": "1.1.1.0.1.0.2",
+     "at": [
+      263,
+      817
+     ],
+     "want": {
+      "left": 447,
+      "top": 672,
+      "width": 211,
+      "height": 12
+     },
+     "got": {
+      "left": 447,
+      "top": 628,
+      "width": 114,
+      "height": 19
+     },
+     "scrollY": 0
+    },
+    {
+     "kind": "click",
+     "el": "span.card__price «890 ₽»",
+     "key": "1.1.1.0.1.0.2",
+     "at": [
+      263,
+      817
+     ],
+     "got": "a.card__link «Kenya Kisii»",
+     "scrollY": 0
+    },
+    {
+     "kind": "hover",
+     "el": "article.card.card--special «Ethiopia Bekele Jasmine, peach, »",
+     "key": "1.1.1.0.1.1",
+     "at": [
+      547,
+      714
+     ],
+     "want": {
+      "left": 690,
+      "top": 611,
+      "width": 247,
+      "height": 92
+     },
+     "got": {
+      "left": 708,
+      "top": 628,
+      "width": 155,
+      "height": 19
+     },
+     "scrollY": 0
+    },
+    {
+     "kind": "click",
+     "el": "article.card.card--special «Ethiopia Bekele Jasmine, peach, »",
+     "key": "1.1.1.0.1.1",
+     "at": [
+      547,
+      714
+     ],
+     "got": "a.card__link «Ethiopia Bekele»",
+     "scrollY": 0
+    },
+    {
+     "kind": "hover",
+     "el": "h3.card__name «Ethiopia Bekele»",
+     "key": "1.1.1.0.1.1.0",
+     "at": [
+      868,
+      733
+     ],
+     "want": {
+      "left": 708,
+      "top": 629,
+      "width": 211,
+      "height": 18
+     },
+     "got": {
+      "left": 708,
+      "top": 628,
+      "width": 155,
+      "height": 19
+     },
+     "scrollY": 0
+    },
+    {
+     "kind": "click",
+     "el": "h3.card__name «Ethiopia Bekele»",
+     "key": "1.1.1.0.1.1.0",
+     "at": [
+      868,
+      733
+     ],
+     "got": "a.card__link «Ethiopia Bekele»",
+     "scrollY": 0
+    },
+    {
+     "kind": "hover",
+     "el": "p.card__note «Jasmine, peach, light»",
+     "key": "1.1.1.0.1.1.1",
+     "at": [
+      720,
+      784
+     ],
+     "want": {
+      "left": 708,
+      "top": 653,
+      "width": 211,
+      "height": 12
+     },
+     "got": {
+      "left": 708,
+      "top": 628,
+      "width": 155,
+      "height": 19
+     },
+     "scrollY": 0
+    },
+    {
+     "kind": "click",
+     "el": "p.card__note «Jasmine, peach, light»",
+     "key": "1.1.1.0.1.1.1",
+     "at": [
+      720,
+      784
+     ],
+     "got": "a.card__link «Ethiopia Bekele»",
+     "scrollY": 0
+    },
+    {
+     "kind": "hover",
+     "el": "span.card__price «940 ₽»",
+     "key": "1.1.1.0.1.1.2",
+     "at": [
+      720,
+      817
+     ],
+     "want": {
+      "left": 708,
+      "top": 672,
+      "width": 211,
+      "height": 12
+     },
+     "got": {
+      "left": 708,
+      "top": 628,
+      "width": 155,
+      "height": 19
+     },
+     "scrollY": 0
+    },
+    {
+     "kind": "click",
+     "el": "span.card__price «940 ₽»",
+     "key": "1.1.1.0.1.1.2",
+     "at": [
+      720,
+      817
+     ],
+     "got": "a.card__link «Ethiopia Bekele»",
+     "scrollY": 0
+    },
+    {
+     "kind": "hover",
+     "el": "article.card «Brazil Santa Maria Nuts, cocoa, »",
+     "key": "1.1.1.0.1.2",
+     "at": [
+      1004,
+      714
+     ],
+     "want": {
+      "left": 951,
+      "top": 611,
+      "width": 247,
+      "height": 92
+     },
+     "got": {
+      "left": 969,
+      "top": 628,
+      "width": 186,
+      "height": 19
+     },
+     "scrollY": 0
+    },
+    {
+     "kind": "click",
+     "el": "article.card «Brazil Santa Maria Nuts, cocoa, »",
+     "key": "1.1.1.0.1.2",
+     "at": [
+      1004,
+      714
+     ],
+     "got": "a.card__link «Brazil Santa Maria»",
+     "scrollY": 0
+    },
+    {
+     "kind": "hover",
+     "el": "h3.card__name «Brazil Santa Maria»",
+     "key": "1.1.1.0.1.2.0",
+     "at": [
+      1324,
+      733
+     ],
+     "want": {
+      "left": 969,
+      "top": 629,
+      "width": 211,
+      "height": 18
+     },
+     "got": {
+      "left": 969,
+      "top": 628,
+      "width": 186,
+      "height": 19
+     },
+     "scrollY": 0
+    },
+    {
+     "kind": "click",
+     "el": "h3.card__name «Brazil Santa Maria»",
+     "key": "1.1.1.0.1.2.0",
+     "at": [
+      1324,
+      733
+     ],
+     "got": "a.card__link «Brazil Santa Maria»",
+     "scrollY": 0
+    },
+    {
+     "kind": "hover",
+     "el": "p.card__note «Nuts, cocoa, dense»",
+     "key": "1.1.1.0.1.2.1",
+     "at": [
+      1177,
+      784
+     ],
+     "want": {
+      "left": 969,
+      "top": 653,
+      "width": 211,
+      "height": 12
+     },
+     "got": {
+      "left": 969,
+      "top": 628,
+      "width": 186,
+      "height": 19
+     },
+     "scrollY": 0
+    },
+    {
+     "kind": "click",
+     "el": "p.card__note «Nuts, cocoa, dense»",
+     "key": "1.1.1.0.1.2.1",
+     "at": [
+      1177,
+      784
+     ],
+     "got": "a.card__link «Brazil Santa Maria»",
+     "scrollY": 0
+    },
+    {
+     "kind": "hover",
+     "el": "span.card__price «690 ₽»",
+     "key": "1.1.1.0.1.2.2",
+     "at": [
+      1177,
+      817
+     ],
+     "want": {
+      "left": 969,
+      "top": 672,
+      "width": 211,
+      "height": 12
+     },
+     "got": {
+      "left": 969,
+      "top": 628,
+      "width": 186,
+      "height": 19
+     },
+     "scrollY": 0
+    },
+    {
+     "kind": "click",
+     "el": "span.card__price «690 ₽»",
+     "key": "1.1.1.0.1.2.2",
+     "at": [
+      1177,
+      817
+     ],
+     "got": "a.card__link «Brazil Santa Maria»",
+     "scrollY": 0
+    },
+    {
+     "kind": "scroll",
+     "el": "div.col.nav__row «Fixture Coffee HomeAbout»",
+     "now": "div.col «Fresh roast every week CatalogAb»",
+     "at": [
+      720,
+      26
+     ],
+     "scrolled": 200,
+     "want": {
+      "left": 403,
+      "top": 182,
+      "width": 823,
+      "height": 167
+     },
+     "got": {
+      "left": 403,
+      "top": 212,
+      "width": 823,
+      "height": 30
+     },
+     "stale": true
+    },
+    {
+     "kind": "scroll",
+     "el": "section.hero «Fresh roast every week CatalogAb»",
+     "now": "div.col «Fresh roast every week CatalogAb»",
+     "at": [
+      144,
+      102
+     ],
+     "scrolled": 200,
+     "want": {
+      "left": 403,
+      "top": 182,
+      "width": 823,
+      "height": 167
+     },
+     "got": {
+      "left": 403,
+      "top": 243,
+      "width": 823,
+      "height": 275
+     },
+     "stale": true
+    },
+    {
+     "kind": "scroll",
+     "el": "a.hero__link «About»",
+     "now": "section.list «Coffee Kenya Kisii Blackcurrant,»",
+     "at": [
+      720,
+      414
+     ],
+     "scrolled": 200,
+     "want": {
+      "left": 403,
+      "top": 403,
+      "width": 823,
+      "height": 388
+     },
+     "got": {
+      "left": 690,
+      "top": 433,
+      "width": 247,
+      "height": 31
+     },
+     "stale": true
+    },
+    {
+     "kind": "scroll",
+     "el": "h2.list__title «Coffee»",
+     "now": "article.card.card--special «Ethiopia Bekele Jasmine, peach, »",
+     "at": [
+      720,
+      652
+     ],
+     "scrolled": 200,
+     "want": {
+      "left": 690,
+      "top": 496,
+      "width": 247,
+      "height": 92
+     },
+     "got": {
+      "left": 430,
+      "top": 571,
+      "width": 769,
+      "height": 26
+     },
+     "stale": true
+    },
+    {
+     "kind": "scroll",
+     "el": "p.card__note «Blackcurrant, tomato, bright»",
+     "now": "article.card «Colombia Alta Caramel, apple, ro»",
+     "at": [
+      263,
+      784
+     ],
+     "scrolled": 200,
+     "want": {
+      "left": 430,
+      "top": 602,
+      "width": 247,
+      "height": 92
+     },
+     "got": {
+      "left": 447,
+      "top": 628,
+      "width": 114,
+      "height": 19
+     },
+     "stale": true
+    },
+    {
+     "kind": "scroll",
+     "el": "p.card__note «Jasmine, peach, light»",
+     "now": "article.card «Vietnam Mon Dark chocolate, spic»",
+     "at": [
+      720,
+      784
+     ],
+     "scrolled": 200,
+     "want": {
+      "left": 690,
+      "top": 602,
+      "width": 247,
+      "height": 92
+     },
+     "got": {
+      "left": 708,
+      "top": 628,
+      "width": 155,
+      "height": 19
+     },
+     "stale": true
+    },
+    {
+     "kind": "scroll",
+     "el": "h3.card__name «Colombia Alta»",
+     "now": "article.card «Kenya Kisii Blackcurrant, tomato»",
+     "at": [
+      337,
+      153
+     ],
+     "scrolled": -200,
+     "want": {
+      "left": 430,
+      "top": 288,
+      "width": 247,
+      "height": 92
+     },
+     "got": {
+      "left": 447,
+      "top": 297,
+      "width": 134,
+      "height": 19
+     },
+     "stale": true
+    },
+    {
+     "kind": "scroll",
+     "el": "p.card__note «Dark chocolate, spice»",
+     "now": "article.card.card--special «Ethiopia Bekele Jasmine, peach, »",
+     "at": [
+      720,
+      204
+     ],
+     "scrolled": -200,
+     "want": {
+      "left": 690,
+      "top": 288,
+      "width": 247,
+      "height": 92
+     },
+     "got": {
+      "left": 708,
+      "top": 297,
+      "width": 114,
+      "height": 19
+     },
+     "stale": true
+    },
+    {
+     "kind": "scroll",
+     "el": "div.list__more «All coffee»",
+     "now": "article.card «Vietnam Mon Dark chocolate, spic»",
+     "at": [
+      720,
+      329
+     ],
+     "scrolled": -200,
+     "want": {
+      "left": 690,
+      "top": 393,
+      "width": 247,
+      "height": 92
+     },
+     "got": {
+      "left": 430,
+      "top": 385,
+      "width": 769,
+      "height": 30
+     },
+     "stale": true
+    }
+   ],
+   "elements": 55,
+   "ms": 1666,
+   "failCount": 57
+  },
+  {
+   "page": "about/",
+   "w": 390,
+   "h": 844,
+   "tested": 23,
+   "hover": 23,
+   "click": 23,
+   "covered": 6,
+   "moving": 0,
+   "wheel": {
+    "tried": 0,
+    "ok": 0
+   },
+   "fails": [],
+   "elements": 23,
+   "ms": 823,
+   "failCount": 0
+  },
+  {
+   "page": "about/",
+   "w": 768,
+   "h": 1024,
+   "tested": 23,
+   "hover": 23,
+   "click": 23,
+   "covered": 6,
+   "moving": 0,
+   "wheel": {
+    "tried": 0,
+    "ok": 0
+   },
+   "fails": [],
+   "elements": 23,
+   "ms": 845,
+   "failCount": 0
+  },
+  {
+   "page": "about/",
+   "w": 1440,
+   "h": 900,
+   "tested": 23,
+   "hover": 23,
+   "click": 23,
+   "covered": 6,
+   "moving": 0,
+   "wheel": {
+    "tried": 0,
+    "ok": 0
+   },
+   "fails": [],
+   "elements": 23,
+   "ms": 1251,
+   "failCount": 0
+  }
+ ],
+ "note": "Round 2 (site-kit v0.2.1, unchanged) under studio/hovercheck.mjs. Each frame keeps its first 12 failures of each kind."
+}
