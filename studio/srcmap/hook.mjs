@@ -1,5 +1,6 @@
 // The exact source map, part 2: a Node module hook that instruments the site's template modules as they load (only in
-// the process that writes the pages in development: studio/srcmap/register.mjs registers it). Which modules: the
+// the process that writes the pages in development: studio/srcmap/register.mjs registers it, with
+// module.registerHooks where Node has it, else module.register). Which modules: the
 // files under the adapter's studio.templates (default src/templates), and any listed in studio.srcmap.include.
 import { readFileSync } from "node:fs";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -25,8 +26,8 @@ export async function initialize(data = {}) {
 
 const wanted = (file) => /\.(m?js)$/.test(file) && dirs.some((d) => file === d || file.startsWith(d + sep));
 
-export async function load(url, context, next) {
-  const r = await next(url, context);
+// what the module becomes: the same result, its source instrumented when it is one of the templates
+function instrumented(url, r) {
   if (!parse || !url.startsWith("file:")) return r;
   const file = fileURLToPath(url);
   if (!wanted(file)) return r;
@@ -38,4 +39,15 @@ export async function load(url, context, next) {
     process.stderr.write(`studio source map: ${relative(root, file)} left as it is (${e.message})\n`);
     return r;
   }
+}
+
+// module.register (Node before 22.15 / 23.5): the hooks run in a worker thread, the module is loaded there
+export async function load(url, context, next) {
+  return instrumented(url, await next(url, context));
+}
+
+// module.registerHooks (Node 22.15 / 23.5 and later; module.register is deprecated from Node 26): the same, in the
+// page writer's own thread and synchronously
+export function loadSync(url, context, next) {
+  return instrumented(url, next(url, context));
 }

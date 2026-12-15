@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync, mkdirSync, writeFileSync, chmodSync, utimesSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { diagnose, explainLaunch, explain, short, registryDir, sh, isInstaller } from "../studio/browser.mjs";
+import { diagnose as diagnoseOn, explainLaunch as explainLaunchOn, explain, short, registryDir, sh, isInstaller, unpackHangs } from "../studio/browser.mjs";
 import { createShooter } from "../studio/shooter.mjs";
 import Module from "node:module";
 
@@ -19,6 +19,10 @@ const BROWSERS = { browsers: [
   { name: "chromium-headless-shell", revision: "1194", installByDefault: true, browserVersion: "141.0.7390.37" },
 ] };
 const none = () => [];
+// the tests below are about the files and the lock, on a Node where installs unpack (the hang has its own tests)
+const NODE = "22.12.0";
+const diagnose = (cfg, o = {}) => diagnoseOn(cfg, { node: NODE, ...o });
+const explainLaunch = (cfg, e, o = {}) => explainLaunchOn(cfg, e, { node: NODE, ...o });
 
 // a site with the given Playwright (or none), and an empty browsers folder
 function site({ playwright = "1.56.0", name = "site" } = {}) {
@@ -260,4 +264,39 @@ test("the shooter recovers when the browser appears", { skip: !(process.env.SITE
     if (saved === undefined) delete process.env.PLAYWRIGHT_BROWSERS_PATH; else process.env.PLAYWRIGHT_BROWSERS_PATH = saved;
     await shooter.close(); server.close();
   }
+});
+
+test("unpackHangs: Playwright before 1.60 on Node 24.16 and later (as measured)", () => {
+  assert.equal(unpackHangs("1.56.0", "24.16.0"), true);
+  assert.equal(unpackHangs("1.59.1", "26.15.0"), true);
+  assert.equal(unpackHangs("1.56.0", "v26.13.1"), true);
+  assert.equal(unpackHangs("1.56.0", "24.15.0"), false);
+  assert.equal(unpackHangs("1.56.0", "22.23.5"), false);
+  assert.equal(unpackHangs("1.60.0", "26.15.0"), false);
+  assert.equal(unpackHangs("1.65.2", "26.15.0"), false);
+  assert.equal(unpackHangs("?", "26.15.0"), false);
+});
+
+test("Node 26 with Playwright 1.56: the install runs with Node 22, and the message says why and what ends it", () => {
+  const s = site();
+  const d = diagnoseOn(s.cfg, { env: {}, platform: "darwin", home: s.home, node: "26.13.1", processes: none });
+  assert.equal(d.problem, "no-browser");
+  assert.equal(d.command, `cd ${s.root} && npx -y node@22 node_modules/playwright/cli.js install chromium`);
+  assert.match(d.message, /On Node 26\.13\.1, Playwright 1\.56\.0 hangs while it unpacks a browser .*a Playwright of 1\.60 or later in the site ends it\./);
+  const later = site({ playwright: "1.65.2" });
+  const e = diagnoseOn(later.cfg, { env: {}, platform: "darwin", home: later.home, node: "26.13.1", processes: none });
+  assert.equal(e.command, `cd ${later.root} && npx playwright install chromium`);
+  assert.doesNotMatch(e.message, /hangs while it unpacks/);
+});
+
+test("Node 26 with Playwright 1.56 and an install running now: it will not finish; stop it, remove the lock, install with Node 22", () => {
+  const s = site();
+  const now = Date.now();
+  const p = lock(s.reg, now - 2000);
+  const running = () => [{ pid: 13115, command: "npm exec playwright install chromium-headless-shell" }, { pid: 13129, command: "node /x/playwright-core/lib/server/registry/oopDownloadBrowserMain.js" }];
+  const d = diagnoseOn(s.cfg, { env: s.env, home: s.home, now, node: "26.13.1", processes: running });
+  assert.equal(d.problem, "stale-lock");
+  assert.deepEqual(d.commands.slice(1), ["kill 13115 13129", `rm -rf ${p}`, `PLAYWRIGHT_BROWSERS_PATH=${s.reg} npx -y node@22 node_modules/playwright/cli.js install chromium`]);
+  assert.match(d.message, /on this Node it will not finish/);
+  assert.match(short(d), /install with Node 22\./);
 });

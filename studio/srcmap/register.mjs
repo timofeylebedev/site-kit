@@ -11,7 +11,8 @@
 //                                               word), so a change stays on its item when the list is reordered
 // What it cannot follow (a for loop, an object built anew from the data, markup a script writes in the browser) has
 // no data-sk-item; the studio then names the element by its template place and its order on the page.
-import { register, syncBuiltinESMExports } from "node:module";
+import * as nodeModule from "node:module";
+import { syncBuiltinESMExports } from "node:module";
 import fs from "node:fs";
 import { relative, resolve, sep } from "node:path";
 
@@ -23,7 +24,15 @@ try {
   const s = cfg.studio || {};
   include = [...[].concat(s.templates || "src/templates"), ...[].concat(s.srcmap?.include || [])];
 } catch {}
-register(new URL("./hook.mjs", import.meta.url), { data: { root, include } });
+// module.registerHooks where Node has it (22.15, 23.5 and later): module.register is deprecated from Node 26 and prints
+// a warning in every dev server start (DEP0205)
+if (typeof nodeModule.registerHooks === "function") {
+  const hook = await import("./hook.mjs");
+  await hook.initialize({ root, include });
+  nodeModule.registerHooks({ load: hook.loadSync });
+} else {
+  nodeModule.register(new URL("./hook.mjs", import.meta.url), { data: { root, include } });
+}
 
 // ── the data ──
 const texts = new Map();                                                    // a JSON file's text → its path
