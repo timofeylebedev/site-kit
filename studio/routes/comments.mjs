@@ -3,14 +3,14 @@
 //
 //   GET  api/comments[?open=1][&claude=1][&page=<path>][&id=<id>]   { comments (each with `place`, the element in
 //                              words), broken, dir } (or { comment } for an id)
-//   POST api/comments          { page, anchor, point, frame, text, by, forClaude, kind, ops }        a new comment
+//   POST api/comments          { page, anchor, point, frame, where?, context?, text, by, forClaude, kind, ops }        a new comment
 //                              { request: true, selection, board, note, page?, anchor?, point?, frame? }
 //                                «Send to Claude»: the request folder, as api/request writes it, and a comment for
 //                                Claude whose first entry is the note and whose `request` is that folder; with
 //                                `command`, the one that fixes the browser when no picture could be taken
 //   POST api/comments/reply    { id, text, by, ops }
 //   POST api/comments/status   { id, status: "open" | "resolved" | "done" }
-//   POST api/comments/update   { id, forClaude?, anchor?, point? }      for Claude or not; a better anchor for the element
+//   POST api/comments/update   { id, forClaude?, anchor?, point?, where? }      for Claude or not; a better anchor for the element
 //
 // After every write the page hears { type: "comments", id } on api/events (the watcher's { type: "files" } for the
 // same file follows it: both mean «read the comments again»).
@@ -80,7 +80,7 @@ export default function comments(ctx) {
         const r = await writeRequest(ctx.cfg, S, ctx.shooter, body, { scale, column: S.column, uses: (name) => usesOf(files, index, name) });
         if (!r.ok) return json(res, 400, r);
         return await serial(() => done(res, store.create({
-          page, anchor, point: body.point, frame: body.frame || sel?.frame || null,
+          page, anchor, point: body.point, frame: body.frame || sel?.frame || null, where: body.where, context: body.context,
           text: body.note, by: body.by, forClaude: true, kind: body.kind, ops: body.ops, request: r.dir,
         }), { request: r, command: ctx.shooter?.problem?.()?.command || null }));   // what makes the pictures work again
       } catch (e) { return fail(res, e); }
@@ -92,7 +92,7 @@ export default function comments(ctx) {
     },
 
     "POST comments/update": async (req, res, { body }) => {
-      try { return await serial(() => done(res, store.update(body.id, { forClaude: body.forClaude, anchor: body.anchor, point: body.point }))); }
+      try { return await serial(() => done(res, store.update(body.id, { forClaude: body.forClaude, anchor: body.anchor, point: body.point, where: body.where }))); }
       catch (e) { return fail(res, e); }
     },
 

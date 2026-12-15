@@ -487,6 +487,7 @@ site-kit studio canvas frame <page> <site page> [--w --h | --preset 390x844] [--
 site-kit studio canvas arrow <page> --from <id> --to <id> [--label "…"]
 site-kit studio canvas note <page> "<text>" [--near <id> --side below]
 site-kit studio canvas set <id> field=value …               canvas rm <id> …
+site-kit studio canvas shot <page> [--out <file.png>] [--w 1600 --h 1000]   a picture of the page as drawn (GET canvas/shot)
 site-kit studio history [--json]   ·   site-kit studio restore <n | sha> [--dry-run]
 site-kit studio hovercheck [--pages] [--sizes] …            §14's check
 ```
@@ -495,7 +496,11 @@ They go through a running dev server of the same site (`api/state` names its `ro
 used), as one undo step marked `by: "Claude"` (`--by` to change), so the canvas follows at once and the person's ⌘Z
 never takes it; else they write the folder directly (the dev server's watcher sends it on when it starts). A new object
 goes where nothing is: beside `--near`'s object (moved along that side past whatever is in the way), else under
-everything on the page. `free` takes `--html <file>` or `-` (stdin): a page of the agent's own, sandboxed (§11).
+everything on the page. `free` takes `--html <file>` or `-` (stdin): a page of the agent's own, sandboxed (§11). Text and
+arrows default to #e8e8ea, as the UI's tools (the canvas is dark). `shot` needs the running studio: `GET
+canvas/shot?page=&w=&h=&dpr=` opens the studio itself in the shooter's browser at `?canvas-page=<id>&bare` (that page,
+fitted, no panels; `bare` from the address is not kept), waits for `html[data-sk-ready]` and the frames, and answers
+the canvas's box as PNG.
 
 ## 18. A state held in a frame (comments 35, 23)
 

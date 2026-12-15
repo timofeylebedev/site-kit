@@ -1,4 +1,4 @@
-// The studio's page: the board of live frames, the inspector, the scale dock, the modes and the keys.
+// The studio's page: the canvas of live frames and objects, the panels, the scale dock, the modes and the keys.
 import { app, api, on, emit, toast, store, esc } from "./state.js";
 import { createBoard } from "./board.js";
 import { createDock } from "./dock.js";
@@ -15,6 +15,13 @@ import { initComments } from "./comments.js";
 import "./real.js";                                               // make it real: the pill's menu, the dialog, «Check now» (registers itself)
 import { initDrafts } from "./drafts.js";
 import "./structure.js";                                                 // selection and structure on the canvas (registers on "ready")
+import { createCanvas } from "./canvas/canvas.js";
+import { initTools } from "./canvas/tools.js";
+import { initMenus, dropdown } from "./canvas/menu.js";
+import { initPages } from "./canvas/pages.js";
+import { props } from "./canvas/props.js";
+import { initTop } from "./canvas/top.js";
+import { sitePageId } from "./canvas/model.js";
 
 const $ = (s) => document.querySelector(s);
 
@@ -27,35 +34,44 @@ async function start() {
 
   // ── the shell: views in the middle, panels left and right (CONTRACTS.md §8) ──
   shell.init();
-  // ── the board ──
+  shell.sheet("canvas/canvas.css");
+  // ── the canvas: its frame engine behind round 2's board API (board.js), its objects (canvas/) ──
   const board = createBoard($("#canvas"), $("#world"), $("#labels"));
-  shell.view("board", { title: "Board", el: $("#board-view"), order: 0, show: () => requestAnimationFrame(() => board.apply()) });
-  let current = { name: "", pages: [], sizes: [] };
+  shell.view("board", { title: "Canvas", el: $("#board-view"), order: 0, show: () => requestAnimationFrame(() => board.apply()) });
+  const shown = () => board.frames().filter((f) => !f.hidden && f.kind !== "scrub" && f.kind !== "element" && f.kind !== "set");
+  const sizesNow = () => { const t = board.temp(); if (t) return t.sizes; const m = new Map(); for (const f of shown()) if (!f.variant) m.set(`${f.w}x${f.h}`, { w: f.w, h: f.h }); return [...m.values()]; };
+  const pagesNow = () => { const t = board.temp(); if (t) return t.pages; return [...new Set(shown().filter((f) => !f.variant).map((f) => f.page))]; };
   app.board = Object.assign(board, {
-    sizesList: () => current.sizes, pagesCount: () => current.pages.length, sizesCount: () => current.sizes.length,
-    pages: () => current.pages, name: () => current.name,
+    sizesList: sizesNow, pagesCount: () => pagesNow().length, sizesCount: () => sizesNow().length,
+    pages: pagesNow, name: () => (board.temp() ? tempName : canvas.page()?.name || ""),
   });
+  const canvas = createCanvas(board);
+  app.canvas = Object.assign(canvas, { props, menu: null });
   const boards = () => app.state.boards || {};
+  let tempName = "";
+  /** a saved board of round 2 as the temporary board (tests, the hover check; `?board=<id>`): never written */
   function openBoard(id, { fit = true } = {}) {
     const b = boards()[id] || boards()[Object.keys(boards())[0]];
     app.boardId = boards()[id] ? id : Object.keys(boards())[0];
-    store.set("board", app.boardId);
     const sizes = b.sizes === "all" || !b.sizes ? app.state.sizes : b.sizes;
-    current = { name: b.name || app.boardId, pages: (b.pages || [app.state.pages[0].path]).filter((p) => app.state.pages.some((x) => x.path === p)), sizes };
-    $("#board-name").textContent = current.name;
-    $("#board-meta").textContent = `${current.pages.length} pages × ${current.sizes.length} screens`;
+    tempName = b.name || app.boardId;
     clearSelection();
-    board.setBoard(current);
-    if (fit) requestAnimationFrame(() => { const v = store.get("view:" + app.boardId); if (v) { Object.assign(board.view, v); board.apply(); } else board.fit(); });
+    canvas.select([]);
+    board.setBoard({ pages: (b.pages || [app.state.pages[0].path]).filter((p) => app.state.pages.some((x) => x.path === p)), sizes });
+    if (fit) requestAnimationFrame(() => board.fit());
   }
-  on("view", (v) => { $("#zoom-out").textContent = (v.k < 0.1 ? Math.round(v.k * 1000) / 10 : Math.round(v.k * 100)) + "%"; clearTimeout(saveView); saveView = setTimeout(() => store.set("view:" + app.boardId, { k: v.k, tx: v.tx, ty: v.ty }), 300); });
-  let saveView = 0;
+  on("view", (v) => { $("#zoom-out").textContent = (v.k < 0.1 ? Math.round(v.k * 1000) / 10 : Math.round(v.k * 100)) + "%"; });
 
   // ── the dock and the panel ──
   const dock = createDock($("#dock-body"), board);
   registerDesign();                                                 // the Design tab (app/design.js), first on the right
   shell.right("inspect", { title: "Inspect", order: 20, mount: (el) => initPanel(el, dock.editors) });
-  openBoard(store.get("board", app.state.board || "default"));
+  const params = new URLSearchParams(location.search);
+  const wantBoard = params.get("board"), wantPage = params.get("canvas-page");
+  if (wantBoard) openBoard(wantBoard);
+  // `?canvas-page=<id>`: that canvas page, fitted (`site-kit studio canvas shot` takes its picture this way)
+  else if (wantPage) await canvas.open(wantPage, { fit: true });
+  else await canvas.open(store.get("canvas-page", sitePageId(app.state.pages[0]?.path || "")));
 
   // ── modes: E switches; held, it peeks at the other mode until let go ──
   function setMode(m, peek = false) {
@@ -110,6 +126,7 @@ async function start() {
     emit("history");
     if (!r.ok) { toast(r.message || `Could not ${dir}`, { kind: "err" }); return; }
     await proto.load();
+    if (r.note) toast(r.note, { ms: 4000 });
     toast(`${dir === "undo" ? "Undone" : "Redone"}: ${r.label}`, { ms: 1600 });
   }
   app.undo = undo;
@@ -150,41 +167,15 @@ async function start() {
     btn.onclick = () => (el.hidden ? open() : el._close?.());
     return open;
   }
-  const openBoards = menu($("#board-btn"), $("#board-menu"), (el) => {
-    const bs = boards();
-    el.innerHTML = `<h4>Boards</h4>` + Object.entries(bs).map(([id, b]) => `<button type="button" data-board="${esc(id)}"><span class="check">${id === app.boardId ? "✓" : ""}</span>${esc(b.name || id)}<span class="k">${(b.pages || []).length} × ${b.sizes === "all" || !b.sizes ? app.state.sizes.length : b.sizes.length}</span></button>`).join("")
-      + `<hr><h4>This board's pages</h4>` + app.state.pages.map((p) => `<label><input type="checkbox" data-page="${esc(p.path)}"${current.pages.includes(p.path) ? " checked" : ""}> ${esc(p.title)}</label>`).join("")
-      + `<hr><h4>Screens</h4>` + app.state.sizes.map((z, i) => `<label><input type="checkbox" data-size="${i}"${current.sizes.some((x) => x.w === z.w && x.h === z.h) ? " checked" : ""}> ${z.w} × ${z.h}</label>`).join("")
-      + `<hr><div class="row"><input type="text" id="board-id" placeholder="name-of-board" value="${esc(app.boardId)}" aria-label="Save as (a file in ${esc(app.state.boardsDir || "design/boards")})"><button type="button" id="board-save">Save</button></div>`;
-    el.querySelectorAll("[data-board]").forEach((b) => (b.onclick = () => { el._close(); openBoard(b.dataset.board); }));
-    const apply = () => {
-      const pages = [...el.querySelectorAll("[data-page]:checked")].map((x) => x.dataset.page);
-      const sizes = [...el.querySelectorAll("[data-size]:checked")].map((x) => app.state.sizes[+x.dataset.size]);
-      if (!pages.length || !sizes.length) return;
-      current = { ...current, pages, sizes };
-      $("#board-meta").textContent = `${pages.length} pages × ${sizes.length} screens · unsaved`;
-      clearSelection(); board.setBoard(current); board.fit();
-    };
-    el.querySelectorAll("[data-page], [data-size]").forEach((x) => (x.onchange = apply));
-    el.querySelector("#board-save").onclick = async () => {
-      const id = el.querySelector("#board-id").value.trim().toLowerCase();
-      const all = current.sizes.length === app.state.sizes.length;
-      const res = await api("board", { id, board: { name: id === app.boardId ? current.name : id, pages: current.pages, sizes: all ? "all" : current.sizes } });
-      if (!res.ok) return toast("The board was not saved", { kind: "err", detail: res.error });
-      app.state.boards = res.boards; app.boardId = id; store.set("board", id);
-      $("#board-meta").textContent = `${current.pages.length} pages × ${current.sizes.length} screens`;
-      toast(`Board saved: ${app.state.boardsDir || "design/boards"}/${id}.json`); el._close();
-    };
-  });
   menu($("#zoom-btn"), $("#zoom-menu"), (el) => {
-    const items = [["Zoom in", "⌘+", () => board.zoomBy(1.25)], ["Zoom out", "⌘−", () => board.zoomBy(0.8)], ["Fit the board", "⇧1", () => board.fit()], ["Zoom to the selection", "⇧2", () => board.zoomSelection()], null, ["50%", "", () => board.zoomTo(0.5)], ["100%", "⇧0", () => board.zoomTo(1)], ["200%", "", () => board.zoomTo(2)]];
+    const items = [["Zoom in", "⌘+", () => board.zoomBy(1.25)], ["Zoom out", "⌘−", () => board.zoomBy(0.8)], ["Zoom to fit", "⇧1", () => (board.mode() === "canvas" ? canvas.fitAll() : board.fit())], ["Zoom to the selection", "⇧2", () => board.zoomSelection()], null, ["50%", "", () => board.zoomTo(0.5)], ["100%", "⇧0", () => board.zoomTo(1)], ["200%", "", () => board.zoomTo(2)], ["400%", "", () => board.zoomTo(4)]];
     el.innerHTML = items.map((x, i) => (x ? `<button type="button" data-i="${i}">${x[0]}<span class="k">${x[1]}</span></button>` : "<hr>")).join("");
     el.querySelectorAll("button").forEach((b) => (b.onclick = () => { items[+b.dataset.i][2](); el._close(); }));
   });
 
   function help() {
     const modal = $("#modal");
-    const keys = [["E", "Switch edit ⇄ live; hold to peek at the other mode"], ["Space + drag", "Pan (also the middle button, or two fingers on a trackpad)"], ["Drag on the empty canvas · ⌘-drag in a frame", "Select the elements inside a box (⇧ adds)"], ["Scroll", "Over a frame: scroll its page · elsewhere: pan"], ["⌘ + scroll / pinch", "Zoom about the pointer"], ["⇧1 · ⇧2 · ⇧0", "Fit the board · zoom to the selection · 100%"], ["⌘+ · ⌘−", "Zoom in · out"], ["Click (edit)", "Select an element; the same element is marked in every frame"], ["⇧-click", "Add an element to the selection, or take it away"], ["Esc · ↵ · ⇥ · ⇧⇥", "Select the parent · the first child · the next · the previous sibling"], ["⌘Z · ⇧⌘Z", "Undo · redo every change of the studio (the prototype, the scale, the colours)"], ["↑ ↓ on a chart handle", "Move a role's end along the ladder (⇧: three steps)"], ["S", "Show or hide the scale"], ["B", "Boards"], ["⇧C", "Send to Claude"], ["?", "This list"], ...shell.keys().filter(([c]) => !/^(escape|enter|shift\+enter|tab|shift\+tab)$/.test(c)).map(([c, h]) => [c.replace("mod+", "⌘").replace("alt+", "⌥").replace("shift+", "⇧").toUpperCase(), h])];
+    const keys = [["E · ⌥1 · ⌥2", "Switch edit ⇄ live; hold E to peek at the other mode · edit · live"], ["⌘\\", "Hide every panel, only the canvas (again: back)"], ["Space + drag", "Pan (also the middle button, or two fingers on a trackpad)"], ["Drag on the empty canvas", "Select the objects it touches (⇧ adds) · with ⌘: the elements inside frames"], ["Scroll", "Over a frame: scroll its page · elsewhere: pan"], ["⌘ + scroll / pinch", "Zoom about the pointer"], ["⇧1 · ⇧2 · ⇧0", "Zoom to fit · zoom to the selection · 100%"], ["⌘+ · ⌘−", "Zoom in · out"], ["Click (edit)", "Select an element; the same element is marked in every frame"], ["⇧-click", "Add an element to the selection, or take it away"], ["Esc · ↵ · ⇥ · ⇧⇥", "Select the parent · the first child · the next · the previous sibling"], ["⌘Z · ⇧⌘Z", "Undo · redo every change of the studio (the prototype, the scale, the colours)"], ["↑ ↓ on a chart handle", "Move a role's end along the ladder (⇧: three steps)"], ["S", "Show or hide the scale"], ["⇧C", "Send to Claude"], ["?", "This list"], ...shell.keys().filter(([c]) => !/^(escape|enter|shift\+enter|tab|shift\+tab)$/.test(c)).map(([c, h]) => [c.replace("mod+", "⌘").replace("alt+", "⌥").replace("shift+", "⇧").toUpperCase(), h])];
     modal.innerHTML = `<div class="dialog" role="dialog" aria-modal="true" aria-label="Shortcuts"><header><h2>Shortcuts</h2></header><div class="keys">${keys.map(([k, v]) => `<span><kbd>${esc(k)}</kbd></span><span>${esc(v)}</span>`).join("")}</div><footer><button type="button" class="btn primary" id="hk">Done</button></footer></div>`;
     modal.hidden = false;
     const close = () => { modal.hidden = true; modal.innerHTML = ""; removeEventListener("keydown", k, true); };
@@ -218,12 +209,14 @@ async function start() {
       if (e.code === "Space" && !mod) { if (fromFrame && app.mode === "live" && !board.isSpace()) { /* live: Space pans too */ } e.preventDefault(); if (!e.repeat) board.setSpace(true); return; }
       if (mod && e.code === "KeyZ") { e.preventDefault(); undo(e.shiftKey ? "redo" : "undo"); return; }
       if (mod && e.code === "KeyY") { e.preventDefault(); undo("redo"); return; }
+      if (mod && (e.key === "\\" || e.code === "Backslash")) { e.preventDefault(); togglePanels(); return; }
+      if (e.altKey && !mod && (e.code === "Digit1" || e.code === "Digit2")) { e.preventDefault(); setMode(e.code === "Digit1" ? "edit" : "live"); return; }
       if (shell.runKey(e, fromFrame)) return;                        // the parts' keys (shell.key)
       if (mod && (e.key === "=" || e.key === "+")) { e.preventDefault(); board.zoomBy(1.25); return; }
       if (mod && e.key === "-") { e.preventDefault(); board.zoomBy(0.8); return; }
       if (mod && e.key === "0") { e.preventDefault(); board.zoomTo(1); return; }
       if (mod) return;
-      if (e.shiftKey && e.code === "Digit1") { e.preventDefault(); board.fit(); return; }
+      if (e.shiftKey && e.code === "Digit1") { e.preventDefault(); if (board.mode() === "canvas") canvas.fitAll(); else board.fit(); return; }
       if (e.shiftKey && e.code === "Digit2") { e.preventDefault(); board.zoomSelection(); return; }
       if (e.shiftKey && e.code === "Digit0") { e.preventDefault(); board.zoomTo(1); return; }
       if (e.key === "Escape") return;
@@ -231,7 +224,6 @@ async function start() {
       if (e.key === "?") { e.preventDefault(); help(); return; }
       if (e.code === "KeyS" && !e.shiftKey) { e.preventDefault(); setDock(dockEl.classList.contains("closed")); return; }
       if (e.code === "KeyC" && e.shiftKey) { e.preventDefault(); openSend(); return; }
-      if (e.code === "KeyB" && !e.shiftKey) { e.preventDefault(); openBoards(); return; }
     },
     up(e) {
       if (e.code === "KeyE" && eDown) {
@@ -247,6 +239,19 @@ async function start() {
   addEventListener("keydown", (e) => app.keys.down(e, false));
   addEventListener("keyup", (e) => app.keys.up(e, false));
   addEventListener("blur", () => setTimeout(() => { if (!document.hasFocus()) app.keys.blur(); }, 0));
+
+  // ── ⌘\: every panel hidden, only the canvas left (comment 42); again: back ──
+  function togglePanels(v = !document.body.classList.contains("bare")) {
+    document.body.classList.toggle("bare", v);
+    store.set("bare", v);
+    requestAnimationFrame(() => board.apply());
+    if (v) toast("Panels hidden: ⌘\\ brings them back", { ms: 1800 });
+  }
+  app.togglePanels = togglePanels;
+  // `?bare`: only the canvas, for a picture (not kept: the studio opened plainly shows its panels as they were)
+  if (params.has("bare")) { document.body.classList.add("bare"); requestAnimationFrame(() => board.apply()); }
+  else if (store.get("bare", false)) togglePanels(true);
+  document.documentElement.dataset.skReady = "1";                  // started: the canvas page open, the panels set
 
   // ── the server's news: a file changed by someone else, a build refused ──
   const es = new EventSource(app.route + "api/events");
@@ -283,8 +288,33 @@ async function start() {
   if (![...document.querySelectorAll("#left-body > .pane")].length) document.body.classList.add("no-left");
   on("left-added", () => document.body.classList.remove("no-left"));
 
+  initTop({ dropdown });
+  initMenus();
+  initTools();
+  initPages();
   emit("ready");
-  window.__studio = { app, board, dock, openBoard, shell, sel, proto };                            // for tests and the curious
+  window.__studio = { app, board, canvas, dock, openBoard, shell, sel, proto, qa: qaSurface(board, openBoard) };   // for tests and the curious
+}
+
+/** the surface the hover check and the tests use (CONTRACTS.md §14), so they do not depend on the page's markup */
+function qaSurface(board, openBoard) {
+  const frame = (f) => (typeof f === "string" ? board.byId(f) : f);
+  return {
+    show(page, w, h) {
+      if (page === "/" || page === "home") page = "";                  // the home page however it is named
+      board.setBoard({ pages: [page], sizes: [{ w, h }] });
+      board.setScrubShown(false);
+      const f = board.frames().find((x) => !x.hidden && x.kind !== "scrub");
+      if (!f) throw new Error(`no page "${page}" in the studio (${app.state.pages.map((p) => p.path || "home").join(", ")})`);
+      board.zoomToFrames([f], 24);
+      return f.id;
+    },
+    hit: (f) => frame(f)?.hit || null,
+    hoverBox: (f) => { const b = board.hoverBox(); return b && frame(f)?.hl.contains(b) ? b : null; },
+    selected: () => sel.primary?.el || null,
+    clear: () => { board.setHover(null, null); sel.clear(); },
+    board: (id) => openBoard(id),
+  };
 }
 
 start().catch((e) => { console.error(e); toast("The studio did not start", { kind: "err", detail: String(e.stack || e) }); });

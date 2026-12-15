@@ -90,11 +90,12 @@ async function screen(p, id, { y, seen, again, click, deep, wheel }) {
     const hit = qa.hit ? qa.hit(f) : f.hit;
     const raf = () => new Promise((r) => requestAnimationFrame(() => win.requestAnimationFrame(() => r())));
     const wait = (ms) => new Promise((r) => setTimeout(r, ms));
-    // scroll the page there and let what reveals on the way settle (finite animations only)
+    // what the page animates by itself (a card rising into view, a photo turned over): finite animations only
+    const settle = async () => { for (let i = 0; i < 20; i++) { const run = doc.getAnimations?.().filter((a) => a.playState === "running" && a.effect?.getTiming?.().iterations !== Infinity) || []; if (!run.length) break; await wait(100); } await raf(); };
+    // scroll the page there and let what reveals on the way settle
     win.scrollTo({ top: y, left: 0, behavior: "instant" });
     await raf(); await wait(120);
-    for (let i = 0; i < 20; i++) { const run = doc.getAnimations?.().filter((a) => a.playState === "running" && a.effect?.getTiming?.().iterations !== Infinity) || []; if (!run.length) break; await wait(100); }
-    await raf();
+    await settle();
     const scrollY = win.scrollY;
 
     const SKIP = new Set(["SCRIPT", "STYLE", "TEMPLATE", "NOSCRIPT", "LINK", "META", "HEAD", "TITLE", "BR", "WBR", "SOURCE", "TRACK", "PARAM"]);
@@ -233,7 +234,8 @@ async function screen(p, id, { y, seen, again, click, deep, wheel }) {
       if (!before) continue;
       const dy = scrollY + 200 <= max ? 200 : -200;
       hit.dispatchEvent(new WheelEvent("wheel", { ...pt(t.x, t.y), deltaY: dy, deltaMode: 0, bubbles: true, cancelable: true, composed: true }));
-      await raf(); await raf();
+      // a scroll may reveal what rises into view under the pointer: the outline must be on what is there once it is still
+      await raf(); await raf(); await wait(60); await settle();
       if (Math.abs(win.scrollY - scrollY) < 10) continue;                  // it did not scroll there (a box of its own)
       out.wheel.tried++;
       const now = withOracle(() => top(t.x, t.y));
@@ -244,6 +246,7 @@ async function screen(p, id, { y, seen, again, click, deep, wheel }) {
     }
     fire("pointerleave", 0, 0);
     win.scrollTo({ top: scrollY, behavior: "instant" });
+    await raf(); await wait(60); await settle();
     out.ms = Math.round(performance.now() - t0);
     out.max = max; out.vh = vh;
     return out;
@@ -259,6 +262,41 @@ const mouseHover = new Function("a", `const S = window.__studio, f = S.board.fra
   const ok = !!got && ["left", "top", "width", "height"].every((p) => Math.abs(got[p] - want[p]) <= 1.5);
   const c = { x: want.left + 1, y: want.top + 1 }; const over = document.elementFromPoint(c.x, c.y);
   return { ok, got: got ? [got.left, got.top, got.width, got.height].map(Math.round).join(",") : null, under: over ? over.tagName.toLowerCase() + "." + [...over.classList].join(".") : null };`);
+// where the real mouse goes for an element now: the page still (finite animations over), the element's first point where
+// the oracle (every element takes the pointer, no ::before / ::after) finds it on top, as the screen's check chose it;
+// and from then on a watch of the page's changes, read by mouseChanged
+const mousePoint = new Function("a", `return (async () => {
+  const S = window.__studio, f = S.board.frames().find((x) => x.id === a.id), doc = f.doc(), win = f.win(), k = S.board.view.k;
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  for (let i = 0; i < 20; i++) { const run = doc.getAnimations().filter((x) => x.playState === "running" && x.effect?.getTiming?.().iterations !== Infinity); if (!run.length) break; await wait(100); }
+  const el = (${findKey})(doc, a.key); if (!el || !el.isConnected) return null;
+  const svgRoot = (e) => { let s = e; while (s && s.ownerSVGElement) s = s.ownerSVGElement; return s; };
+  const st = doc.createElement("style"); st.textContent = "*{pointer-events:auto!important}*::before,*::after{pointer-events:none!important}"; doc.head.appendChild(st);
+  let at = null;
+  try {
+    const r = el.getBoundingClientRect(), vw = win.innerWidth, vh = win.innerHeight;
+    const x0 = Math.max(r.left, 0) + 0.5, y0 = Math.max(r.top, 0) + 0.5, x1 = Math.min(r.right, vw) - 0.5, y1 = Math.min(r.bottom, vh) - 0.5;
+    const kids = [...el.querySelectorAll("*")].filter((c) => !c.ownerSVGElement || c.tagName.toLowerCase() === "svg").map((c) => c.getBoundingClientRect()).filter((c) => c.width > 0 && c.height > 0);
+    const inside = (b, x, y) => x >= b.left && x <= b.right && y >= b.top && y <= b.bottom;
+    const N = 5, pts = [[(x0 + x1) / 2, (y0 + y1) / 2]];
+    for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) pts.push([x0 + ((x1 - x0) * (i + 0.5)) / N, y0 + ((y1 - y0) * (j + 0.5)) / N]);
+    if (x1 - x0 >= 1 && y1 - y0 >= 1) for (const [x, y] of pts) {
+      if (el.tagName.toLowerCase() !== "svg" && kids.some((c) => inside(c, x, y))) continue;
+      const t = doc.elementFromPoint(x, y);
+      if (t && svgRoot(t) === el) { at = [x, y]; break; }
+    }
+  } finally { st.remove(); }
+  if (!at) return null;
+  win.__hcWatch?.disconnect();
+  let changed = 0;
+  win.__hcWatch = new win.MutationObserver((list) => { for (const m of list) { const t = m.target; if (t.closest?.("svg, [data-sk-studio], [data-sk-proto]") || t.ownerSVGElement) continue; changed++; } });
+  win.__hcWatch.observe(doc.documentElement, { subtree: true, childList: true, attributes: true, attributeFilter: ["style", "class"] });
+  win.__hcChanged = () => changed;
+  const fr = f.el.getBoundingClientRect(), n = el.tagName.toLowerCase() + [...el.classList].slice(0, 2).map((c) => "." + c).join("");
+  return { clientX: fr.left + at[0] * k, clientY: fr.top + at[1] * k, el: n };
+})()`);
+const mouseChanged = new Function("a", `const f = window.__studio.board.frames().find((x) => x.id === a.id), win = f.win();
+  const n = win.__hcChanged ? win.__hcChanged() : 0; win.__hcWatch?.disconnect(); win.__hcWatch = null; win.__hcChanged = null; return n;`);
 const mouseSelected = new Function("a", `const S = window.__studio, f = S.board.frames().find((x) => x.id === a.id), qa = S.qa || {};
   const el = (${findKey})(f.doc(), a.key); const s = qa.selected ? qa.selected() : S.sel?.primary?.el;
   const ok = s === el; if (qa.clear) qa.clear(); else S.sel?.clear?.();
@@ -286,23 +324,36 @@ export async function hovercheck(cfg, { url, pages, sizes, out = null, steps = 4
     for (const page of pages) for (const z of sizes) {
       const t1 = Date.now();
       const id = await show(p, page, z.w, z.h);
-      const seen = new Set(), rec = { page, w: z.w, h: z.h, screens: [], tested: 0, hover: 0, click: 0, covered: 0, moving: 0, wheel: { tried: 0, ok: 0 }, deep: { tried: 0, ok: 0 }, esc: { tried: 0, ok: 0 }, mouse: { tried: 0, ok: 0 }, why: {}, whyKeys: {}, under: {}, fails: [] };
+      const seen = new Set(), rec = { page, w: z.w, h: z.h, screens: [], tested: 0, hover: 0, click: 0, covered: 0, moving: 0, wheel: { tried: 0, ok: 0 }, deep: { tried: 0, ok: 0 }, esc: { tried: 0, ok: 0 }, mouse: { tried: 0, ok: 0, moved: [], retried: [], gone: [] }, why: {}, whyKeys: {}, under: {}, fails: [] };
       let y = 0, last = -1, coveredKeys = new Set(), allKeys = [];
       for (let i = 0; i < steps; i++) {
         // after the first screen, some elements already tested are tested again (fixed and sticky ones move with it)
         const again = i === 0 ? [] : allKeys.filter((_, j) => j % 23 === i % 23).slice(0, 30);
         const r = await screen(p, id, { y, seen, again, click, deep, wheel: i === 0 ? wheel : Math.ceil(wheel / 2) });
         // the real mouse on a few of them: what the studio lays over its frames (pins, handles, bars) must not be there
+        // The page may have changed since the screen was measured (qq: a reel's cards rise when the wheel check scrolls
+        // them in; the wall turns a photo over every 2 s): the point is taken again, by the same oracle, just before the
+        // mouse goes there, and a step during which the page changed (an element added or removed, a class or style
+        // set) is tried again, twice at most. A failure on a still page stays a failure.
         for (const m of r.mouse) {
-          await p.mouse.move(m.clientX, m.clientY);
-          const hv = await p.evaluate(mouseHover, { id, key: m.key });
+          let hv = null, ck = null, at = null;
+          for (let attempt = 0; attempt < 3; attempt++) {
+            at = await p.evaluate(mousePoint, { id, key: m.key });
+            if (!at) break;
+            if (attempt === 0 && Math.hypot(at.clientX - m.clientX, at.clientY - m.clientY) > 1) rec.mouse.moved.push({ el: m.el, key: m.key, from: [Math.round(m.clientX), Math.round(m.clientY)], to: [Math.round(at.clientX), Math.round(at.clientY)], now: at.el });
+            await p.mouse.move(at.clientX, at.clientY);
+            hv = await p.evaluate(mouseHover, { id, key: m.key });
+            ck = null;
+            if (click) { await p.mouse.down(); await p.mouse.up(); ck = await p.evaluate(mouseSelected, { id, key: m.key }); }
+            const changed = await p.evaluate(mouseChanged, { id });
+            if ((hv.ok && (!ck || ck.ok)) || !changed) break;
+            rec.mouse.retried.push({ el: m.el, key: m.key, changed });
+            await p.mouse.move(2, 2);
+          }
+          if (!at) { rec.mouse.gone.push({ el: m.el, key: m.key }); continue; }       // no longer on the page, or covered now
           rec.mouse.tried++;
           if (hv.ok) rec.mouse.ok++; else rec.fails.push({ kind: "mouse", el: m.el, key: m.key, got: hv.got, under: hv.under });
-          if (click) {
-            await p.mouse.down(); await p.mouse.up();
-            const ck = await p.evaluate(mouseSelected, { id, key: m.key });
-            if (!ck.ok) rec.fails.push({ kind: "mouse-click", el: m.el, key: m.key, got: ck.got });
-          }
+          if (ck && !ck.ok) rec.fails.push({ kind: "mouse-click", el: m.el, key: m.key, got: ck.got });
         }
         await p.mouse.move(2, 2);
         for (const [k, keys] of Object.entries(r.why)) { rec.whyKeys[k] = rec.whyKeys[k] || new Set(); keys.forEach((x) => rec.whyKeys[k].add(x)); }
@@ -326,7 +377,7 @@ export async function hovercheck(cfg, { url, pages, sizes, out = null, steps = 4
       rec.ms = Date.now() - t1;
       results.push(rec);
       const bad = rec.fails.length;
-      log(`${bad ? "✗" : "✓"} /${page} ${z.w}×${z.h}: ${rec.elements} elements on ${rec.screens.length} screens; hover ${rec.hover}/${rec.tested}${click ? `, click ${rec.click}/${rec.tested}` : ""}, outline after a scroll ${rec.wheel.ok}/${rec.wheel.tried}${deep ? `, ⌘-click ${rec.deep.ok}/${rec.deep.tried}` : ""}, Esc ${rec.esc.ok}/${rec.esc.tried}, real mouse ${rec.mouse.ok}/${rec.mouse.tried}; ${rec.covered} with no point of their own (${rec.why.filled || 0} filled by children, ${rec.why.under || 0} under another, ${rec.why.unreachable || 0} unreachable)${rec.moving ? `, ${rec.moving} moving` : ""} (${(rec.ms / 1000).toFixed(1)} s)`);
+      log(`${bad ? "✗" : "✓"} /${page} ${z.w}×${z.h}: ${rec.elements} elements on ${rec.screens.length} screens; hover ${rec.hover}/${rec.tested}${click ? `, click ${rec.click}/${rec.tested}` : ""}, outline after a scroll ${rec.wheel.ok}/${rec.wheel.tried}${deep ? `, ⌘-click ${rec.deep.ok}/${rec.deep.tried}` : ""}, Esc ${rec.esc.ok}/${rec.esc.tried}, real mouse ${rec.mouse.ok}/${rec.mouse.tried}${rec.mouse.moved.length || rec.mouse.retried.length || rec.mouse.gone.length ? ` (the page moved: ${rec.mouse.moved.length} points taken again, ${rec.mouse.retried.length} steps tried again, ${rec.mouse.gone.length} gone)` : ""}; ${rec.covered} with no point of their own (${rec.why.filled || 0} filled by children, ${rec.why.under || 0} under another, ${rec.why.unreachable || 0} unreachable)${rec.moving ? `, ${rec.moving} moving` : ""} (${(rec.ms / 1000).toFixed(1)} s)`);
       for (const f of rec.fails.slice(0, 6)) log(`    ${f.kind}: ${f.el}${f.got !== undefined && typeof f.got === "string" ? ` → picked ${f.got}` : f.got === null && f.kind === "click" ? " → nothing picked" : ""}${f.kind === "scroll" ? ` → after a scroll of ${f.scrolled}px the outline ${f.stale ? "stayed where it was" : "is elsewhere"}, over ${f.now || "nothing"}` : ""}${f.kind === "hover" ? ` → outline ${f.got ? `${f.got.width}×${f.got.height} at ${f.got.left},${f.got.top}` : "missing"}, want ${f.want.width}×${f.want.height} at ${f.want.left},${f.want.top}` : ""}`);
       if (rec.fails.length > 6) log(`    … and ${rec.fails.length - 6} more`);
     }

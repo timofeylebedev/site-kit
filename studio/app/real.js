@@ -99,9 +99,13 @@ function drawMenu() {
       : `<button type="button" role="menuitem" data-act="throw"${list.length ? "" : " disabled"}>Throw the prototype away</button>`}
     <p class="rmenu__note">Kept in <code>${esc(dir)}</code> until it is real · <kbd>⌘Z</kbd> undoes any of this</p>`;
   // under the pill, its right edge on the pill's
+  // (a check that empties the prototype hides the pill: the menu stays where it was, never at the window's corner)
   const r = btn.getBoundingClientRect(), w = el.offsetWidth;
-  el.style.top = `${Math.round(r.bottom + 6)}px`;
-  el.style.left = `${Math.round(Math.max(8, Math.min(innerWidth - w - 8, r.right - w)))}px`;
+  if (!btn.hidden && btn.isConnected && (r.width || r.height)) menu.pos = { top: Math.round(r.bottom + 6), right: r.right };
+  if (menu.pos) {
+    el.style.top = `${menu.pos.top}px`;
+    el.style.left = `${Math.round(Math.max(8, Math.min(innerWidth - w - 8, menu.pos.right - w)))}px`;
+  }
   $$("[data-rm]", el).forEach((b) => (b.onclick = async () => {
     const op = ops().find((o) => o.id === b.dataset.rm);
     b.disabled = true;
@@ -109,7 +113,7 @@ function drawMenu() {
     if (!res?.ok) toast("Not taken off", { kind: "err", detail: res?.error || "" });
   }));
   $$("[data-open]", el).forEach((b) => (b.onclick = () => { closeMenu(); app.comments?.focus(b.dataset.open); }));
-  $$("[data-check]", el).forEach((b) => (b.onclick = () => check(b.dataset.check)));
+  $$("[data-check]", el).forEach((b) => (b.onclick = () => checkInDialog(b.dataset.check)));
   const act = (a, fn) => { const b = $(`[data-act="${a}"]`, el); if (b) b.onclick = fn; };
   act("real", () => { closeMenu(); openDialog(); });
   act("throw", () => { menu.confirm = true; drawMenu(); $('[data-act="throw-no"]', el)?.focus(); });
@@ -124,7 +128,7 @@ function drawMenu() {
 }
 
 // ── the dialog ──
-function openDialog() {
+function openDialog({ plan = true } = {}) {
   closeDialog();
   const el = document.createElement("div");
   el.className = "modal rmodal";
@@ -146,8 +150,19 @@ function openDialog() {
   document.body.appendChild(el);
   dlg = { el, onKey, stage: "plan", plan: null, choice: new Map(), notes: new Map(), steps: [], comment: null, result: null };
   setTimeout(() => $(".rdialog", el)?.focus(), 0);
-  loadPlan();
+  if (plan) loadPlan();
   if (!waiting.length) loadWaiting();
+}
+/** «Check now» from the menu: the answer in the dialog, as after «Make it real» (not a toast) */
+function checkInDialog(id) {
+  closeMenu();
+  openDialog({ plan: false });
+  dlg.stage = "wait"; dlg.comment = id;
+  dlg.steps = [{ key: "wait", state: "wait", ms: null, text: `Checking ${commentName(id)}: Claude's code against the prototype, in the browser` }];
+  $("#rd-h", dlg.el).textContent = "Check Claude's code";
+  $(".rdialog .sub", dlg.el).textContent = "Each page the changes touch, loaded with and without them: the values must be equal.";
+  drawDialog();
+  return check(id);
 }
 function closeDialog() { if (!dlg) return; document.removeEventListener("keydown", dlg.onKey, true); dlg.el.remove(); dlg = null; }
 /** after a redraw: the focus back inside the dialog (innerHTML took the focused element away) */
@@ -189,7 +204,13 @@ function drawDialog() {
   const scroll = body.scrollTop;
   const sent = sentIds();
   const P = picked(), studio = P.filter((i) => i.writes === "studio"), claude = P.filter((i) => i.writes !== "studio");
-  const tokenFiles = [...new Set(studio.flatMap((i) => (i.edits || []).map((e) => e.file.split("/").pop())))];
+  const tokS = studio.filter((i) => i.group !== "data"), dataS = studio.filter((i) => i.group === "data");
+  const tokenFiles = [...new Set(tokS.flatMap((i) => (i.edits || []).map((e) => e.file.split("/").pop())))];
+  const dataFiles = [...new Set(dataS.map((i) => String(i.where || "").replace(/ \(.*$/, "").split("/").pop()).filter(Boolean))];
+  const studioSays = [
+    tokS.length ? `${plural(tokS.length, "token change")}, into ${tokenFiles.map((f) => `<code>${esc(f)}</code>`).join(" and ") || "the tokens' files"} through the site's tokens build` : "",
+    dataS.length ? `${plural(dataS.length, "data cell")}, into ${dataFiles.map((f) => `<code>${esc(f)}</code>`).join(" and ") || "the data's sources"} (only those cells)` : "",
+  ].filter(Boolean);
   if (!items().length) {
     body.innerHTML = `<p class="rempty">Nothing to make real: the prototype is empty${kept.length ? "" : " and no option is kept"}.</p>`;
     foot.innerHTML = `<button type="button" class="btn" data-act="close">Close</button>`;
@@ -197,7 +218,7 @@ function drawDialog() {
     return;
   }
   body.innerHTML = `<div class="rsplit">
-      <p><b class="rk rk--studio">Written now by the studio</b> ${studio.length ? `${plural(studio.length, "token change")}, into ${tokenFiles.map((f) => `<code>${esc(f)}</code>`).join(" and ") || "the tokens' files"} through the site's tokens build: one step, <kbd>⌘Z</kbd> undoes it.` : "nothing (no token change is picked)."}</p>
+      <p><b class="rk rk--studio">Written now by the studio</b> ${studioSays.length ? `${studioSays.join("; ")}: one step, <kbd>⌘Z</kbd> undoes it.` : "nothing (no token change or data cell is picked)."}</p>
       <p><b class="rk rk--claude">Sent to Claude as a request</b> ${claude.length ? `${plural(claude.length, "change")}: Claude writes the clean code in the site's templates, data and stylesheets; the studio checks it in the browser, and only then do they leave the prototype.` : "nothing."}</p>
       <p class="rsplit__keep">Unticked items stay in the prototype, as they are.</p>
     </div>
@@ -236,10 +257,12 @@ function drawDialog() {
 async function start() {
   const P = picked(); if (!P.length) return;
   const tok = P.filter((i) => i.writes === "studio").map((i) => i.id), rest = P.filter((i) => i.writes !== "studio").map((i) => i.id);
+  const nData = P.filter((i) => i.writes === "studio" && i.group === "data").length, nTok = tok.length - nData;
+  const what = [nTok ? plural(nTok, "token change") : "", nData ? plural(nData, "data cell") : ""].filter(Boolean).join(" and ");
   const t0 = performance.now();
   dlg.stage = "run"; dlg.t0 = t0;
   dlg.steps = [
-    { key: "tokens", state: tok.length ? "run" : "skip", text: tok.length ? `Writing ${plural(tok.length, "token change")} through the site's tokens build…` : "No token change picked" },
+    { key: "tokens", state: tok.length ? "run" : "skip", text: tok.length ? `Writing ${what}${nTok ? " through the site's tokens build" : " into their sources"}…` : "No token change or data cell picked" },
     { key: "request", state: rest.length ? "todo" : "skip", text: rest.length ? `The request for Claude: ${plural(rest.length, "change")}, with pictures` : "Nothing for Claude" },
     { key: "wait", state: "todo", text: rest.length ? "Waiting for Claude" : "Done" },
   ];
@@ -249,14 +272,19 @@ async function start() {
   if (tok.length) {
     const r = await api("real/start", { ids: tok });
     if (!dlg) return;
-    if (!r.ok) return fail("tokens", "The site's tokens build refused the token changes: nothing was written, nothing was sent", r.message || r.error);
-    await tokensWritten(r);
-    const files = [...new Set((r.tokens?.written || []).map((w) => w.file))];
-    Object.assign(step("tokens"), { state: "done", ms: performance.now() - t0, text: `Tokens written by the studio: ${plural(r.tokens?.written?.length || 0, "value")} in ${files.map((f) => f.split("/").pop()).join(" and ") || "the tokens' files"}` });
+    if (!r.ok) return fail("tokens", nTok ? "The site's tokens build refused the token changes: nothing was written, nothing was sent" : "The data cells were not written: nothing was sent", r.message || r.error);
+    if (nTok) await tokensWritten(r);
+    const files = [...new Set([...(r.tokens?.written || []), ...(r.data?.written || [])].map((w) => w.file))];
+    const nVal = (r.tokens?.written?.length || 0), nCell = (r.data?.written?.length || 0);
+    const said = [nVal ? plural(nVal, "token value") : "", nCell ? plural(nCell, "data cell") : ""].filter(Boolean).join(" and ") || "nothing";
+    const into = files.map((f) => f.split("/").pop()).join(" and ");
+    Object.assign(step("tokens"), { state: "done", ms: performance.now() - t0, text: nCell ? `Written by the studio: ${said} in ${into || "the site's files"}` : `Tokens written by the studio: ${plural(nVal, "value")} in ${into || "the tokens' files"}` });
+    // a cell the studio could not write after all stays in the prototype: say so (it can go to Claude next time)
+    if (r.data?.refused?.length) Object.assign(step("tokens"), { detail: r.data.refused.map((x) => `${x.id}: ${x.reason}`).join("\n") });
     if (!rest.length) {
-      Object.assign(step("wait"), { state: "done", text: `Made real: ${plural(tok.length, "token change")}` });
+      Object.assign(step("wait"), { state: "done", text: `Made real: ${what}` });
       dlg.stage = "done"; drawDialog();
-      toast(`Made real: ${plural(tok.length, "change")} (tokens, written by the studio)`);
+      toast(`Made real: ${plural(tok.length, "change")} (${nTok && nData ? "tokens and data" : nData ? "data" : "tokens"}, written by the studio)`);
       return;
     }
   }
@@ -326,7 +354,7 @@ function drawProgress() {
   body.innerHTML = `<ol class="rsteps">${dlg.steps.map((s) => `<li class="rstep is-${s.state}" data-step="${s.key}"${s.ms != null ? ` data-ms="${Math.round(s.ms)}"` : ""}>
       <span class="rstep__ic" aria-hidden="true">${icon[s.state] || ""}</span>
       <div><span class="rstep__text">${s.html ? s.text : esc(s.text)}</span>${s.ms != null && s.state !== "wait" ? ` <span class="rstep__ms">${secs(s.ms)}</span>` : ""}
-      ${s.key === "wait" && s.state === "wait" ? `<p class="rstep__sub">Claude finds it as a comment for Claude: <button type="button" class="rlink" data-act="comment">open ${esc(commentName(dlg.comment))}</button>. When Claude has written the code, «Check now» compares it with the prototype in the browser. ${secs(s.ms)} from «Make it real».</p>` : ""}
+      ${s.key === "wait" && s.state === "wait" && s.ms != null ? `<p class="rstep__sub">Claude finds it as a comment for Claude: <button type="button" class="rlink" data-act="comment">open ${esc(commentName(dlg.comment))}</button>. When Claude has written the code, «Check now» compares it with the prototype in the browser. ${secs(s.ms)} from «Make it real».</p>` : ""}
       ${s.detail ? `<pre class="rdetail">${esc(s.detail)}</pre>` : ""}</div></li>`).join("")}</ol>
     ${dlg.result ? `<div class="rresult ${dlg.result.ok ? "is-ok" : "is-no"}">${dlg.result.ok ? `<b>Made real: ${plural(dlg.result.made, "change")}.</b> They left the prototype; the code shows them.` : `<b>Not yet.</b>`}${dlg.result.text ? `<pre class="rdetail">${esc(dlg.result.text)}</pre>` : ""}</div>` : ""}`;
   const busy = dlg.comment && checking.has(dlg.comment);
@@ -347,11 +375,12 @@ async function check(id) {
   redrawChecks();
   const r = await api("real/check", { comment: id });
   checking.delete(id);
-  if (r.error) toast("The check did not run", { kind: "err", detail: r.error });
-  else if (!r.ok) toast(`Not yet: ${plural((r.diffs || []).length || 1, "difference")} from the prototype · the thread says which`, { kind: "err", detail: r.text || "" });
+  const inDialog = dlg && dlg.comment === id;
+  if (r.error && !inDialog) toast("The check did not run", { kind: "err", detail: r.error });
+  else if (!r.ok && !r.error && !inDialog) toast(`Not yet: ${plural((r.diffs || []).length || 1, "difference")} from the prototype · the thread says which`, { kind: "err", detail: r.text || "" });
   if (dlg && dlg.comment === id) {
     if (r.ok) { dlg.result = { ok: true, made: (r.removed || []).length + (r.discarded || []).length, text: "" }; dlg.stage = "done"; Object.assign(dlg.steps.find((s) => s.key === "wait") || {}, { state: "done", text: `Checked: Claude's code shows what the prototype showed${r.ms ? ` (${secs(r.ms)})` : ""}` }); }
-    else dlg.result = { ok: false, text: r.error || r.text || "" };
+    else { dlg.result = { ok: false, text: r.error || r.text || "" }; const w = dlg.steps.find((s) => s.key === "wait"); if (w && r.error) Object.assign(w, { state: "err", text: "The check did not run" }); }
   }
   redrawChecks();
   loadWaiting();
@@ -399,7 +428,23 @@ function watchThreads() {
 // ── start: registered when main.js imports this file ──
 shell.sheet("real.css");
 on("proto-menu", (btn) => openMenu(btn));
+// an op taken off the prototype (×, thrown away, a draft discarded, ⌘Z of its edit) may be in a request waiting for
+// Claude: the server withdraws it there (routes/real.mjs real/withdraw), so no request outlives what it asks for
+let opIds = null;
+function watchGone() {
+  const now = new Set((app.proto?.ops || []).map((o) => o.id));
+  const gone = opIds && [...opIds].some((id) => !now.has(id));
+  opIds = now;
+  if (!gone) return;
+  clearTimeout(timers.withdraw);
+  timers.withdraw = setTimeout(async () => {
+    const r = await api("real/withdraw", {}).catch(() => null);
+    for (const x of r?.changed || []) toast(x.closed ? `${commentName(x.comment)} closed: nothing left in it to make real` : `Taken out of ${commentName(x.comment)}: ${plural(x.withdrawn.length, "change")}`, { ms: 5000 });
+    if (r?.changed?.length) loadWaiting();
+  }, 250);
+}
 on("proto", () => {
+  watchGone();
   fixPill();
   if (menu) drawMenu();
   if (dlg?.stage === "plan") { clearTimeout(timers.plan); timers.plan = setTimeout(loadPlan, 150); }   // live: an op added or taken off meanwhile

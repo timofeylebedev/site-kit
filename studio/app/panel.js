@@ -9,11 +9,14 @@ import { stepOn, snap } from "../scale/scale.js";
 import { describe } from "../kit/anchor.js";
 import { guardKeys } from "./design.js";
 import { repeatText } from "./design-model.js";
+import { openColour } from "./controls.js";
+import { shell } from "./shell.js";
 
 let side = null, current = null, editors = null;
 
 export function initPanel(el, eds) {
   side = el; editors = eds;
+  shell.sheet("panel.css"); shell.sheet("controls.css");
   // the panel's own keys (Tab between fields, Enter on a button) stay the panel's: the board's window keys would take them
   side.addEventListener("keydown", guardKeys);
   current = app.selection || null;                                   // mounted late (the tab shown first): what is selected now
@@ -52,9 +55,7 @@ function draw() {
     ${source()}
     <div class="sect" id="p-ops"></div>
     <div class="sect" id="p-tokens"></div>
-    <div class="sect"><h3>Computed <span class="r">at ${s.frame.w} × ${s.frame.h}</span></h3>
-      <div class="grid2">${Object.entries(s.style).filter(([, v]) => v && v !== "normal" && v !== "0px" && v !== "rgba(0, 0, 0, 0)").map(([k, v]) => `<span>${esc(k)}</span><span>${esc(v)}</span>`).join("")}</div>
-    </div>
+    <div class="sect" id="p-values">${valuesHTML(s)}</div>
     <div class="sect" id="p-rules"><h3>Rules <span class="n">${s.rules.length}</span></h3><p><span class="spin"></span></p></div>
     <div class="sect" id="p-tpl"><h3>Template</h3><p><span class="spin"></span></p></div>
     <div class="sect"><button type="button" class="btn-wide" data-act="claude">Send to Claude…</button></div>`;
@@ -206,10 +207,9 @@ function colourTok(t) {
   const hex6 = c.value.slice(0, 7), alpha = c.value.length > 7 ? c.value.slice(7) : "";
   n.innerHTML = `<div class="tok__top"><span class="sw" style="--c:${esc(c.value)}"></span><span class="tok__name">${esc(t.via ? t.via + " → " : "")}${esc(c.css || t.css)}</span><span class="tok__now mono">${esc(c.value)}</span></div>
     <div class="tok__role">colour <b>${esc(c.name)}</b> · <span class="tok__prop">${esc(t.prop)}${t.from ? ` (inherited from <code>${esc(t.from)}</code>)` : ""}</span></div>
-    <div class="ends"><input type="color" value="${esc(hex6)}" aria-label="${esc(c.name)}"><input class="num hex" type="text" value="${esc(c.value)}" aria-label="${esc(c.name)} as hex" spellcheck="false">${alpha ? `<span class="note" style="margin:0">alpha ${Math.round(parseInt(alpha, 16) / 2.55)}% kept</span>` : ""}</div>`;
-  const pick = n.querySelector('input[type="color"]'), hex = n.querySelector(".hex");
-  pick.addEventListener("input", () => { hex.value = pick.value + alpha; editors.previewColour(c, hex.value); });
-  pick.addEventListener("change", () => editors.setColour(c.name, pick.value + alpha));
+    <div class="ends"><button type="button" class="sw sw-btn" style="--c:${esc(c.value)}" aria-label="Pick ${esc(c.name)}" title="Pick a colour"></button><input class="num hex" type="text" value="${esc(c.value)}" aria-label="${esc(c.name)} as hex" spellcheck="false">${alpha ? `<span class="note" style="margin:0">alpha ${Math.round(parseInt(alpha, 16) / 2.55)}% kept</span>` : ""}</div>`;
+  const pick = n.querySelector(".sw-btn"), hex = n.querySelector(".hex");
+  pick.addEventListener("click", () => openColour(pick, { value: hex6, title: c.name, onInput: (h) => { hex.value = h ? h.slice(0, 7) + alpha : c.value; editors.previewColour(c, hex.value); }, onPick: (h) => editors.setColour(c.name, h.slice(0, 7) + alpha) }));
   hex.addEventListener("input", () => { if (/^#[0-9a-f]{6}([0-9a-f]{2})?$/i.test(hex.value)) { hex.classList.remove("bad"); editors.previewColour(c, hex.value); } });
   hex.addEventListener("keydown", (e) => { if (e.key === "Enter") hex.blur(); });
   hex.addEventListener("change", () => { if (/^#[0-9a-f]{6}([0-9a-f]{2})?$/i.test(hex.value)) editors.setColour(c.name, hex.value.toLowerCase()); else hex.classList.add("bad"); });
@@ -227,6 +227,7 @@ async function where(s) {
   s.template = t.hits || [];
   const rb = side.querySelector("#p-rules");
   const own = s.rules.filter((r) => !r.inherited);
+  const vb = side.querySelector("#p-values"); if (vb) { vb.innerHTML = valuesHTML(s); wireSrc(vb); }
   rb.innerHTML = `<h3>Rules <span class="n">${own.filter((r) => r.active).length} apply · ${own.length} match${s.rules.length > own.length ? ` · ${s.rules.length - own.length} inherited` : ""}</span></h3>` + s.rules.map((r) => `
     <div class="rule${r.active ? "" : " off"}${protoRule(r.selector) ? " proto" : ""}" title="${r.active ? "" : "does not apply at this size"}">
       ${r.at.length ? `<div class="rule__at">${esc(r.at.join(" "))}</div>` : ""}
@@ -241,3 +242,45 @@ async function where(s) {
 }
 
 export const panelSelection = () => current;
+
+// ── where each value comes from (comment 41) ──
+const LONG = { background: ["background-color", "background"], padding: /^padding/, margin: /^margin/, gap: /^(gap|row-gap|column-gap)$/, "font-family": ["font-family", "font"], "font-size": ["font-size", "font"], "line-height": ["line-height", "font"], "font-weight": ["font-weight", "font"] };
+const declFor = (prop) => { const l = LONG[prop]; return l instanceof RegExp ? (p) => l.test(p) : Array.isArray(l) ? (p) => l.includes(p) : (p) => p === prop; };
+/** the component a selector styles: a class of a known component (its block, an element of it or a modifier) */
+function compOfSelector(sel) {
+  const names = new Set((app.componentsData?.components?.() || []).filter((c) => !c.partOf).map((c) => c.name));
+  for (const m of String(sel).matchAll(/\.([\w-]+)/g)) { const b = m[1].split("__")[0].split("--")[0]; if (names.has(b)) return b; }
+  return null;
+}
+/**
+ * where a computed value of the element comes from: { kind, label, detail, file?, line? }
+ *   kind: "change" (this page's change, the prototype), "token" (a scale role or a colour), "custom" (a custom property
+ *   of the site that is no token), "component" (a component's rule), "rule" (a rule of the page), "inherited", "default"
+ */
+export function valueSource(s, prop) {
+  const match = declFor(prop);
+  for (const r of s.rules) {
+    if (!r.active || r.pseudo) continue;
+    const d = r.decls.find((x) => match(x.p) && !x.over);
+    if (!d) continue;
+    const where = r.file ? { file: r.file, line: r.line } : {};
+    if (protoRule(r.selector)) { const id = (/"(o-[^"]+)"/.exec(r.selector) || [])[1]; const op = app.proto?.ops.find((o) => o.id === id); return { kind: "change", label: "this page's change", detail: op?.label || id || "", decl: d }; }
+    const v = /var\((--[\w-]+)/.exec(d.v);
+    const tok = v && s.tokens.find((t) => t.css === v[1] && t.kind !== "other");
+    const comp = compOfSelector(r.selector);
+    const by = comp ? `component ${comp}` : r.inherited ? `inherited from ${r.selector}` : r.selector;
+    if (tok) return { kind: "token", label: tok.kind === "colour" ? `colour ${tok.colour}` : `token ${tok.role}`, detail: by, decl: d, ...where };
+    if (v) return { kind: "custom", label: `custom property ${v[1]}`, detail: by, decl: d, ...where };
+    if (r.inherited) return { kind: "inherited", label: "inherited", detail: r.selector, decl: d, ...where };
+    if (comp) return { kind: "component", label: `component ${comp}`, detail: r.selector, decl: d, ...where };
+    return { kind: "rule", label: "a rule of the page", detail: r.selector, decl: d, ...where };
+  }
+  return { kind: "default", label: "the browser's default", detail: "" };
+}
+function valuesHTML(s) {
+  const rows = Object.entries(s.style).filter(([, v]) => v && v !== "normal" && v !== "0px" && v !== "rgba(0, 0, 0, 0)");
+  return `<h3>Values <span class="r">at ${s.frame.w} × ${s.frame.h}</span></h3>
+    <div class="ix-vals">${rows.map(([k, v]) => { const src = valueSource(s, k); return `<div class="ix-val" data-prop="${esc(k)}" data-kind="${src.kind}"><span class="ix-vp">${esc(k)}</span><span class="ix-vv" title="${esc(v)}">${esc(v)}</span>
+      <span class="ix-vs"><span class="ix-chip is-${src.kind}" title="${esc(src.detail)}">${esc(src.label)}</span>${src.file ? srcLink(src.file, src.line) : src.kind === "change" && src.detail ? `<span class="note" style="margin:0">${esc(src.detail)}</span>` : ""}</span></div>`; }).join("")}</div>`;
+}
+function wireSrc(box) { box.querySelectorAll("a.src").forEach((a) => a.addEventListener("click", (e) => { e.preventDefault(); fetch(openSrc(a.dataset.file, a.dataset.line, a.dataset.col)).catch(() => {}); })); }

@@ -27,7 +27,8 @@ describe("the Design tab on the test site", { skip }, () => {
 
   test("Design is the first tab of the right panel", async () => {
     const tabs = await s.page.evaluate(() => [...document.querySelectorAll("#side-tabs button")].map((b) => [b.dataset.id, b.getAttribute("aria-selected")]));
-    assert.deepEqual(tabs, [["design", "true"], ["inspect", "false"]]);
+    // round 3: Comments is a tab of the right panel too (after Design and Inspect)
+    assert.deepEqual(tabs, [["design", "true"], ["inspect", "false"], ["comments", "false"]]);
   });
 
   test("a label picked on the board turns lavender: only it, in every frame, as one element op; ⌘Z takes it back", async () => {
@@ -58,7 +59,7 @@ describe("the Design tab on the test site", { skip }, () => {
     assert.deepEqual(await labels(), before, "undone in every frame");
   });
 
-  test("a gap steps to the next space role with ↑, written once after the pause", async () => {
+  test("a gap offers only the gap roles (comment 8): ↑ past the last one writes nothing", async () => {
     // the links' row is all children under the pointer: selected as Esc (the parent) would from a link
     await s.clickIn(HOME, ".hero__label", { index: 0 });
     await s.press("Escape", "Escape");
@@ -66,20 +67,16 @@ describe("the Design tab on the test site", { skip }, () => {
     const was = await field("gap");
     assert.deepEqual(was, { value: "grid/gap", placeholder: "", token: true, off: false });
     await s.page.focus('.dz [data-f="gap"] input');
+    await s.press("Alt+ArrowDown");
+    const listed = await s.page.evaluate(() => [...document.querySelectorAll(".dz-pop [role=option]")].map((b) => b.dataset.v));
+    assert.deepEqual(listed, ["grid/gap"], "the test site's one gap role, no other space roles (page/gutter, block/pad …)");
+    await s.press("Escape");
+    await s.page.focus('.dz [data-f="gap"] input');
     await s.press("ArrowUp");
-    assert.equal((await ops()).length, 0, "a preview while the key is pressed: nothing written yet");
-    await waitOps(1);
-    const [op] = await ops();
-    assert.equal(op.props.gap.token, "block/pad", "the next role above grid/gap at 1440 (24 → 32)");
-    assert.equal(op.props.gap.value, "var(--block-pad)");
     await sleep(1200);
-    assert.equal((await ops()).length, 1, "one op for the gesture");
-    assert.equal((await field("gap")).value, "block/pad");
+    assert.equal((await ops()).length, 0, "no gap role above grid/gap: nothing written");
+    assert.equal((await field("gap")).value, "grid/gap");
     assert.deepEqual(s.changed(), []);
-    await s.page.focus("#canvas");
-    await s.press("Mod+z");
-    await waitOps(0);
-    await s.page.waitForFunction(() => document.querySelector('.dz [data-f="gap"] input')?.value === "grid/gap", null, { timeout: 5000 });
   });
 
   test("a value typed off the ladder is kept and marked off the system", async () => {
