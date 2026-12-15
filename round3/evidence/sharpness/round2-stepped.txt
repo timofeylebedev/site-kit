@@ -1,0 +1,2 @@
+round2 moving: zoom 4.000, crop 360×200 at the frame's (97.7, 103.3); sharpness 100.0 % of Chromium's own drawing at 4 × DPR (canvas 0.2791, reference 0.2792)
+round2 still: zoom 4.000, crop 360×200 at the frame's (97.7, 103.3); sharpness 100.0 % of Chromium's own drawing at 4 × DPR (canvas 0.2791, reference 0.2792)
