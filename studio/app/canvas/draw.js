@@ -38,7 +38,7 @@ export function inner(o, { byId, assetUrl, freeUrl, unsaved }) {
       const hd = o.type === "arrow" ? (o.head || "end") : (o.head || "none");
       const size = Math.max(8, w * 4);
       const heads = (hd === "end" || hd === "both" ? head(a, b, size) : "") + (hd === "both" || hd === "start" ? " " + head(b, a, size) : "");
-      // its label (§10): small mono type at the middle, on the canvas's ground (a stroke of the ground round the letters)
+      // its label (§10): small mono type at the middle, on the canvas's ground (a stroke of the ground round the letters, wider than a word space, so the line never shows between words)
       const label = o.label ? `<text class="a-label" x="${(a[0] + b[0]) / 2}" y="${(a[1] + b[1]) / 2}" text-anchor="middle" dominant-baseline="central">${esc(o.label)}</text>` : "";
       return `<svg xmlns="${NS}" class="free-svg" width="1" height="1" overflow="visible"><path d="M${a[0]} ${a[1]} L${b[0]} ${b[1]}" fill="none" stroke="${esc(s)}" stroke-width="${w}" stroke-linecap="round"/>${heads ? `<path d="${heads}" fill="none" stroke="${esc(s)}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round"/>` : ""}${label}<path class="hitline" d="M${a[0]} ${a[1]} L${b[0]} ${b[1]}" fill="none" stroke="transparent" stroke-width="${Math.max(12, w + 10)}"/></svg>`;
     }

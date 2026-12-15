@@ -66,8 +66,11 @@ async function start() {
   const dock = createDock($("#dock-body"), board);
   registerDesign();                                                 // the Design tab (app/design.js), first on the right
   shell.right("inspect", { title: "Inspect", order: 20, mount: (el) => initPanel(el, dock.editors) });
-  const wantBoard = new URLSearchParams(location.search).get("board");
+  const params = new URLSearchParams(location.search);
+  const wantBoard = params.get("board"), wantPage = params.get("canvas-page");
   if (wantBoard) openBoard(wantBoard);
+  // `?canvas-page=<id>`: that canvas page, fitted (`site-kit studio canvas shot` takes its picture this way)
+  else if (wantPage) await canvas.open(wantPage, { fit: true });
   else await canvas.open(store.get("canvas-page", sitePageId(app.state.pages[0]?.path || "")));
 
   // ── modes: E switches; held, it peeks at the other mode until let go ──
@@ -245,7 +248,10 @@ async function start() {
     if (v) toast("Panels hidden: ⌘\\ brings them back", { ms: 1800 });
   }
   app.togglePanels = togglePanels;
-  if (store.get("bare", false)) togglePanels(true);
+  // `?bare`: only the canvas, for a picture (not kept: the studio opened plainly shows its panels as they were)
+  if (params.has("bare")) { document.body.classList.add("bare"); requestAnimationFrame(() => board.apply()); }
+  else if (store.get("bare", false)) togglePanels(true);
+  document.documentElement.dataset.skReady = "1";                  // started: the canvas page open, the panels set
 
   // ── the server's news: a file changed by someone else, a build refused ──
   const es = new EventSource(app.route + "api/events");

@@ -4,8 +4,8 @@
 // the step goes into the studio's undo, marked as Claude's, so Tim's ⌘Z never takes it), else straight into the folder
 // (the dev server's watcher sends it on when it starts). Every new object is placed where nothing is yet: beside the
 // object --near names, else under everything on the page.
-import { readFileSync, existsSync } from "node:fs";
-import { resolve, basename } from "node:path";
+import { readFileSync, existsSync, writeFileSync, mkdirSync } from "node:fs";
+import { resolve, basename, dirname } from "node:path";
 import { SLUG, settingsOf, ROUTE } from "../settings.mjs";
 import { createCanvas, newId, GAP } from "../canvas/store.mjs";
 
@@ -17,16 +17,21 @@ site-kit ${SLUG} canvas page remove <page id>
 site-kit ${SLUG} canvas ls <page id> [--json]                  its objects: id, type, x, y, w, h, name
 site-kit ${SLUG} canvas add <page id> <type> [--x --y --w --h] [--near <id> [--side right|below|left|above] [--gap 80]]
                  [--text "…"] [--html <file>|-] [--src <file>] [--name --fill --stroke --color --size …]   prints the id
-    types: note, text, rect, ellipse, section, image, video, free (a page of your own: --html), element (--html, --page)
+    types: note, text, rect, ellipse, polygon, star (--sides), section, image, video, free (a page of your own: --html),
+           element (--html, --page). A note shows its text; a rect's --name is its layer name, not drawn (as in Figma)
 site-kit ${SLUG} canvas frame <page id> <site page> [--w 1440 --h 900 | --preset 390x844] [--draft <id>] [--near …]
 site-kit ${SLUG} canvas arrow <page id> --from <id> --to <id> [--label "…"] [--head end|both|none]
 site-kit ${SLUG} canvas note <page id> "<text>" [--near <id> --side below]
 site-kit ${SLUG} canvas set <id> field=value …                 a value that reads as JSON is JSON (w=400, hidden=true)
 site-kit ${SLUG} canvas rm <id> …
+site-kit ${SLUG} canvas shot <page id> [--out <file.png>] [--w 1600 --h 1000]   a picture of the page as the studio draws it,
+                 fitted, without panels (needs the studio running); prints the file (default .site-kit/${SLUG}/shots/)
   --comment <id> on add, note, frame: made for that comment (it says so, and sits by the comment's pin on the canvas)
-  options: --url <dev server> (else a running one of this site, else the folder), --by Claude|Tim (default Claude), --json`;
+  options: --url <dev server> (else a running one of this site on 5173–5178, else the folder; \`pages\` says which),
+           --by Claude|Tim (default Claude), --json
+  colours: text and arrows #e8e8ea, rect fill #d9d9d9, notes yellow (--color for another), on the canvas's dark ground`;
 
-const VALUED = ["x", "y", "w", "h", "near", "side", "gap", "text", "html", "src", "name", "fill", "stroke", "color", "size", "weight", "after", "preset", "draft", "from", "to", "label", "head", "url", "by", "page", "z", "parent", "strokeWidth", "sides", "comment"];
+const VALUED = ["x", "y", "w", "h", "near", "side", "gap", "text", "html", "src", "name", "fill", "stroke", "color", "size", "weight", "after", "preset", "draft", "from", "to", "label", "head", "url", "by", "page", "z", "parent", "strokeWidth", "sides", "comment", "out", "dpr"];
 
 export function parseArgs(args) {
   const pos = [], flags = {};
@@ -114,6 +119,11 @@ async function canvasOf(S, flags) {
       page: async (id) => { const r = await api("canvas/page?id=" + encodeURIComponent(id)); return r.ok ? r : null; },
       apply: (ops, label) => api("canvas/ops", { ops, label, by }),
       asset: async (file) => api("canvas/asset", { name: basename(file), data: readFileSync(file).toString("base64") }),
+      shot: async (id, o) => {
+        const r = await fetch(new URL(ROUTE + `api/canvas/shot?page=${encodeURIComponent(id)}&w=${o.w}&h=${o.h}&dpr=${o.dpr}`, url), { signal: AbortSignal.timeout(120000) });
+        if (!r.ok) { let e = `${r.status}`; try { e = (await r.json()).error || e; } catch {} return { ok: false, error: e }; }
+        return { ok: true, png: Buffer.from(await r.arrayBuffer()) };
+      },
     };
   }
   const c = createCanvas(S);
@@ -124,6 +134,7 @@ async function canvasOf(S, flags) {
     page: async (id) => c.page(id),
     apply: async (ops) => c.apply(ops, { by }),
     asset: async (file) => { const r = c.asset(basename(file), readFileSync(file)); return r.ok ? { ok: true, src: r.src } : r; },
+    shot: async () => ({ ok: false, error: `a picture needs the studio running (npm run studio, or --url <its address>)` }),
   };
 }
 
@@ -170,7 +181,7 @@ export async function run(sub, args, cfg) {
       const list = await cv.pages();
       if (flags.json) { console.log(JSON.stringify(list, null, 2)); return 0; }
       for (const p of list) console.log(`${p.id.padEnd(22)} ${String(p.count ?? "").padStart(3)} objects  ${p.name}${p.virtual ? "  (the site's page, not changed yet)" : p.site != null ? "  (the site's page)" : ""}${p.missing ? `  — ${p.missing}` : ""}`);
-      if (!cv.where) console.log(`(no dev server of this site is running: read from ${S.canvas}/)`);
+      console.log(cv.where ? `(through the studio at ${cv.where})` : `(no dev server of this site is running: read from ${S.canvas}/)`);
       return 0;
     }
 
@@ -218,7 +229,7 @@ export async function run(sub, args, cfg) {
       if (flags.parent) o.parent = flags.parent;
       if (comment) o.comment = comment.id;
       if (type === "note") { o.text = text || ""; if (flags.color) o.color = flags.color; }
-      if (type === "text") Object.assign(o, { text: text || "", size: num("size", 24), weight: num("weight", 400), color: flags.color || "#111111" });
+      if (type === "text") Object.assign(o, { text: text || "", size: num("size", 24), weight: num("weight", 400), color: flags.color || "#e8e8ea" });
       if (["rect", "ellipse", "polygon", "star"].includes(type)) Object.assign(o, { fill: flags.fill || "#d9d9d9", stroke: flags.stroke || "none", strokeWidth: num("strokeWidth", 1) }, type === "polygon" || type === "star" ? { sides: num("sides", type === "star" ? 5 : 6) } : {});
       if (type === "section" && flags.fill) o.fill = flags.fill;
       if (type === "image" || type === "video") {
@@ -257,7 +268,7 @@ export async function run(sub, args, cfg) {
       const p = arrowPoints(a, b);
       const xs = p.points.map((q) => q[0]), ys = p.points.map((q) => q[1]);
       const o = { id: newId("arrow"), page: pid, type: "arrow", x: Math.min(...xs), y: Math.min(...ys), w: Math.max(...xs) - Math.min(...xs), h: Math.max(...ys) - Math.min(...ys), z: await zTop(pid),
-        points: p.points, stroke: flags.stroke || "#111111", strokeWidth: num("strokeWidth", 2), head: flags.head || "end", from: { id: a.id, side: p.from }, to: { id: b.id, side: p.to } };
+        points: p.points, stroke: flags.stroke || "#e8e8ea", strokeWidth: num("strokeWidth", 2), head: flags.head || "end", from: { id: a.id, side: p.from }, to: { id: b.id, side: p.to } };
       if (flags.label) o.label = String(flags.label);
       const r = await cv.apply([{ put: o }], `Arrow`);
       return done(r, "", () => say(flags, { id: o.id }, o.id));
@@ -273,6 +284,17 @@ export async function run(sub, args, cfg) {
       return done(r, "", () => say(flags, { id }, `${id}: ${Object.keys(fields).join(", ")}`));
     }
 
+    if (verb === "shot") {
+      const [pid] = rest;
+      if (!pid) return fail("shot <page id> [--out <file.png>]");
+      await objectsOf(pid);
+      const r = await cv.shot(pid, { w: num("w", 1600), h: num("h", 1000), dpr: num("dpr", 2) });
+      if (!r.ok) return fail(r.error);
+      const out = resolve(flags.out && flags.out !== true ? flags.out : resolve(S.root, ".site-kit", SLUG, "shots", `${pid}.png`));
+      mkdirSync(dirname(out), { recursive: true });
+      writeFileSync(out, r.png);
+      return done({ ok: true }, "", () => say(flags, { file: out, bytes: r.png.length }, out));
+    }
     if (verb === "rm") {
       if (!rest.length) return fail("rm <id> …");
       const r = await cv.apply(rest.map((id) => ({ remove: id })), `Remove ${rest.length} object${rest.length === 1 ? "" : "s"}`);

@@ -5,7 +5,7 @@
 .obj { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
 .obj > svg { display: block; overflow: visible; }
 .obj--line, .obj--arrow { pointer-events: none; }
-.a-label { font: 12px var(--mono); fill: var(--muted); stroke: var(--bg); stroke-width: 6px; stroke-linejoin: round; paint-order: stroke; }
+.a-label { font: 12px var(--mono); fill: var(--muted); stroke: var(--bg); stroke-width: 18px; stroke-linejoin: round; paint-order: stroke; }
 .obj--line .hitline, .obj--arrow .hitline, .obj--path .hitline { pointer-events: stroke; cursor: default; }
 .obj--path { pointer-events: none; }
 .obj--path svg { pointer-events: none; }

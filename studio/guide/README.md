@@ -39,5 +39,5 @@ code.
    one, with what the person saw when they wrote it (the frame, its size, its scroll, a held hover).
 2. `npx site-kit studio canvas pages`: the canvas as it is; `canvas ls <page>` for what is on a page.
 3. Read the guide for what arrived (the table above), do it with the commands, answer on the canvas or in the thread.
-4. Check what you made in a browser before you say so (`npx site-kit studio shoot … --selector`, or a picture of your
-   free object, `canvas.md`).
+4. Check what you made before you say so: `npx site-kit studio canvas shot <page>` for anything on the canvas (a
+   picture of the page as the studio draws it), `npx site-kit studio shoot … --selector` for a page of the site.
