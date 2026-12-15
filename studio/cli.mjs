@@ -31,6 +31,7 @@ const slugOf = (page) => (page.replace(/\/$/, "").replace(/[^a-z0-9]+/gi, "-") |
  *  then every port the start may take (5173 and the nine after it) */
 export function studioUrls(root) {
   const out = [];
+  if (process.env.SITE_KIT_STUDIO_URL) out.push(process.env.SITE_KIT_STUDIO_URL.replace(/__studio\/?$/, "").replace(/\/?$/, "/"));
   try { const all = JSON.parse(readFileSync(join(homeDir(), "running.json"), "utf8")); let r = resolve(root); try { r = realpathSync(r); } catch {} if (all[r]?.url) out.push(all[r].url.replace(/__studio\/?$/, "")); } catch {}
   for (let p = 5173; p < 5183; p++) out.push(`http://localhost:${p}/`);
   out.push("http://127.0.0.1:5173/");
@@ -145,7 +146,7 @@ export async function run(args, cfg) {
   const out = resolve(cfg.root, typeof opt("out") === "string" ? opt("out") : join(S.cache, "shots", id));
 
   let url = typeof opt("url") === "string" ? opt("url").replace(/\/?$/, "/") : null, own = null;
-  if (!url) url = await findServer(["http://localhost:5173/", "http://localhost:5174/", "http://127.0.0.1:5173/", "http://localhost:4173/"]);
+  if (!url) url = await findServer(studioUrls(cfg.root));
   if (!url) { own = await startVite(cfg.root); url = own.url; console.log(`${SLUG} shoot: started the dev server at ${url}`); }
   else console.log(`${SLUG} shoot: the dev server at ${url}`);
 

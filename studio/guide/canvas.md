@@ -61,7 +61,11 @@ newline (`--text $'Catalog\ncatalog/'` in bash). Fields for `set`: an arrow's `l
 `--gap` 80 beside `--near` (40 by a comment's pin). The canvas's ground is dark (#161718): text and arrows are
 #e8e8ea by default, as the person's own tools draw them, and a colour you choose must read on that ground. An arrow's
 label is small mono type on the ground at the arrow's middle: keep it to a few words, and leave the boxes room for it,
-about 8 px a letter plus 60 (`--gap` 160 for a 12-letter label).
+about 8 px a letter plus 60 (`--gap` 160 for a 12-letter label). A note does not grow to its text: give it `--w` and
+`--h` for what it says (about 8 px a letter at 24 px type), and larger when the person reads the canvas zoomed out
+(`comments <id>` names their zoom: at 8 % a 640-wide note is 51 px on their screen). Pictures (`canvas shot`,
+`shoot --full`) can show a photo or a video not loaded yet: judge the page from the site's data and templates, not from
+an empty block in a picture.
 
 **Look at what you made.** `npx site-kit studio canvas shot <page>` writes a picture of the page as the studio draws
 it, fitted, without the panels, at twice the window's size (`--out <file.png>`, `--w --h` for the window, default

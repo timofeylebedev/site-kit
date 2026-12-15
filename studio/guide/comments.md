@@ -89,6 +89,9 @@ Everything asked for on the canvas is a prototype first: never edit the site's t
   npx site-kit studio style <page> '<selector>' 'color=var(--c-lavender)'
   ```
 
+  A change in one state only (the comment says «on hover», or its `held:` line names a state): add `--state hover`
+  (or end the selector in `:hover`); the op then shows only in that state, and while a frame holds it.
+
   Use the comment's page and its CSS path (or a tighter selector for the same element). The selector only finds the
   element once: the op keeps its anchor (where its markup is written and the data item it comes from, e.g.
   `slug=keniya-nayvasha-pb`), so the change follows that card when a filter or a new item moves it; the CSS path it

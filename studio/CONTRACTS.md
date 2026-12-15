@@ -563,7 +563,10 @@ The studio lives in each site's own dev server. The person's sites are listed in
 (`{ projects: [{ id, name, root }] }`, added by hand in the studio or with `site-kit studio projects add <folder>`), and
 the dev servers the studio started or found in `~/.site-kit/studio/running.json` (`{ <root>: { pid, port, url,
 started } }`, each checked alive before use). The CLI's commands find this site's studio at the `url` recorded there,
-then on ports 5173–5182 (the start's range), unless `--url` or `SITE_KIT_STUDIO_URL` names it.
+then on ports 5173–5182 (the start's range), unless `--url` or `SITE_KIT_STUDIO_URL` names it (every command that
+needs the studio's server, `shoot` included: `studioUrls()` in cli.mjs). `site-kit studio style … --state hover` (or a
+selector ending in `:hover`, `:focus-visible`, `:focus-within`, `:focus`, `:active`) writes an element op with
+`state` (§18).
 
 ```
 GET  projects            { current: id, projects: [{ id, name, root, running: url | null, ok, why? }] }

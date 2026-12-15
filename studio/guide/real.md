@@ -121,7 +121,8 @@ in both.
       the thread;
     - the prototype never reached the element: ask Tim in the thread;
     - a state such as `:hover` that no browser check can enter: check it by eye with
-      `npx site-kit studio shoot --selector '…'`, say so in the thread, and leave the comment for Tim;
+      `npx site-kit studio shoot --comment <id>` (it holds the state the comment was written in, on the comment's own
+      page; `shoot --selector` cannot hold one), say so in the thread, and leave the comment for Tim;
     - the page could not be loaded: the dev server or the browser. The message names it, for example
       `npx playwright install chromium`.
 
