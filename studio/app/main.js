@@ -294,9 +294,11 @@ function qaSurface(board, openBoard) {
   const frame = (f) => (typeof f === "string" ? board.byId(f) : f);
   return {
     show(page, w, h) {
+      if (page === "/" || page === "home") page = "";                  // the home page however it is named
       board.setBoard({ pages: [page], sizes: [{ w, h }] });
       board.setScrubShown(false);
       const f = board.frames().find((x) => !x.hidden && x.kind !== "scrub");
+      if (!f) throw new Error(`no page "${page}" in the studio (${app.state.pages.map((p) => p.path || "home").join(", ")})`);
       board.zoomToFrames([f], 24);
       return f.id;
     },
