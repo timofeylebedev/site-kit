@@ -26,7 +26,7 @@ a scratch checkout of qq's round-3 branch (bf1ff67) with the lead kit linked (08
 - «Make it real» (`3-make-it-real-dialog.png`): the studio wrote it in **127 ms** (`4-made-real.png`). `git diff` in
   the checkout (`git-diff.txt`): `data/products.csv`, that one cell of row 2; qq's own generators then rewrote
   `docs/next-output.md`, `docs/notion-fixes.md` and `docs/taste-output.md`, which quote the name.
-- Not followed: the title of the «Впечатления» dialog, «Q-Optimistic — впечатления», until the page is written again
-  after «Make it real». It is a sentence holding the name, outside the coffee's item element.
+- Not followed while it was a prototype: the heading «Q-Optimistic — впечатления» on the coffee's page. It is a
+  sentence holding the name, outside the coffee's item element, and only a whole text is replaced outside an item.
 - Undone: the canvas page removed through the studio, `git checkout -- data docs` in the checkout, no op left in the
   prototype, `git status` clean.
