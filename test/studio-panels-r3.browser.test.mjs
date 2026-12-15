@@ -92,7 +92,9 @@ describe("round 3's panels on the test site", { skip }, () => {
     await s.page.click('.ctl-pop [role=option]:has-text("Hover")');
     await s.page.waitForSelector(".dz-staterow.is-held");
     const bg = () => s.inFrame(HOME, (doc) => doc.defaultView.getComputedStyle(doc.querySelector(".btn")).backgroundColor);
-    const held = await bg();
+    // the panel marks the row held as it asks the frame to hold: the frame's style may follow a moment later (seen in CI,
+    // two test files at a time), so it is waited for; a hold that never shows still fails here
+    const held = await s.page.waitForFunction(() => { const f = window.__studio.board.live().find((x) => x.page === "" && x.w === 1440); const b = f?.doc()?.querySelector(".btn"); const v = b && f.win().getComputedStyle(b).backgroundColor; return v && v !== "rgba(0, 0, 0, 0)" ? v : null; }, null, { timeout: 5000 }).then((h) => h.jsonValue(), () => bg());
     assert.notEqual(held, "rgba(0, 0, 0, 0)", "the hover's ink background shows while held");
     // an edit now is an op in the hover state
     await s.page.click('.dz [data-f="background-color"] .dz-cbtn');
