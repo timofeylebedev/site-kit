@@ -10,3 +10,14 @@
 .frame.dr-dim { opacity: .45; transition: opacity .2s; }
 .frame.dr-dim:hover { opacity: .8; }
 .toast .dr-undo { margin: 6px 0 0 8px; }
+
+/* Discard asks first: a popover at the row's button (drafts.js askDiscard) */
+.dr-ask-pop { width: 260px; padding: 10px 12px; }
+.dr-ask p { margin: 0 0 4px; font-size: 12px; line-height: 16px; color: var(--fg); }
+.dr-ask .dr-ask__sub { color: var(--muted); font-size: 11px; }
+.dr-ask__btns { display: flex; justify-content: flex-end; gap: 6px; margin-top: 8px; }
+.dr-ask .dr-btn { font: inherit; font-size: 12px; line-height: 20px; padding: 0 10px; border: 1px solid var(--line-2); border-radius: 5px; background: var(--raise); color: var(--fg); cursor: pointer; }
+.dr-ask .dr-btn:hover { border-color: var(--claude); }
+.dr-ask .dr-btn:focus-visible { outline: 2px solid var(--claude); outline-offset: 1px; }
+.dr-ask .dr-btn--danger { background: #d93a3a; border-color: transparent; color: #fff; }
+.dr-ask .dr-btn--danger:hover { border-color: transparent; filter: brightness(1.08); }

@@ -107,6 +107,10 @@ const roleByVar = () => new Map(app.scale.roles.map((r) => [cssVarOf(r), r]));
 const colourByVar = () => new Map((app.state.colours || []).map((c) => [c.css || `--c-${c.name}`, c]));
 const tracking = () => Object.entries(app.state.scale?.type?.tracking || {}).map(([name, value]) => ({ name: `tracking/${name}`, css: `--track-${name}`, value: String(value) }));
 
+/** an element still in a page that is there (a frame mid-reload keeps its old elements connected to a document
+ *  that has no window any more) */
+const liveItem = (i) => !!(i.el && i.el.isConnected && i.el.ownerDocument.defaultView);
+
 /** the context of one element: its frame's window, its computed style, how to read its rules */
 function ctxOf(frame, el, { compRules = null } = {}) {
   const win = el ? el.ownerDocument.defaultView : null;
@@ -327,7 +331,7 @@ function targetNow() {
     if (!el && hit) ctx.w = hit.doc.defaultView.innerWidth, ctx.h = hit.doc.defaultView.innerHeight;
     return { mode: "component", rule: { selector: rule.selector, file: rule.file, line: rule.line, at: rule.at || [] }, name: t.name || rule.selector, label: t.label || null, found: !!hit, ctxs: [ctx], items: [] };
   }
-  const items = app.sel ? app.sel.items.filter((i) => i.el && i.el.isConnected) : [];
+  const items = app.sel ? app.sel.items.filter(liveItem) : [];
   if (!items.length) return null;
   const primary = app.sel.primary && items.includes(app.sel.primary) ? app.sel.primary : items[items.length - 1];
   const ordered = [primary, ...items.filter((i) => i !== primary)];
@@ -576,7 +580,7 @@ function holdOn(items, state) {
 }
 /** hold a state on the selection (null: back to the default); the panel then reads and edits that state */
 export function setState(state) {
-  const items = app.sel ? app.sel.items.filter((i) => i.el && i.el.isConnected) : [];
+  const items = app.sel ? app.sel.items.filter(liveItem) : [];
   release();
   if (state && items.length) holdOn(items, state);
   emitHold();

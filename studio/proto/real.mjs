@@ -1004,3 +1004,48 @@ export async function check(S, commentId, deps = {}) {
   }
   return { ok, checked, diffs, removed: ok ? picked.map((o) => o.id) : [], discarded, gone, comment: commentId, text, ms: Date.now() - t0 };
 }
+
+/**
+ * A request never outlives the ops it asks for: an open make-real comment whose ops left the prototype since (taken
+ * off with ×, thrown away, a draft discarded) says so in its thread and in request.md, its request.json lists them as
+ * withdrawn (the check no longer looks for them), and a request with nothing left is closed (resolved). Ops that left
+ * because a check made them real are never seen here: the check marks its comment done in the same step.
+ * deps: { store, comments } → { changed: [{ comment, request, withdrawn: [ids], closed }] }
+ */
+export async function withdraw(S, deps = {}) {
+  const comments = deps.comments || commentsStore(S);
+  const all = deps.store ? (await deps.store.read()).ops || [] : null;
+  if (!all) return { changed: [] };
+  const have = new Set(all.map((o) => o.id));
+  const changed = [];
+  for (const c of comments.list({ open: true })) {
+    if (c.kind !== "make-real") continue;
+    let req = null;
+    const jf = c.request ? resolve(S.root, c.request, "request.json") : null;
+    if (jf) try { req = JSON.parse(readFileSync(jf, "utf8")); } catch {}
+    const ids = req?.ops || c.ops || [];
+    const before = new Set(req?.withdrawn || []);
+    const gone = ids.filter((id) => !have.has(id) && !before.has(id));
+    if (!gone.length) continue;
+    const left = ids.filter((id) => have.has(id));
+    const options = (req?.options || []).filter((d) => existsSync(resolve(S.root, S.prototype, "drafts", d.id)));
+    const name = (id) => { const o = (req?.prototype || []).find((x) => x.id === id); return o?.label ? `«${o.label}» [${id}]` : id; };
+    const closed = !left.length && !options.length;
+    const text = `${plural(gone.length, "change was", "changes were")} taken off the prototype after this request: ${gone.map(name).join(", ")}. ${closed ? "Nothing is left to make real: the request is closed. Do not write it." : `Leave ${gone.length === 1 ? "it" : "them"} out; the rest stands (${left.concat(options.map((d) => d.id)).join(", ")}).`}`;
+    if (req && jf) {
+      req.withdrawn = [...before, ...gone];
+      req.ops = ids;                                   // kept as measured; the check skips what is not in the prototype
+      writeFileSync(jf, JSON.stringify(req, null, 2) + "\n");
+      const md = resolve(S.root, c.request, "request.md");
+      if (existsSync(md)) try {
+        const t = readFileSync(md, "utf8"), head = t.indexOf("\n\n");
+        const note = `> **Withdrawn (${new Date().toISOString().slice(0, 16).replace("T", " ")}):** ${text}\n`;
+        writeFileSync(md, head < 0 ? t + "\n\n" + note : t.slice(0, head + 2) + note + "\n" + t.slice(head + 2));
+      } catch {}
+    }
+    comments.reply(c.id, { by: "Studio", text });
+    if (closed) comments.status(c.id, "resolved");
+    changed.push({ comment: c.id, request: c.request || null, withdrawn: gone, closed });
+  }
+  return { changed };
+}

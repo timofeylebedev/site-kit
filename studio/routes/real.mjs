@@ -7,7 +7,9 @@
 //                                   (47) are written into their true sources by the studio (studio/data.mjs); one it
 //                                   cannot write goes to Claude with the rest
 //   POST real/check { comment }     Claude's code checked in the browser; equal → the ops leave the prototype
-import { plan, writeTokens, request, check, keptOptions, isToken } from "../proto/real.mjs";
+//   POST real/withdraw              open requests whose ops left the prototype since say so (and close when empty);
+//                                   the page asks after every change of the prototype while a request waits
+import { plan, writeTokens, request, check, keptOptions, isToken, withdraw } from "../proto/real.mjs";
 import { boardsOf, boardOf } from "../settings.mjs";
 import { writeData } from "../data.mjs";
 import { format } from "../proto/store.mjs";
@@ -55,6 +57,11 @@ export default function real(ctx) {
         : null;
       ctx.send({ type: "real", tokens: tokens.removed, data: data.removed, request: made?.id || null, comment: made?.comment || null, gen: ctx.gen?.() });
       return ctx.json(res, 200, { ok: true, tokens, data, request: made, ms: Date.now() - t0, history: ctx.history?.() });
+    }),
+    "POST real/withdraw": async (req, res) => one(async () => {
+      const r = await withdraw(S, { store: store(), comments: comments() });
+      if (r.changed.length) ctx.send({ type: "comments", withdrawn: r.changed.map((x) => x.comment) });
+      return ctx.json(res, 200, { ok: true, ...r });
     }),
     "POST real/check": async (req, res, { body }) => one(async () => {
       const id = String(body.comment || "");

@@ -18,7 +18,7 @@ import { commentsStore } from "../studio/comments.mjs";
 import { invalid } from "../studio/proto/store.mjs";
 import {
   plan, writeTokens, request, check, compare, masks, probesOf, pagesOf, keyOf, itemOf, srcOf, nameOf, declsAt, rolePath,
-  resolveIn, checkSizes, anchorScript, keptOptions, shooterSnap, sameChildren, tokenEdits,
+  resolveIn, checkSizes, anchorScript, keptOptions, shooterSnap, sameChildren, tokenEdits, withdraw,
 } from "../studio/proto/real.mjs";
 
 const SCALE = `{
@@ -541,3 +541,36 @@ test("real: a component op names a stylesheet of the site, never another file", 
   assert.deepEqual(["src/styles/a.css", "../x.css", "/etc/p.css", "a/../b.css", "package.json"].map(cssPath), [true, false, false, false, false]);
 });
 
+
+test("real: withdraw — a request never outlives an op taken off the prototype later; empty, it closes", async () => {
+  const s = await site();
+  const rest = [OPS[0], OPS[4], OPS[5]];
+  const r = await request(s.S, rest, { now: new Date(2026, 11, 15, 10, 0, 0) });
+  const cs = commentsStore(s.S);
+  const store = fakeStore(rest);
+  // nothing gone: nothing changes
+  assert.deepEqual((await withdraw(s.S, { store, comments: cs })).changed, []);
+  // o-5 taken off with ×: the thread, request.md and request.json say so; the comment stays open for the rest
+  await store.remove(["o-5"], "Taken off");
+  const w = await withdraw(s.S, { store, comments: cs });
+  assert.deepEqual(w.changed, [{ comment: r.comment, request: r.dir, withdrawn: ["o-5"], closed: false }]);
+  let c = cs.get(r.comment);
+  assert.equal(c.status, "open");
+  assert.match(c.thread.at(-1).text, /1 change was taken off the prototype after this request: .*o-5.*Leave it out; the rest stands \(o-1, o-6\)/);
+  assert.match(s.read(`${r.dir}/request.md`), /^# Make it real: [^\n]+\n\n> \*\*Withdrawn \([^)]+\):\*\* 1 change was taken off/);
+  assert.deepEqual(JSON.parse(s.read(`${r.dir}/request.json`)).withdrawn, ["o-5"]);
+  // asked again: already said
+  assert.deepEqual((await withdraw(s.S, { store, comments: cs })).changed, []);
+  // the rest thrown away: closed (resolved), not done (nothing was made real)
+  await store.remove(["o-1", "o-6"], "Thrown away");
+  const w2 = await withdraw(s.S, { store, comments: cs });
+  assert.deepEqual(w2.changed.map((x) => [x.withdrawn, x.closed]), [[["o-1", "o-6"], true]]);
+  c = cs.get(r.comment);
+  assert.equal(c.status, "resolved");
+  assert.match(c.thread.at(-1).text, /Nothing is left to make real: the request is closed/);
+  assert.equal(JSON.parse(s.read(`${r.dir}/request.json`)).status, "resolved");
+  // a check of it says nothing is left
+  const k = await check(s.S, r.comment, { store, comments: cs, snap: async () => null });
+  assert.equal(k.ok, false);
+  assert.match(k.error, /Nothing left to check/);
+});
