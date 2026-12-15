@@ -131,7 +131,9 @@ export function kitMatchesLock(root) {
   const lock = read("package-lock.json"), hidden = read("node_modules/.package-lock.json");
   const want = lock?.packages?.["node_modules/site-kit"]?.resolved || null;
   const have = hidden?.packages?.["node_modules/site-kit"]?.resolved || null;
-  return { ok: !want || want === have, want, have };
+  // npm's record can name the new kit while the old one's files are still there: the bootstrap's own record decides
+  let mine = null; try { mine = readFileSync(join(root, "node_modules/.site-kit-installed"), "utf8").trim(); } catch {}
+  return { ok: !want || (want === have && (mine == null || mine === want)), want, have, mine };
 }
 
 /** the site's own Vite, the studio opened; resolves with its exit code */

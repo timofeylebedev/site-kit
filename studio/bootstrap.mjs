@@ -10,7 +10,7 @@
 //
 // Arguments are passed on to `site-kit studio start` (--port 5173, --no-open). The kit's tests run this very file
 // (test/studio-start.test.mjs); keep the site's copy the same (the kit's `studio start` says when it differs).
-import { readFileSync, existsSync } from "node:fs";
+import { readFileSync, existsSync, rmSync, writeFileSync } from "node:fs";
 import { spawnSync, spawn } from "node:child_process";
 import { join } from "node:path";
 
@@ -20,13 +20,22 @@ const npm = process.env.SK_NPM || (process.platform === "win32" ? "npm.cmd" : "n
 const read = (f) => { try { return JSON.parse(readFileSync(join(root, f), "utf8")); } catch { return null; } };
 const sha = (r) => (r ? (r.match(/#([0-9a-f]{7,40})$/) || [null, r])[1].slice(0, 7) : "none");
 
-// 1. the kit the lock names
+// 1. the kit the lock names. npm's own record (node_modules/.package-lock.json) is not enough: after a pull that moved
+// the kit's pin, `npm install` can answer «up to date», write the new commit into its record and leave the old kit's
+// files in place (measured, Dec 2026). So the bootstrap keeps its own record of the kit it installed, and installs
+// by removing the folder first, which npm always fills from the lock.
 const want = read("package-lock.json")?.packages?.["node_modules/site-kit"]?.resolved || null;
-const have = existsSync(join(root, "node_modules/site-kit/package.json")) ? read("node_modules/.package-lock.json")?.packages?.["node_modules/site-kit"]?.resolved || "unknown" : null;
-if (want && want !== have) {
-  say(have ? `node_modules holds site-kit ${sha(have)}, the lock names ${sha(want)}: installing it (npm install)…` : `site-kit is not installed: installing (npm install)…`);
-  const r = spawnSync(npm, ["install", "--no-audit", "--no-fund"], { cwd: root, stdio: "inherit" });
-  if (r.status !== 0) { say(`npm install failed (exit ${r.status}); the studio cannot start with another kit than the lock names. Run npm install and read its message.`); process.exit(1); }
+const there = existsSync(join(root, "node_modules/site-kit/package.json"));
+const have = there ? read("node_modules/.package-lock.json")?.packages?.["node_modules/site-kit"]?.resolved || "unknown" : null;
+let mine = null; try { mine = readFileSync(join(root, "node_modules/.site-kit-installed"), "utf8").trim(); } catch {}
+if (want && (!there || have !== want || mine !== want)) {
+  say(!there ? `site-kit is not installed: installing ${sha(want)}, the kit the lock names…`
+    : have !== want ? `node_modules holds site-kit ${sha(have)}, the lock names ${sha(want)}: installing it…`
+    : `Installing site-kit ${sha(want)}, the kit the lock names (npm can leave an older kit in place after a pull)…`);
+  rmSync(join(root, "node_modules/site-kit"), { recursive: true, force: true });
+  const r = spawnSync(npm, ["install", "--no-audit", "--no-fund"], { cwd: root, stdio: ["ignore", "ignore", "inherit"] });
+  if (r.status !== 0 || !existsSync(join(root, "node_modules/site-kit/package.json"))) { say(`npm install failed (exit ${r.status}); the studio cannot start with another kit than the lock names. Run npm install and read its message.`); process.exit(1); }
+  writeFileSync(join(root, "node_modules/.site-kit-installed"), want + "\n");
   say(`Installed site-kit ${sha(want)}.`);
 }
 

@@ -141,21 +141,31 @@ test("the bootstrap: node_modules holding an older kit than the lock names is re
     writeFileSync(join(root, "node_modules/.package-lock.json"), JSON.stringify({ packages: { "node_modules/site-kit": { resolved: have } } }));
     writeFileSync(join(root, "node_modules/site-kit/package.json"), `{ "name": "site-kit", "version": "0.2.1" }`);
     // the kit's start, as a stand-in that says how it was called; npm, as one that installs the locked kit
-    writeFileSync(join(root, "node_modules/site-kit/bin/site-kit.mjs"), `console.log("kit start: " + process.argv.slice(2).join(" ") + " predev=" + require("fs").existsSync("predev.txt"));`.replace("require(\"fs\")", "(await import('node:fs'))"));
+    writeFileSync(join(root, "node_modules/site-kit/bin/site-kit.mjs"), `console.log("the old kit ran");`);
+    mkdirSync(join(root, "kit-b/bin"), { recursive: true });
+    writeFileSync(join(root, "kit-b/package.json"), `{ "name": "site-kit", "version": "0.3.0" }`);
+    writeFileSync(join(root, "kit-b/bin/site-kit.mjs"), `console.log("kit start: " + process.argv.slice(2).join(" ") + " predev=" + require("fs").existsSync("predev.txt"));`.replace("require(\"fs\")", "(await import('node:fs'))"));
     const npm = join(root, "fake-npm.mjs");
     writeFileSync(npm, `#!/usr/bin/env node
 import { writeFileSync, appendFileSync } from "node:fs"; import { execSync } from "node:child_process";
 const a = process.argv.slice(2); appendFileSync("npm-calls.txt", a.join(" ") + "\\n");
-if (a[0] === "install") writeFileSync("node_modules/.package-lock.json", JSON.stringify({ packages: { "node_modules/site-kit": { resolved: ${JSON.stringify(want)} } } }));
+if (a[0] === "install") { writeFileSync("node_modules/.package-lock.json", JSON.stringify({ packages: { "node_modules/site-kit": { resolved: ${JSON.stringify(want)} } } })); (await import("node:fs")).cpSync("kit-b", "node_modules/site-kit", { recursive: true }); }
 if (a[0] === "run") execSync(JSON.parse(require("fs").readFileSync("package.json")).scripts[a.at(-1)]);
 `.replace('require("fs").readFileSync', '(await import("node:fs")).readFileSync'));
     execFileSync("chmod", ["+x", npm]);
     const r = spawnSync(process.execPath, [join(KIT, "studio/bootstrap.mjs"), "--port", "5999", "--no-open"], { cwd: root, encoding: "utf8", env: { ...process.env, SK_NPM: npm } });
     assert.equal(r.status, 0, r.stderr);
     const lines = r.stdout.trim().split("\n");
-    assert.deepEqual(lines, ["node_modules holds site-kit aaaaaaa, the lock names bbbbbbb: installing it (npm install)…", "Installed site-kit bbbbbbb.", "kit start: studio start --port 5999 --no-open predev=true"]);
+    assert.deepEqual(lines, ["node_modules holds site-kit aaaaaaa, the lock names bbbbbbb: installing it…", "Installed site-kit bbbbbbb.", "kit start: studio start --port 5999 --no-open predev=true"]);
     assert.deepEqual(readFileSync(join(root, "npm-calls.txt"), "utf8").trim().split("\n"), ["install --no-audit --no-fund", "run --silent predev"]);
     assert.equal(kitMatchesLock(root).ok, true);
+    assert.equal(readFileSync(join(root, "node_modules/.site-kit-installed"), "utf8").trim(), want, "the bootstrap's own record");
+    // what npm did on a real used machine: its record names the new kit, the old kit's files are still there; the
+    // bootstrap's own record is what tells
+    writeFileSync(join(root, "node_modules/site-kit/bin/site-kit.mjs"), `console.log("the old kit ran");`);
+    rmSync(join(root, "node_modules/.site-kit-installed"));
+    const r1 = spawnSync(process.execPath, [join(KIT, "studio/bootstrap.mjs"), "--no-open"], { cwd: root, encoding: "utf8", env: { ...process.env, SK_NPM: npm } });
+    assert.deepEqual(r1.stdout.trim().split("\n"), ["Installing site-kit bbbbbbb, the kit the lock names (npm can leave an older kit in place after a pull)…", "Installed site-kit bbbbbbb.", "kit start: studio start --no-open predev=true"]);
     // the second start: nothing to install, one line less
     const r2 = spawnSync(process.execPath, [join(KIT, "studio/bootstrap.mjs"), "--no-open"], { cwd: root, encoding: "utf8", env: { ...process.env, SK_NPM: npm } });
     assert.deepEqual(r2.stdout.trim().split("\n"), ["kit start: studio start --no-open predev=true"]);
