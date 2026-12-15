@@ -6,6 +6,7 @@
 //                 w, h, x, y, obj?, hidden? }
 import { on, emit, app } from "../state.js";
 import { find } from "../../kit/anchor.js";
+import { pickAt, pickStyle } from "../pick.js";
 
 const ROW_GAP = 420;
 const MIN_LIVE_PX = 56;          // a frame narrower than this on screen stays a snapshot…
@@ -213,7 +214,8 @@ export function createEngine(canvas, world, labels) {
     win.addEventListener("keyup", (e) => app.keys.up(e, true), true);
     win.addEventListener("wheel", (e) => { if (e.ctrlKey || e.metaKey) { e.preventDefault(); const r = f.el.getBoundingClientRect(); wheelZoom(e.deltaY, e.deltaMode, r.left + e.clientX * view.k, r.top + e.clientY * view.k); } }, { passive: false });
     // any scroll inside the page (the window, or a box the page scrolls in, as qq does in Safari 26+): capture sees all
-    doc.addEventListener("scroll", () => drawHighlights(f), { passive: true, capture: true });
+    doc.addEventListener("scroll", () => { drawHighlights(f); rehover(f); }, { passive: true, capture: true });
+    pickStyle(doc, app.mode === "edit");
     win.addEventListener("blur", () => app.keys.blur());
     // tell the dev server this page is a studio frame (studio/app/frame.js): the studio patches its stylesheet itself
     if (!doc.querySelector("script[data-studio-frame]")) { const sc = doc.createElement("script"); sc.type = "module"; sc.src = `${app.route}app/frame.js`; sc.dataset.studioFrame = ""; doc.head.appendChild(sc); }
@@ -223,20 +225,30 @@ export function createEngine(canvas, world, labels) {
 
   // ── edit mode: the overlay over each frame picks elements in its document ──
   function pointIn(f, e) { const r = f.el.getBoundingClientRect(); return [(e.clientX - r.left) / view.k, (e.clientY - r.top) / view.k]; }
+  // which element is under the pointer: the picker's (CONTRACTS.md §14); ⌘ held: the deepest painted there (comment 34)
   function elementAt(f, e) {
     const doc = f.doc(); if (!doc) return null;
     const [x, y] = pointIn(f, e);
-    let el = doc.elementFromPoint(x, y);
-    if (el && el.tagName === "HTML") el = doc.body;
-    return el;
+    return pickAt(doc, x, y, { deep: !!(e.metaKey || e.ctrlKey) });
   }
+  // the pointer's last place over each frame (page pixels): a scroll of the page under a still pointer hovers what
+  // is now there (comment 31)
+  function rehover(f) {
+    const p = f.pointer; if (!p || hoverFrame !== f || app.mode !== "edit" || panState) return;
+    const doc = f.doc(); if (!doc) return;
+    setHover(f, pickAt(doc, p.x, p.y, { deep: p.deep }));
+  }
+  let hoverFrame = null;
   function wireHit(f) {
     f.hit.addEventListener("pointermove", (e) => {
       if (panState || app.mode !== "edit") return;
+      const [x, y] = pointIn(f, e);
+      f.pointer = { x, y, deep: !!(e.metaKey || e.ctrlKey) };
+      hoverFrame = f;
       const el = elementAt(f, e);
       setHover(f, el);
     });
-    f.hit.addEventListener("pointerleave", () => setHover(null, null));
+    f.hit.addEventListener("pointerleave", () => { f.pointer = null; if (hoverFrame === f) hoverFrame = null; setHover(null, null); });
     f.hit.addEventListener("pointerdown", (e) => {
       if (e.button !== 0 || spaceDown || handTool || app.mode !== "edit") return;
       if (!f.iframe || f.state !== "live") { goLive(f); return; }
@@ -259,6 +271,7 @@ export function createEngine(canvas, world, labels) {
         if ((dy && ok(cs.overflowY) && n.scrollHeight > n.clientHeight + 1) || (dx && ok(cs.overflowX) && n.scrollWidth > n.clientWidth + 1)) break;
       }
       (n && n !== doc.documentElement && n !== doc.body ? n : win).scrollBy({ left: dx, top: dy, behavior: "instant" });
+      rehover(f);
     }, { passive: false });
   }
   let hoverEl = null;
@@ -582,11 +595,13 @@ export function createEngine(canvas, world, labels) {
     f.h = Math.ceil(d.h); placeFrame(f); drawLabel(f);
     emit("loose-size", { frame: f, h: f.h });
   });
+  // edit mode: every element of a live frame is hittable, no ::before / ::after (the picker's style); live: as the site
+  on("mode", (m) => { for (const f of frames) { const d = f.doc(); if (d) pickStyle(d, m === "edit"); } });
   on("gen", () => schedule());
   return {
     claim: (fn) => { claims.unshift(fn); return () => claims.splice(claims.indexOf(fn), 1); },
     claimEmpty: (fn) => { emptyClaims.unshift(fn); return () => emptyClaims.splice(emptyClaims.indexOf(fn), 1); },
-    hooks, setFrames, place, navigate, style: () => style, rowsShown: () => rows,
+    hooks, setFrames, place, hoverBox: () => hoverBox, navigate, style: () => style, rowsShown: () => rows,
     scrollInFrame, frameAt, elementAt, pointIn, boxFor, toScreen, pageKey, selectedIn, hoverAnchors,
     canvas, world, labels, over: document.getElementById("over"),
     view, frames: () => frames, live: () => frames.filter((f) => f.state === "live"), byId: (id) => byId.get(id),

@@ -40,8 +40,10 @@ export function inner(o, { byId, assetUrl, freeUrl }) {
       return `<svg xmlns="${NS}" class="free-svg" width="1" height="1" overflow="visible"><path d="M${a[0]} ${a[1]} L${b[0]} ${b[1]}" fill="none" stroke="${esc(s)}" stroke-width="${w}" stroke-linecap="round"/>${heads ? `<path d="${heads}" fill="none" stroke="${esc(s)}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round"/>` : ""}${label}<path class="hitline" d="M${a[0]} ${a[1]} L${b[0]} ${b[1]}" fill="none" stroke="transparent" stroke-width="${Math.max(12, w + 10)}"/></svg>`;
     }
     case "path": {
-      const s = o.stroke || "#e8e8ea", w = num(o.strokeWidth, 2);
-      return `<svg xmlns="${NS}" class="free-svg" width="1" height="1" overflow="visible"><path d="${esc(o.d || "")}" fill="${esc(o.fill || "none")}" stroke="${esc(s)}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round"/><path class="hitline" d="${esc(o.d || "")}" fill="none" stroke="transparent" stroke-width="${Math.max(12, w + 10)}"/></svg>`;
+      // drawn in the box it was made in (box), stretched to the object's size; the stroke keeps its width
+      const s = o.stroke || "#e8e8ea", w = num(o.strokeWidth, 2), [bw, bh] = o.box || [Math.max(1, o.w), Math.max(1, o.h)];
+      const k = Math.sqrt(Math.max(0.01, (o.w / bw) * (o.h / bh))) || 1, sw = w / k;
+      return `<svg xmlns="${NS}" width="100%" height="100%" viewBox="0 0 ${bw} ${bh}" preserveAspectRatio="none" overflow="visible"><path d="${esc(o.d || "")}" fill="${esc(o.fill || "none")}" stroke="${esc(s)}" stroke-width="${sw}" stroke-linecap="round" stroke-linejoin="round"/><path class="hitline" d="${esc(o.d || "")}" fill="none" stroke="transparent" stroke-width="${Math.max(12, w + 10) / k}"/></svg>`;
     }
     case "text": return `<div class="txt" style="font-size:${num(o.size, 24)}px;font-weight:${num(o.weight, 400)};color:${esc(o.color || "#e8e8ea")};text-align:${esc(o.align || "left")};${o.font ? `font-family:${esc(o.font)};` : ""}">${esc(o.text || "")}</div>`;
     case "note": return `<div class="note-in" style="${o.color ? `background:${esc(o.color)}` : ""}">${esc(o.text || "")}</div>`;
@@ -56,9 +58,9 @@ export function inner(o, { byId, assetUrl, freeUrl }) {
 export function drawObject(el, o, ctx) {
   if (!el) { el = document.createElement("div"); el.dataset.obj = o.id; }
   el.className = `obj obj--${o.type}` + (o.locked ? " locked" : "");
-  const pts = o.type === "line" || o.type === "arrow" || o.type === "path";
+  const pts = o.type === "line" || o.type === "arrow";
   el.style.cssText = `transform:translate(${o.x}px,${o.y}px);width:${Math.max(0, o.w)}px;height:${Math.max(0, o.h)}px;z-index:${o.z ?? 0};${o.hidden ? "display:none;" : ""}${o.type === "section" ? `background:${esc(o.fill || "rgba(255,255,255,0.04)")};` : ""}${pts ? "overflow:visible;" : ""}`;
-  const sig = JSON.stringify([o.type, o.w, o.h, o.fill, o.stroke, o.strokeWidth, o.radius, o.sides, o.ratio, o.points, o.d, o.text, o.size, o.weight, o.color, o.font, o.align, o.src, o.html, o.name, o.head, o.label, o.from, o.to, pts && o.x, pts && o.y]);
+  const sig = JSON.stringify([o.type, o.w, o.h, o.fill, o.stroke, o.strokeWidth, o.radius, o.sides, o.ratio, o.points, o.d, o.text, o.size, o.weight, o.color, o.font, o.align, o.src, o.html, o.name, o.head, o.label, o.from, o.to, o.box, pts && o.x, pts && o.y]);
   // an arrow tied to objects follows them: always drawn again
   if (el._sig !== sig || o.from || o.to) { if (el._editing) return el; el._sig = sig; el.innerHTML = inner(o, ctx); }
   return el;

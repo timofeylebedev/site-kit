@@ -108,7 +108,7 @@ const selectMade = (frame, ops) => { const els = madeIn(frame, ops); if (els.len
 // ── ⌘D ──
 function duplicate() {
   const gs = groups();
-  if (!gs.length) return;
+  if (!gs.length) return false;
   const names = [], all = [];
   for (const g of gs) {
     const ops = stage(g.frame, g.els.map((el) => (doc, page) => ({ kind: "structure", op: "duplicate", target: anchorOf(el, page) })));
@@ -120,6 +120,7 @@ function duplicate() {
   send(ops, labelFor("duplicated", names));
   const first = all[0];
   selectMade(first.g.frame, first.ops);
+  return true;
 }
 
 // ── Delete ──
@@ -155,7 +156,7 @@ async function toClipboard(text) {
 function copy({ quiet = false } = {}) {
   const gs = groups();
   if (!gs.length) return false;
-  const items = gs.flatMap((g) => g.els.map((el) => ({ page: g.page, anchor: anchorOf(el, g.page), html: cleanHtml(el), name: nameOf(el) })));
+  const items = gs.flatMap((g) => g.els.map((el) => { const r = el.getBoundingClientRect(); return { page: g.page, anchor: anchorOf(el, g.page), html: cleanHtml(el), name: nameOf(el), w: Math.round(r.width), h: Math.round(r.height), frameW: g.frame.w }; }));
   clip = { items, at: Date.now() };
   const text = items.map((i) => i.html).join("\n");
   toClipboard(text).then((ok) => {
@@ -184,7 +185,7 @@ function pasteTo(target, page, doc) {
 function paste() {
   if (!clip || !clip.items.length) { toast("Nothing copied yet: select elements and press ⌘C", { ms: 1800 }); return true; }
   const t = sel.primary;
-  if (!t || !t.frame.doc()) { toast("Select where to paste: after an element, or into a container", { ms: 1800 }); return true; }
+  if (!t || !t.frame.doc()) return false;                                  // nothing selected: the canvas pastes it loose
   const frame = t.frame, doc = frame.doc(), page = pageOf(frame);
   const tEl = t.el.isConnected ? t.el : find(doc, t.anchor);
   if (!tEl || tEl === doc.documentElement) return true;
@@ -399,9 +400,70 @@ function commitDrop(frame, t, dup) {
  */
 export const structure = {
   move: (frame, els, to, { duplicate: dup = false } = {}) => commitDrop(frame, { els: topmost(els), parent: to.parent, before: to.before || null }, dup),
-  duplicate, remove, copy, cut, paste, dropAt,
+  duplicate, remove, copy, cut, paste, dropAt, wrap, insertDrawn, insertHtml,
   clipboard: () => clip,
 };
+
+// ── wrap in a container (comment 45): a <div> where the first element was, the elements moved into it; one step ──
+function wrap() {
+  const gs = groups();
+  if (!gs.length) return false;
+  const g = gs.find((x) => sel.primary && x.frame === sel.primary.frame) || gs[0];
+  const els = g.els.slice().sort((a, b) => (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1));
+  const parent = els[0].parentElement;
+  if (!parent || els.some((el) => el.localName === "body")) return false;
+  const insId = newId();
+  const ops = stage(g.frame, [
+    (doc, page) => ({ id: insId, kind: "structure", op: "insert", html: "<div></div>", to: { parent: anchorOf(parent, page), before: anchorOf(els[0], page) } }),
+    ...els.map((el) => (doc, page) => {
+      const box = doc.querySelector(`[${ATTR.made}="${insId}:0"]`);
+      return box ? { kind: "structure", op: "move", target: anchorOf(el, page), to: { parent: anchorOf(box, page), before: null } } : null;
+    }),
+  ]);
+  if (ops.length < 2) return false;
+  send(ops, labelFor("wrapped", els.map(nameOf)));
+  const box = g.frame.doc()?.querySelector(`[${ATTR.made}="${insId}:0"]`);
+  if (box) sel.set([[g.frame, box]]);
+  return true;
+}
+
+/** a drawn shape, text or image put into a live frame's page (CONTRACTS.md §13): an insert where the drop or the
+ *  drag's start lands, and an element style of its drawn size and fill (off the system, marked); one step.
+ *  what: { type: "rect" | "ellipse" | "text" | "image", w, h, fill?, text?, src? } */
+function insertDrawn(frame, x, y, what) {
+  const doc = frame.doc(); if (!doc) return null;
+  const t = dropAt(doc, x, y, []);
+  if (!t) return null;
+  const html = what.type === "text" ? `<p>${escHtml(what.text || "Text")}</p>` : what.type === "image" ? `<img src="${escHtml(what.src || "")}" alt="">` : "<div></div>";
+  const props = {};
+  const px = (v) => ({ value: Math.round(v) + "px", off: true });
+  if (what.type !== "text") { props.width = px(what.w); props.height = px(what.h); }
+  if (what.type === "rect" || what.type === "ellipse") props["background-color"] = { value: what.fill || "#d9d9d9", off: true };
+  if (what.type === "ellipse") props["border-radius"] = { value: "50%" };
+  if (what.type === "text" && what.size) props["font-size"] = px(what.size);
+  if (what.type === "text" && what.color) props.color = { value: what.color, off: true };
+  const page = pageOf(frame);
+  const ops = stage(frame, [(d, pg) => ({ kind: "structure", op: "insert", html, to: { parent: anchorOf(t.parent, pg), before: t.before ? anchorOf(t.before, pg) : null } })]);
+  if (!ops.length) return null;
+  const made = doc.querySelector(`[${ATTR.made}="${ops[0].id}:0"]`);
+  if (Object.keys(props).length) ops.push({ id: newId(), kind: "style", scope: "element", targets: [made ? anchorOf(made, page) : madeAnchor(page, `${ops[0].id}:0`, null)], props });
+  const name = { rect: "rectangle", ellipse: "ellipse", text: "text", image: "image" }[what.type];
+  send(ops, `${name} drawn into ${nameOf(t.parent)}`);
+  if (made) sel.set([[frame, made]]);
+  return ops;
+}
+/** HTML (a loose element, an asset) put into a live frame's page at (x, y): an insert, from its anchor when it has one */
+function insertHtml(frame, x, y, html, from, label) {
+  const doc = frame.doc(); if (!doc) return null;
+  const t = dropAt(doc, x, y, []);
+  if (!t) return null;
+  const ops = stage(frame, [(d, pg) => ({ kind: "structure", op: "insert", html, to: { parent: anchorOf(t.parent, pg), before: t.before ? anchorOf(t.before, pg) : null }, ...(from ? { from } : {}) })]);
+  if (!ops.length) return null;
+  send(ops, label || labelFor("put", [nameOf(t.parent)]));
+  selectMade(frame, ops);
+  return ops;
+}
+const escHtml = (v) => String(v).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 
 function init() {
   if (board) return;
@@ -410,7 +472,9 @@ function init() {
   app.structure = structure;
   // a drag on the empty canvas draws a marquee; panning stays on Space-drag, the middle button and the trackpad
   const tool = () => document.body.classList.contains("sk-commenting");   // another tool has the pointer (comments' C)
-  board.claimEmpty(({ e }) => (e.button === 0 && !e.altKey && !tool() ? startMarquee(e, null) : false));
+  // with ⌘ held (Figma's deep select): the elements inside the frames; a plain drag selects canvas objects (canvas.js);
+  // the temporary board (round 2's) has no objects: there a plain drag takes elements as before
+  board.claimEmpty(({ e }) => (e.button === 0 && !e.altKey && !tool() && editing() && (e.metaKey || e.ctrlKey || board.mode() !== "canvas") ? startMarquee(e, null) : false));
   board.claim(({ frame, el, e }) => {
     if (e.button !== 0 || tool()) return false;
     if (e.metaKey || e.ctrlKey) return startMarquee(e, frame);          // ⌘-drag: a marquee over a frame
@@ -419,10 +483,10 @@ function init() {
     return startDrag(e, frame, el);
   });
   const k = (combo, fn, help) => shell.key(combo, fn, { when: editing, help });
-  k("mod+d", () => { duplicate(); }, "Duplicate the selection (⌥-drag: duplicate where you drop it)");
+  k("mod+d", () => duplicate(), "Duplicate the selection (⌥-drag: duplicate where you drop it)");
   shell.key("mod+c", () => (sel.items.length ? copy() : false), { when: () => editing() && !textSelected(), help: "Copy the selection (also its HTML, to the system clipboard)" });
   shell.key("mod+x", () => (sel.items.length ? cut() : false), { when: () => editing() && !textSelected(), help: "Cut the selection" });
-  k("mod+v", () => paste(), "Paste after the selection, or into a selected container (also on another page)");
+  shell.key("mod+v", () => (sel.items.length ? paste() : false), { when: editing, help: "Paste after the selection, or into a selected container (also on another page)" });
   k(["delete", "backspace"], () => (sel.items.length ? remove() : false), "Delete the selection");
 }
 const textSelected = () => { const s = getSelection(); return !!s && !s.isCollapsed && String(s).trim().length > 0; };
