@@ -153,6 +153,7 @@ body.dz-scrubbing, body.dz-scrubbing * { cursor: ew-resize !important; user-sele
 .dz-cpart, .dz-cmods { color: var(--muted); font-weight: 400; font-family: var(--mono); font-size: 10.5px; }
 .dz-gomain { margin-left: auto; font-weight: 400; font-size: 11px; }
 .dz-spec { position: relative; overflow: hidden; border-radius: 6px; background: #fff; min-height: 40px; margin-bottom: 8px; }
+.dz-spec-more { display: block; margin: -2px 0 10px; font-size: 11px; }
 .dz-diffs { margin-top: 2px; }
 .dz-difflist { list-style: none; margin: 0; padding: 0; }
 .dz-difflist li { display: flex; align-items: center; gap: 6px; height: 24px; }

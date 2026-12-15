@@ -112,6 +112,24 @@ describe("round 3's panels on the test site", { skip }, () => {
     await undoAll();
   });
 
+  test("a hover written on a block for its insides (`.card:hover .x`) is the block's hover: offered and held on the block", async () => {
+    await s.inFrame(HOME, (doc) => { const st = doc.createElement("style"); st.id = "zz-hover"; st.textContent = ".card:hover .card__link { color: rgb(255, 0, 0); }"; doc.head.appendChild(st); });
+    await s.page.evaluate(() => { const st = window.__studio, f = st.board.live().find((x) => x.page === "" && x.w === 1440); st.app.sel.set([[f, f.doc().querySelector(".card")]]); });
+    await s.page.waitForSelector('.dz [data-f="state"] .ctl-select');
+    await s.page.click('.dz [data-f="state"] .ctl-select');
+    const opts = await s.page.evaluate(() => [...document.querySelectorAll(".ctl-pop [role=option]")].map((o) => o.textContent.trim()));
+    assert.ok(opts.includes("Hover"), `the card's states: ${opts.join(", ")}`);
+    await s.page.click('.ctl-pop [role=option]:has-text("Hover")');
+    await s.page.waitForSelector(".dz-staterow.is-held");
+    const col = () => s.inFrame(HOME, (doc) => doc.defaultView.getComputedStyle(doc.querySelector(".card .card__link")).color);
+    assert.equal(await col(), "rgb(255, 0, 0)", "held on the card, its link takes the hover's colour");
+    await s.page.click('.dz [data-f="state"] .ctl-select');
+    await s.page.click('.ctl-pop [role=option]:has-text("Default")');
+    await s.page.waitForFunction(() => !document.querySelector(".dz-staterow.is-held"));
+    await s.inFrame(HOME, (doc) => doc.getElementById("zz-hover")?.remove());
+    await s.page.keyboard.press("Escape");
+  });
+
   test("the component of the selection (23, 39): its set drawn by the site, what differs from it, reset", async () => {
     await s.clickIn(HOME, ".btn", { index: 0 });
     await s.page.waitForSelector(".dz-comp [data-spec] iframe", { timeout: 15000 });
@@ -123,10 +141,40 @@ describe("round 3's panels on the test site", { skip }, () => {
     await s.page.evaluate(async () => { const it = window.__studio.app.sel.primary; await window.__studio.proto.edit({ kind: "style", scope: "element", targets: [it.anchor], props: { "text-transform": { value: "none" }, "letter-spacing": { value: "0.2em", off: true } } }, { label: "btn: two changes" }); });
     await waitOps(1);
     await s.page.waitForFunction(() => document.querySelectorAll(".dz-difflist li").length === 2, null, { timeout: 8000 });
+    // the set beside it is the main component: this element's own changes are not in its cells, and its box holds
+    // only what the frame's screen shows (no blank under the cells)
+    const spec = await s.page.waitForFunction(() => {
+      const f = document.querySelector(".dz-comp [data-spec] iframe"), d = f?.contentDocument, c = d?.querySelector('[data-sk-cell$="|"] .btn');
+      if (!c) return null;
+      const box = f.parentElement, k = f.getBoundingClientRect().width / f.offsetWidth;
+      return { tt: d.defaultView.getComputedStyle(c).textTransform, boxH: box.clientHeight, gridH: Math.min(d.querySelector("[data-sk-set]").getBoundingClientRect().height, f.offsetHeight) * k };
+    }, null, { timeout: 10000 }).then((h) => h.jsonValue());
+    assert.equal(spec.tt, "uppercase", "the set's default cell is the component's, not this element's «none»");
+    assert.ok(Math.abs(spec.boxH - spec.gridH) <= 2, `the set's box is as tall as what it shows: ${JSON.stringify(spec)}`);
     await s.page.click('.dz-difflist li:has-text("text-transform") [data-reset]');
     await s.page.waitForFunction(() => window.__studio.proto.ops.length === 1 && Object.keys(window.__studio.proto.ops[0].props).join() === "letter-spacing", null, { timeout: 8000 });
     assert.equal(await s.inFrame(HOME, (doc) => doc.defaultView.getComputedStyle(doc.querySelector(".btn")).textTransform), "uppercase", "the component's own value again");
     await undoAll();
+  });
+
+  test("the set beside a selected element draws its icons: the page's sprite comes with it", async () => {
+    await s.inFrame(HOME, (doc) => {
+      const NS = "http://www.w3.org/2000/svg";
+      const sp = doc.createElementNS(NS, "svg"); sp.id = "zz-sprite"; sp.setAttribute("style", "display:none");
+      sp.innerHTML = '<symbol id="zz-i" viewBox="0 0 10 10"><rect width="10" height="10"/></symbol>';
+      doc.body.prepend(sp);
+      const ic = doc.createElementNS(NS, "svg"); ic.setAttribute("class", "zz-icon"); ic.setAttribute("width", "10"); ic.setAttribute("height", "10");
+      ic.innerHTML = '<use href="#zz-i"/>';
+      doc.querySelector(".btn").appendChild(ic);
+    });
+    await s.page.evaluate(() => { const st = window.__studio, f = st.board.live().find((x) => x.page === "" && x.w === 1440); st.app.sel.set([[f, f.doc().querySelector(".btn")]]); });
+    const box = await s.page.waitForFunction(() => {
+      const d = document.querySelector(".dz-comp [data-spec] iframe")?.contentDocument, u = d?.querySelector("[data-sk-cell] .zz-icon use");
+      return u && JSON.stringify({ symbol: !!d.getElementById("zz-i"), w: u.getBBox().width });
+    }, null, { timeout: 15000 }).then((h) => h.jsonValue()).then(JSON.parse);
+    assert.deepEqual(box, { symbol: true, w: 10 }, "the icon is drawn from the page's sprite");
+    await s.inFrame(HOME, (doc) => { doc.getElementById("zz-sprite")?.remove(); doc.querySelector(".zz-icon")?.remove(); });
+    await s.page.evaluate(() => window.__studio.app.sel.clear());
   });
 
   test("a data op (47): every card with the item follows at once, and taking it away puts the name back", async () => {

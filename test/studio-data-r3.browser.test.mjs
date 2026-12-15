@@ -43,6 +43,17 @@ describe("the Data tab", { skip }, () => {
     await s.waitSelection((x) => x.length === 1 && x[0].ik === "slug=colombia-alta");
   });
 
+  test("with nothing selected, a row selects its card in the frame most in view", async () => {
+    for (const w of [1440, 390]) {
+      await s.page.evaluate((w) => { const st = window.__studio; st.app.sel.clear(); const f = st.board.live().find((x) => x.page === "" && x.w === w); st.board.zoomToFrames([f]); }, w);
+      await s.page.waitForTimeout(300);
+      await s.page.click('.dt-grid tbody tr[data-i="2"] td[data-c="price"]');
+      await s.page.waitForFunction(() => window.__studio.app.sel.items.length === 1, null, { timeout: 5000 });
+      assert.equal(await s.page.evaluate(() => window.__studio.app.sel.items[0].frame.w), w, `the card of the ${w} frame, the one in view`);
+    }
+    await s.page.evaluate(() => window.__studio.app.sel.clear());
+  });
+
   test("a cell edited: every card follows at once; «Make it real» writes only that value into the file", async () => {
     const before = await names();
     assert.ok(before.every((n) => n.includes("Kenya Kisii")));

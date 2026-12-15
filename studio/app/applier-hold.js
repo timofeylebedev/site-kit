@@ -63,6 +63,21 @@ export function holdState(doc, el, state) {
   return () => { while (undo.length) { try { undo.pop()(); } catch (e) { /* already gone */ } } };
 }
 
+const strip = (sel) => sel.replace(/::?[\w-]+(\([^)]*\))?/g, "").trim();
+/** where the compound selector holding position i ends: the next combinator outside brackets (the whole selector when i is inside one) */
+function compoundEnd(sel, i) {
+  let depth = 0;
+  for (let j = 0; j < i; j++) { const c = sel[j]; if (c === "(" || c === "[") depth++; else if (c === ")" || c === "]") depth--; }
+  if (depth > 0) return sel.length;
+  for (let j = i; j < sel.length; j++) {
+    const c = sel[j];
+    if (c === "(" || c === "[") depth++;
+    else if (c === ")" || c === "]") depth--;
+    else if (depth === 0 && /[\s>+~]/.test(c)) return j;
+  }
+  return sel.length;
+}
+
 /** the states an element has rules for in its page: ["hover", "focus-visible", …] (what a state picker offers) */
 export function statesOf(doc, el) {
   const out = new Set();
@@ -72,12 +87,14 @@ export function statesOf(doc, el) {
       if (r.selectorText == null && r.cssRules) { try { walk(r.cssRules); } catch (e) { /* unreadable */ } continue; }
       if (r.selectorText == null || r.selectorText.indexOf(":") < 0) continue;
       for (const part of r.selectorText.split(",")) {
-        const states = [...part.matchAll(re)].map((x) => x[1]);
-        if (!states.length) continue;
-        const plain = part.replace(/::?[\w-]+(\([^)]*\))?/g, "").trim() || "*";
-        let hit = false;
-        try { hit = el.matches(plain); } catch (e) { hit = false; }
-        if (hit) states.forEach((s) => out.add(s));
+        for (const x of part.matchAll(re)) {
+          // the element in that state is the one the selector names up to the state's own compound:
+          // `.card:hover .card__photo img` is a hover of .card (a held hover marks .card)
+          const plain = strip(part.slice(0, compoundEnd(part, x.index))) || "*";
+          let hit = false;
+          try { hit = el.matches(plain); } catch (e) { hit = false; }
+          if (hit) out.add(x[1]);
+        }
       }
     }
   };
