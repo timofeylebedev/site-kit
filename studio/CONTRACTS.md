@@ -1,8 +1,9 @@
-# The studio's contracts (round 2)
+# The studio's contracts (rounds 2 and 3)
 
 How the parts of the studio agree: the source map, the prototype and how it reaches every page, how an edit flows
 from the panel to the prototype and through «make it real», comments, drafts and options. Each part keeps to its
-files; a change to a contract here is the lead's.
+files; a change to a contract here is the lead's. Round 3 (the canvas) adds §9 to §19; where it changes a round-2
+section, the round-3 section says so and wins.
 
 ## 1. The source map (development only)
 
@@ -250,3 +251,253 @@ written by the studio itself (a check, a make-real) says `by: "Studio"`.
 The top bar has `#comment-btn` (comments part: the C tool) and `#proto-btn` (make it real: its menu). ⇧C opens Send to
 Claude. Styles: each part's own `app/<part>.css`, loaded with `shell.sheet`, on the shared variables of `app.css`
 (`--proto` the prototype, `--claude` Claude's work, `--off` off the system).
+
+---
+
+# Round 3: from a board to a canvas
+
+## 9. The studio's own folder (changes §3 and §7's paths)
+
+Everything the studio writes while a person works lives under **one folder no commit has ever tracked**, the adapter's
+`studio.dir` (default `design/studio`), which the site's `.gitignore` names:
+
+```
+design/studio/prototype.json          §3's prototype (was design/prototype/prototype.json)
+design/studio/drafts/<id>/            §7's drafts, options, new pages (was design/prototype/drafts/)
+design/studio/comments/<id>.json      §7's comments (was design/comments/)
+design/studio/canvas/pages/<id>.json  §10: one canvas page
+design/studio/canvas/objects/<id>.json  §10: one object on a canvas page
+design/studio/canvas/assets/<file>    images and videos placed on the canvas
+```
+
+`settingsOf` gives `S.dir`, and `S.prototype` (the folder of prototype.json and drafts/), `S.comments`, `S.canvas`
+default inside it; an adapter that names `studio.prototype` or `studio.comments` keeps its own (round 2's sites).
+`design/requests/` stays where it is (Claude commits each request with its PR); `design/boards/` stays tracked and is
+read only to seed the default canvas pages (§10).
+
+Why (measured, `ROUND3.md`): a tracked file the studio edits blocks `git pull` and `git pull --rebase`; an ignored file
+at a path an older commit tracks is overwritten by a checkout of that commit and deleted on the way back; an ignored
+file at a path no commit ever tracked survives all of it.
+
+**Versioned without touching the branch** (`studio/history.mjs`): at most every 10 s after a change, the server writes
+a commit of `design/studio/` to the private ref `refs/studio/work` (git plumbing with its own index file in
+`.git/studio-index`, so `git status`, the index and every branch stay as they are). `site-kit studio history` lists
+the snapshots, `site-kit studio restore <n | sha> [--dry-run]` writes one back (itself snapshotted first). No git, no
+history: the studio works the same.
+
+**Migration** (`studio/migrate.mjs`, run by the server and the start command): when `design/studio/prototype.json`
+does not exist and round 2's `design/prototype/prototype.json` does, its ops are copied in (the old file is left
+alone: git owns it); the same for `design/prototype/drafts/` and `design/comments/*.json`. One line says what moved.
+
+## 10. The canvas document
+
+A **canvas page** is a free surface of objects. There is one per page of the site by default, and any number of the
+person's own. Coordinates are canvas pixels (1 = one CSS pixel of a frame at 100 %), y down, the origin anywhere.
+
+```js
+CanvasPage = { id: "p-…" | "site-<slug>", name: "Каталог", order: 3.5,       // order: sorted ascending; a move takes the midpoint
+               site: "catalog/" | null,     // the site page it stands for (the default pages); null: the person's own
+               created, by: "Tim" | "Claude" | "studio", view?: { x, y, k } }   // view: where it was left (optional)
+
+Obj = { id: "f-…" | "s-…" | "e-…" | "o-…" …, page: "<canvas page id>", type, x, y, w, h,
+        z: 12,                       // stacking among the page's objects, ascending; frames and sections default under shapes
+        parent?: "<section id>",     // a section it sits in (moves with it)
+        name?, locked?: bool, hidden?: bool, by: "Tim" | "Claude" | "studio", at: "<iso>" }
+```
+
+| `type` | its own fields | what it is |
+|---|---|---|
+| `frame` | `src: { page: "catalog/" } \| { draft: "<id>" } \| { set: "<component id>" }`, `path?: "catalog/?x=1"` (where it was navigated), `preset?: "390x844"` | a live page at w × h (§13); `set` is a component's states and variants (§13) |
+| `element` | `src: { page, anchor: Anchor \| null, html: "<…>" \| null, from?: "component:<id>" \| "asset:<name>" }`, `h` measured | a loose element (§15): drawn by `page`'s CSS at its own width |
+| `section` | `fill?` | a region that holds objects (their `parent`) |
+| `rect`, `ellipse` | `fill`, `stroke`, `strokeWidth`, `radius?` | |
+| `polygon`, `star` | `sides` (3–12), `ratio?` (star's inner radius, 0–1), `fill`, `stroke`, `strokeWidth` | |
+| `line`, `arrow` | `points: [[x, y], …]` (canvas coordinates), `stroke`, `strokeWidth`, `head: "end" \| "both" \| "none"`, `from?: { id, side? }`, `to?: { id, side? }` | an arrow tied to objects follows them |
+| `path` | `d` (SVG path, the object's own coordinates), `stroke`, `strokeWidth`, `fill?`, `tool: "pen" \| "pencil"` | |
+| `text` | `text`, `size`, `weight`, `color`, `font?`, `align?` | |
+| `note` | `text`, `color?` | a sticky note (Claude's notes, a person's) |
+| `image`, `video` | `src: "assets/<file>"` (in `canvas/assets/`) or a site URL | |
+| `free` | `html?` or `file: "free/<id>.html"`, `title?` | anything a browser can draw, by Claude (§17): served from `canvas/objects/free/`, run in a sandboxed iframe |
+
+Ids: a type letter, then time-sortable base-36 and four random hex (`f-mj3k2a9b1c2d`), unique in the folder; the
+default pages' frames have the fixed ids `site-<slug>--<w>x<h>`.
+
+**Default pages are virtual** until something on them changes: the server lists `site-<slug>` (named by the page's
+title, ordered as `checks.pages`) with one frame per screen of the default board (`design/boards/default.json`'s
+sizes, else the adapter's), laid out in a row 72 px apart, as round 2's board was. The first change to a default page
+writes its page file and all its frames (with their fixed ids), then the change. A page file whose `site` page is no
+longer in the adapter stays and says so.
+
+The store (`studio/canvas/store.mjs`, Node only; the server and the CLI): `pages()`, `page(id) → { page, objects }`,
+`apply(ops, { by, label }) → { ok, changed: [files], objects }`, `newId(type)`. Each object and page is its own file,
+written atomically (a temporary name that does not end in `.json`, then a rename). A file that does not parse is
+listed with its error and left alone.
+
+## 11. The canvas on the server
+
+Routes (`studio/routes/canvas.mjs`):
+
+| route | |
+|---|---|
+| `GET canvas` | `{ pages: [CanvasPage + { count, virtual }], gen }` |
+| `GET canvas/page?id=` | `{ page, objects: [Obj] }` (a virtual page: its default frames) |
+| `POST canvas/ops` `{ ops: [CanvasOp], label, by? }` | one undo step; `{ ok, objects, pages, gen }` |
+| `POST canvas/asset` `{ name, type, data: "<base64>" }` | an image or a video into `canvas/assets/`; `{ src }` (10 MB at most) |
+| `GET canvas/free/<id>` | a free object's page, for its sandboxed iframe (CSP: no network but the site's origin) |
+
+```js
+CanvasOp = { put: Obj }                     // a new object, or one replaced whole (fields not given are dropped)
+         | { set: { id, ...fields } }       // some fields of an object
+         | { remove: "<id>" }               // an object (a section takes its children's parent away, not them)
+         | { page: CanvasPage }             // a new page or its fields (rename, move: order)
+         | { removePage: "<id>" }           // a page and every object on it
+         | { duplicatePage: "<id>", as: { id?, name } }   // a page and its objects, new ids, arrows re-tied
+```
+
+Every change sends SSE `{ type: "canvas", page, ids, by, gen }` to the studio. A file changed on disk by anyone (an
+agent writing the folder, an editor) is read again and sent the same way, so the open canvas follows within a second.
+
+## 12. Undo (changes §6's journal)
+
+Every step is `{ label, by, files: [{ file, before, after }] }` (per-object files make most steps one file). A step of
+the prototype also keeps what it did as ops (`added`, `removed`), so it is undone by doing the opposite to the file
+as it is now, not by putting back an old text: an agent's op written after Tim's never makes his step «changed on
+disk». ⌘Z in the studio undoes the latest step by `studio` (Tim's) that can still be undone, and leaves Claude's alone
+(Figma's rule: you undo your own). A step whose other files changed since is skipped with a note, never written
+over. When git's HEAD moves (a checkout, a pull), the server drops the steps of files the move changed, silently, and
+the next ⌘Z says so once.
+
+## 13. The canvas on the page (changes §8's board)
+
+`app/canvas/` owns the middle: the world (zoom, pan), the objects, the tools, the floating bar, the context menu, the
+pages panel. Round 2's board API stays as a **facade** (`app.board`), so every part written against it keeps working:
+
+```js
+app.board.frames() → [Frame]   // the live and sleeping frames of the open canvas page (frames, loose elements, sets)
+Frame = { id: "<object id>", obj, page: "catalog/" | "draft:<id>" | "set:<id>", w, h, kind: "frame" | "element" | "set",
+          el, hit, hl, lab, state: "idle" | "loading" | "live", doc(), win(), path, x, y }
+app.board.claim / claimEmpty / frameAt / elementAt / pointIn / boxFor / select / reveal / setPreview / endPreview /
+          hoverAnchors / selectedIn / pageKey / zoomToFrames / fit / view / apply / setRows   // as §8
+app.board.setBoard({ pages, sizes })   // kept for tests: opens a temporary (unsaved) canvas page of those frames
+app.board.setRows(rows)                // drafts and options: frames placed under their page's frames on that page's
+                                       // canvas page (a `frame` object with src.draft once moved by hand)
+```
+
+```js
+app.canvas = {
+  pages(), page(), open(id),                   // the canvas pages, the open one
+  objects(), byId(id), selection() → [Obj], select(ids), put(objs, label), set(id, fields, label), remove(ids, label),
+  tool(), setTool(name),                       // "move" | "hand" | "scale" | "frame" | "section" | "pen" | "pencil" |
+                                               // "rect" | "line" | "arrow" | "ellipse" | "polygon" | "star" | "image" | "text" | "comment"
+  menu: { add(section, (ctx) => [{ label, key?, run, disabled? }]) },   // the right-click menu's sections (§19)
+  toCanvas(clientX, clientY) → { x, y }, toScreen(x, y),
+}
+events: "canvas-page" page, "canvas-objects" { page, ids }, "canvas-selection" [Obj], "tool" name
+```
+
+Two selections, as in Figma: **objects** on the canvas (frames, sections, shapes, loose elements; the right panel's
+Design tab shows their properties: position, size, presets for a frame, fill and stroke for a shape) and **elements**
+inside a live frame (`app.sel`, §8; the Design tab as in round 2). Selecting one clears the other.
+
+**What a drawn object becomes** (Tim's default, kept): a rectangle, an ellipse, an image or a text drawn *inside a
+live frame* becomes a real element of that page: a `structure` `insert` op (a `<div>`, a `<div>` rounded to an
+ellipse, an `<img>`, a `<p>`) into the element under the point where the drag started, at the insertion place round
+2's structure part computes there, with an element `style` op of its drawn width, height and fill (off the system,
+marked, until the person picks tokens). It is then selected as an element and edited in the Design tab like any
+other, and made real like any other change. Drawn on the empty canvas it is a canvas object (§10), never part of the
+site, until it is dragged into a frame (then the same insert). Pen, pencil, lines and arrows are canvas objects
+wherever they are drawn.
+
+A frame's address history (back and forward, comment 21) is the frame's own (`frame.history`, not saved); its current
+address is saved as `path` when it differs from `src.page`.
+
+A frame is sharp at every zoom: the world is not kept on its own compositing layer while still (`will-change` only
+while a zoom or pan moves, then dropped), so Chromium draws the frames again at the zoom they are seen at.
+
+## 14. The picker (fixes comments 31, 32, 34)
+
+`app/pick.js` is the one code that says which element of a frame is under a point:
+
+```js
+pickAt(doc, x, y, { deep = false }) → Element | null
+```
+
+In edit mode every element of a frame's page is hittable and every `::before` / `::after` is not (a style the studio
+puts in each frame while in edit mode, `<style data-sk-studio="pick">`; live mode takes it out), so a stretched link's
+`::after` no longer hides the card under it and a row that lets clicks through (`pointer-events: none`) can be picked.
+Anything inside an `<svg>` is its `<svg>`. **Deep** (⌘-click): of every element painted at the point, the deepest in
+the page's tree (ties: the topmost), so what is laid over another never hides it.
+
+The hover outline is drawn again on every scroll of the frame's page, for the element now under the pointer.
+
+`window.__studio.qa` is the surface the hover check (`hovercheck.mjs`) and the tests use, so they do not depend on
+the page's markup: `show(page, w, h) → frame id`, `hit(frame) → Element` (what takes the pointer over a frame),
+`hoverBox(frame) → Element | null`, `selected() → Element | null`, `clear()`.
+
+## 15. Loose elements
+
+A loose element is an iframe of its page at `/<page>?sk-loose=<object id>`. The applier (§4), seeing `sk-loose`, lets
+the page load and its scripts start, then finds the element (`src.anchor`, or inserts `src.html` where `src.from` says)
+and moves it into a **shell**: a copy of each of its ancestors (the same tag, classes, `data-ground`, `data-tone`,
+`lang`, `dir`) with their box neutralised (`display: block; margin: 0; padding: 0; border: 0; width: auto; height:
+auto; min-height: 0; max-width: none; position: static; grid and flex reset`), so the grounds' colours and the
+container queries of its `.col` still apply, at the frame's width. Everything else in `<body>` is removed. The frame's
+height follows the shell's (`postMessage({ type: "sk-loose-size", h })` to the studio). The payload says
+`loose: { id, anchor, html }`.
+
+Dragging a loose element into a frame is a `structure` `insert` op (§3) with its `html` and `from: anchor`, on the
+frame's page at the drop's place (the insertion line of round 2's structure part). The object is removed in the same
+step.
+
+## 16. Comments (adds to §7)
+
+```js
+{ …§7, where?: { canvas: "<canvas page id>", x, y }        // a spot on the canvas (comment 3)
+              | { object: "<object id>", dx, dy },           // on an object (a shape, a section, a frame's label)
+  context?: { frame: "<object id>", page, path, w, h, mode: "edit" | "live", scroll: { x, y }, state?: StateSpec,
+              zoom } }   // what the person saw (comment 37): the agent's `comments <id>` opens exactly that
+StateSpec = { anchor: Anchor, state: "hover" | "focus-visible" | "active" | … }   // a state held in the frame (§18)
+```
+
+A reply of Claude's shows next to its comment's pin (a card beside it, not only in the panel); a draft or object made
+for a comment says `comment: "<id>"` and is placed next to the pin.
+
+## 17. On the command line (adds to §7's list)
+
+```
+site-kit studio canvas pages                                list the canvas pages (virtual ones too)
+site-kit studio canvas page new "<name>" [--after <id>]     a page of one's own; prints its id
+site-kit studio canvas page rename|duplicate|remove <id> ["<name>"]
+site-kit studio canvas ls <page>                            the objects of a page (id, type, x, y, w, h, name)
+site-kit studio canvas add <page> <type> [--x --y --w --h] [--near <object id> [--side right|below|left|above] [--gap 80]]
+                           [--text "…"] [--html <file>|-] [--src <file>] [--fill --stroke --name …]   prints the id
+site-kit studio canvas frame <page> <site page> [--w --h | --preset 390x844] [--draft <id>] [--near …]
+site-kit studio canvas arrow <page> --from <id> --to <id> [--label "…"]
+site-kit studio canvas note <page> "<text>" [--near <id> --side below]
+site-kit studio canvas set <id> field=value …               canvas rm <id> …
+site-kit studio history [--json]   ·   site-kit studio restore <n | sha> [--dry-run]
+site-kit studio hovercheck [--pages] [--sizes] …            §14's check
+```
+
+They go through a running dev server (the canvas follows at once), else write the folder directly (the dev server's
+watcher sends it on when it starts). `--near` places an object beside another without overlapping what is already
+there.
+
+## 18. A state held in a frame (comments 35, 23)
+
+`__skProto.hold(anchor, state)` in a frame (the applier) makes the element show `:hover` (or `focus-visible`,
+`active`, `focus-within`, `checked`, `open`) for good: the page's own rules for that state are copied into
+`<style data-sk-hold>` with the pseudo-class replaced by `[data-sk-hold~="hover"]`, and the element is marked.
+`hold(null)` lets go. An element op may say `state: "hover"`: its props then land in that state's rule copy (the
+code it becomes: the element's modifier's `:hover` rule, `guide/real.md`).
+
+## 19. Who owns what (round 3's three builders and the lead)
+
+| part | files | comments |
+|---|---|---|
+| lead | `server.mjs`, `settings.mjs`, `vite.js`, `proto/store.mjs`, `canvas/*.mjs`, `routes/canvas.mjs`, `commands/canvas.mjs`, `history.mjs`, `migrate.mjs`, `start.mjs`, `projects.mjs`, `app/pick.js`, `app/applier.js` (§15, §18 with the panels' builder), `hovercheck.mjs`, `state.js`, `CONTRACTS.md`, `guide/` | 46, 43, 31, 32, 34, 18, 19, 48 (CLI), the undo and git fixes, toasts |
+| canvas | `app/canvas/*` (new), `app/board.js` (becomes the facade), `app/main.js`, `app/index.html`, `app/app.css`, `app/structure*.js` | 17, 33, 20, 36, 15, 49, 21, 45, 25, 42, 30, 4, 2, 5, 28, 29, 11 (top bar and menus) |
+| panels | `app/design*.js`, `app/inspect.js`, `app/panel.js`, `app/layers*`, `app/components*`, `app/comments*`, `app/drafts*`, `app/real*`, `app/assets.js`, `app/data.js` (new), `components.mjs`, `comments.mjs`, `drafts.mjs`, `proto/real.mjs`, `request.mjs`, `routes/{components,comments,drafts,real}.mjs` | 1, 3 (pins anywhere), 12, 24, 47, 11 (panels), 26, 27, 6, 7, 8, 9, 10, 40, 41, 35, 23, 39, 13, 38, 14, 22 (its menu item), 37, the comment, menu, check, discard, request and Layers fixes |
+| tokens | `app/tokens*`, `app/dock.js`, `scale/chart.js`, `proto/tokens.mjs`, `routes/tokens.mjs`, qq's tokens PR | 16, 44, 50, 51, the Tokens page's three fixes |
+
+A builder who needs a change in a file another owns asks the lead, who changes the contract first.
