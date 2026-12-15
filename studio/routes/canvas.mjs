@@ -21,6 +21,17 @@ export default (ctx) => {
       const p = canvas.page(q("id") || "");
       return p ? json(res, 200, { ...p, gen: ctx.cgen() }) : json(res, 404, { ok: false, error: `no canvas page ${q("id")}` });
     },
+    // a picture of a canvas page as the studio draws it, fitted, without panels (`site-kit studio canvas shot`, §17)
+    "GET canvas/shot": async (req, res, { q }) => {
+      const id = q("page") || "";
+      if (!canvas.page(id)) return json(res, 404, { ok: false, error: `no canvas page ${id}` });
+      if (!ctx.shooter) return json(res, 503, { ok: false, error: "no browser for pictures in this studio" });
+      const w = Math.min(4000, Math.max(320, +q("w") || 1600)), h = Math.min(4000, Math.max(240, +q("h") || 1000));
+      const png = await ctx.shooter.canvasPage(ctx.S.route.replace(/^\//, ""), `canvas-page=${encodeURIComponent(id)}&bare`, w, h, { dpr: Math.min(3, Math.max(1, +q("dpr") || 2)) });
+      if (!png) return json(res, 502, { ok: false, error: `no picture: ${ctx.shooter.why() || ctx.shooter.lastError() || "the browser failed"}` });
+      res.writeHead(200, { "content-type": "image/png", "cache-control": "no-store" });
+      return res.end(png);
+    },
     // one object (a loose element's frame asks for its own: CONTRACTS.md §15)
     "GET canvas/object": async (req, res, { q }) => {
       const id = q("id") || "";
@@ -62,7 +73,7 @@ export default (ctx) => {
       const origin = `http://${req.headers.host}`;
       res.writeHead(200, {
         "content-type": "text/html; charset=utf-8", "cache-control": "no-store",
-        "content-security-policy": `default-src 'none'; script-src 'unsafe-inline' ${origin}; style-src 'unsafe-inline' ${origin}; img-src data: blob: ${origin}; font-src data: ${origin}; media-src data: blob: ${origin}; connect-src 'none'; form-action 'none'; base-uri 'none'`,
+        "content-security-policy": `default-src 'none'; script-src 'unsafe-inline' ${origin}; style-src 'unsafe-inline' ${origin}; img-src data: blob: ${origin}; font-src data: ${origin}; media-src data: blob: ${origin}; connect-src 'none'; form-action 'none'; base-uri 'none'; sandbox allow-scripts`,   // opened on its own too, it runs on no origin of the studio's
         "x-content-type-options": "nosniff",
       });
       return res.end(/<html[\s>]/i.test(html) ? html : freeHead + html);

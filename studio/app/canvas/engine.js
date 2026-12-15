@@ -47,6 +47,8 @@ export function createEngine(canvas, world, labels) {
     f.el.style.zIndex = f.z != null ? f.z : "";
     f.el.style.width = f.w + "px"; f.el.style.height = f.h + "px";
     if (f.iframe) { const z = screenOf(f); if (+f.iframe.width !== z.w) f.iframe.width = z.w; if (+f.iframe.height !== z.h) f.iframe.height = z.h; }
+    // a loose element resized: its page lays it out at the new width (§15)
+    if (f.kind === "element" && f.iframe?.contentWindow && f.sentW !== f.w) { f.sentW = f.w; try { f.iframe.contentWindow.postMessage({ type: "sk-loose-w", id: f.id, w: f.w }, "*"); } catch {} }
   };
   const bounds = (list = frames) => {
     if (!list.length) return { x: 0, y: 0, w: 1, h: 1 };
@@ -164,7 +166,7 @@ export function createEngine(canvas, world, labels) {
     f.el.insertBefore(box, f.hit); f.setBox = box;
     const render = app.components?.renderSet;
     if (!render) { box.innerHTML = `<p class="setempty">${esc(f.obj?.name || f.obj?.src?.set || "Component")}</p>`; f.state = "live"; drawLabel(f); return; }
-    try { f.set = render(box, f.obj?.src?.set, { w: f.w }); f.state = "live"; } catch (e) { console.error(e); box.textContent = String(e.message); }
+    try { f.set = render(box, f.obj?.src?.set, { w: f.w, h: Math.max(900, f.h) }); f.state = "live"; } catch (e) { console.error(e); box.textContent = String(e.message); }
     drawLabel(f);
   }
   const dist = (f, mx, my) => { const s = toScreen(f); return Math.hypot(s.x + s.w / 2 - mx, s.y + s.h / 2 - my); };
@@ -190,7 +192,7 @@ export function createEngine(canvas, world, labels) {
     pump();
   }
   function snap(f) {
-    if (f.iframe && f.state === "live") return;
+    if ((f.iframe || f.setBox) && f.state === "live") return;              // a live set frame is drawn by its set box, never covered
     const gen = app.state.gen;
     if (f.img && f.snapGen === gen) return;
     if (snapsLoading >= 2) return;                                 // a few at a time; the timer comes back for the rest

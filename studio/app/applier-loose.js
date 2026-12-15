@@ -29,7 +29,7 @@ export function looseShell(doc, el, { vw = 0 } = {}) {
     at.appendChild(c); at = c;
   }
   // its width as its page laid it out (a grid's track, a flex row): the innermost copy holds exactly that
-  if (vw > 0) { const w = el.getBoundingClientRect().width; if (w > 0 && at !== shell) { at.style.width = `${w}px`; at.style.marginLeft = "0"; at.style.marginRight = "0"; at.style.paddingLeft = "0"; at.style.paddingRight = "0"; at.style.maxWidth = "none"; } }
+  if (vw > 0) { const w = el.getBoundingClientRect().width; if (w > 0 && at !== shell) { at.style.width = `${w}px`; at.style.marginLeft = "0"; at.style.marginRight = "0"; at.style.paddingLeft = "0"; at.style.paddingRight = "0"; at.style.maxWidth = "none"; shell.__skLoose = { at, w0: w }; } }
   // the icons' sprite and anything else that only holds definitions stays where it is
   const keep = (n) => n.nodeType === 1 && (LOOSE_KEEP.has(n.localName) || n.querySelector?.("symbol, defs") || n.localName === "svg" && !n.getBoundingClientRect().width);
   at.appendChild(el);
@@ -45,6 +45,13 @@ export function looseShell(doc, el, { vw = 0 } = {}) {
   // the element at the frame's left edge
   if (vw > 0) { const dx = el.getBoundingClientRect().left - shell.getBoundingClientRect().left; if (dx) shell.style.marginLeft = `${-Math.round(dx)}px`; }
   return shell;
+}
+
+/** the object's width (it was resized on the canvas, as an element is in Figma): the innermost copy takes it, so the
+ *  element lays out again at that width by its own CSS; a width within a pixel of the page's own keeps the page's */
+export function looseWidth(shell, w) {
+  const s = shell && shell.__skLoose; if (!s) return;
+  s.at.style.width = `${w > 0 && Math.abs(w - s.w0) > 1 ? Math.round(w) : s.w0}px`;
 }
 
 /** the frame's height follows the shell's, told to the studio (the canvas) */
@@ -76,6 +83,9 @@ export async function looseStart(doc, win, id, route) {
     el = p; doc.body.appendChild(p);
   }
   const shell = looseShell(doc, el, { vw: +src.vw || 0 });
+  looseWidth(shell, o ? +o.w || 0 : 0);
+  // a resize on the canvas, live while the edge is dragged
+  win.addEventListener("message", (e) => { const d = e.data; if (e.source === win.parent && d && d.type === "sk-loose-w" && d.id === id) looseWidth(shell, +d.w || 0); });
   looseSize(win, shell, id);
   return { el, shell };
 }

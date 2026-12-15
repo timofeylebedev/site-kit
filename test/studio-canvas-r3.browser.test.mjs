@@ -193,8 +193,24 @@ describe("the canvas", { skip: !on && "set SITE_KIT_BROWSER=1" }, () => {
     assert.equal((await s.selection())[0]?.tag, "div", "the new element is selected");
     await s.press("Escape");
     await s.press("Escape");
-    // undo all of it: the element (two ops, one step), the pencil, the arrow, the rectangle
-    for (let i = 0; i < 4; i++) { await s.page.evaluate(() => window.__studio.app.undo("undo")); await sleep(250); }
+    // a text drawn inside the frame (T and a drag): a <p> typed into at once, as in Figma; the words are a text op of it
+    const ops1 = s.prototype().ops.length;
+    const q = await s.pointOf({ page: "", w: 1440, kind: "frame" }, "main, body", { inside: true, at: [0.6, 0.1] }).catch(() => null) || await s.screenOf(fr.x + 800, fr.y + 200);
+    await s.press("t");
+    await s.drag(q, { x: q.x + 120 * k2, y: q.y + 30 * k2 }, { steps: 4 });
+    await s.until(() => s.prototype().ops.length >= ops1 + 1, { what: "the drawn text in the prototype" });
+    assert.equal(s.prototype().ops[ops1].html, "<p>Text</p>");
+    await sleep(150);
+    await s.page.keyboard.type("Hello page");
+    await s.page.keyboard.press("Enter");
+    await s.until(() => s.prototype().ops.slice(ops1).some((o) => o.kind === "text" && o.text === "Hello page"), { what: "the typed words, a text op" });
+    const typed = await s.page.evaluate(() => [...window.__studio.board.byId("site-home--1440x900").doc().querySelectorAll("p")].some((x) => x.textContent === "Hello page" && !x.isContentEditable));
+    assert.ok(typed, "the frame's page shows the typed words, no longer editable");
+    assert.equal((await s.state()).objects.filter((o) => o.type === "text" && o.text === "Hello page").length, 0, "no canvas text for it");
+    assert.equal(await s.page.evaluate(() => window.__studio.app.mode), "edit", "the letters typed were not taken as keys (L is live)");
+    await s.press("Escape");
+    // undo all of it: the text (its words, then the element), the element (two ops, one step), the pencil, the arrow, the rectangle
+    for (let i = 0; i < 6; i++) { await s.page.evaluate(() => window.__studio.app.undo("undo")); await sleep(250); }
     await s.waitObjects((objs) => !objs.some((o) => ["rect", "arrow", "path"].includes(o.type)), "every drawing undone");
     assert.equal(s.prototype().ops.length, ops0);
   });

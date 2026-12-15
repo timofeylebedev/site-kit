@@ -100,15 +100,39 @@ The contract is `CONTRACTS.md` §9 onwards (written before anyone builds on it).
   → 50ea850. `npm test` 249 pass / 0 fail / 16 skipped.
 - qq pinned to 50ea850 (eb2ad3d); the build check `round3/evidence/builds/identical.sh` (four builds against main).
 
+- Integrated r3-panels (00e00d9, then c7f8d99: demos 4, 5, 7, 8, 9, 12, the asset drop test, the fixes found through
+  the demos) and r3-canvas (de841eb: the picker's retargeted ⌥ test, finite animations re-taken in the hover check).
+  `npm test` 258 pass / 0 fail / 16 skipped; the panels and canvas browser files 35/35.
+- The build check on 50ea850: all four builds identical to qq main (480 files), the studio session left 1 op, 2 canvas
+  files and a comment, `git status` 0 (`round3/evidence/builds/result-50ea850.txt`).
+- `site-kit studio canvas shot <page>` (a PNG of a canvas page through the running studio), `?canvas-page=` and
+  `?bare` on the studio's address, `data-sk-ready` (2494be8; `test/studio-canvas-shot.browser.test.mjs`). Demo 10
+  (an agent draws a diagram) twice: before the guide's fixes 16 objects in 7 minutes, after them 15 in 2 minutes with
+  its own picture (`round3/evidence/demos/10-agent-diagram/`). Demo 11 (projects), `…/11-projects/`.
+- Fixed after the panels builder's notes: hiding the panels closes a list open in them (eed62b8); a component set's
+  frame hugs its set instead of cutting it at 900 px (72fedaa). Both with a test that fails without the fix.
+
+- r3-tokens merged (27a007a, eb05c46): comment 51's evidence on qq's tokens branch (0 pixels and 0 values apart
+  beyond noise at every page and screen; the HTML the same but for the hashed names; the audit's 64 problems the same
+  as on main), demo 6, CONTRACTS §5 (a19196a).
+- The independent review (16 findings) and its fixes, each with a test that fails without it: canvas ids checked and
+  unique (e7437df), body limits, data files only, the free object sandboxed (a3c57dc), the migration once and
+  snapshots per worktree (4966a7d), the start on IPv6 and a kit set aside during install (0b38b3f), the CLI's port
+  range and CONTRACTS' shapes (24a5caf).
+- Demo 8 found a real bug: a data edit did not follow into qq's cards because the typesetter puts word joiners into
+  the text (08127f4, `test/studio-data-typeset.browser.test.mjs`); then the whole demo, Make it real included
+  (`round3/evidence/demos/08-data-tab/`).
+- r3-fixes merged: `site-kit studio comments <id>` says what was seen, `studio shoot --comment <id>`, the comments'
+  folder in `design/studio/comments/`, the README rewritten. `npm test` 265 pass / 0 fail.
+- Demo 9 again with a fresh agent that read only the guide (`round3/evidence/demos/09-comments-agent/fresh/`).
+
 ## Waiting for integration
 
-- r3-panels: 47 (Data tab, writeData), 41, 10/40 and its fixes (d9cfa9c, c60b090); the asset drop onto the canvas
-  test at integration.
-- The qq hover check: 21 pages × 9 screens; home had 9 failures (390 × 844, 844 × 390, 768 × 1024), being fixed.
+- r3-canvas: the qq hover check, 21 pages × 9 screens; review items 9 and 16; demos 1, 2, 3.
 
 ## Next
 
-1. Merge r3-panels; full unit and browser suites; the hover check green on every qq page at every screen.
-2. The 12 demos with pictures, then undo them; the four byte-identical builds on the final pin; the tokens PR; the
-   release branch (steps ready).
-3. The independent review; the advisor; the report.
+1. Merge r3-canvas; the full browser suite.
+2. Re-pin qq to the final kit commit; the four byte-identical builds; qq's rules, build and check; the PR bodies;
+   the tokens PR stacked on the pin PR.
+3. The advisor; the report.

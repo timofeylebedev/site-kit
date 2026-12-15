@@ -94,6 +94,25 @@ describe("the studio's core on the test site", { skip }, () => {
     assert.deepEqual(s.changed(), []);
   });
 
+  test("the command line: a style in a state («.x:hover» or --state) shows only in that state and while a frame holds it", async () => {
+    const n = s.prototype().ops.length;
+    const r = await s.cli("style", "/", ".list__title:hover", "background-color=var(--c-lavender)");
+    assert.equal(r.code, 0, r.out);
+    const op = s.prototype().ops[n];
+    assert.equal(op.state, "hover", "the selector's own «:hover» became the op's state");
+    const bg = () => s.inFrame(HOME, (doc) => getComputedStyle(doc.querySelector(".list__title")).backgroundColor);
+    await new Promise((res) => setTimeout(res, 600));
+    assert.notEqual(await bg(), LAVENDER, "at rest the title keeps its own background");
+    const rest = await bg();
+    await s.inFrame(HOME, (doc, a) => doc.defaultView.__skProto.hold(a, "hover"), op.targets[0]);
+    await s.until(async () => (await bg()) === LAVENDER, { what: "the held hover shows the change" });
+    await s.inFrame(HOME, (doc) => doc.defaultView.__skProto.hold(null));
+    await s.until(async () => (await bg()) === rest, { what: "let go, the rest state again" });
+    const bad = await s.cli("style", "/", ".list__title", "color=red", "--state", "Hover!");
+    assert.equal(bad.code, 2, "a state that is not a word is refused");
+    await s.cli("proto", "remove", op.id);
+  });
+
   test("the command line: style (element, --all, --component), text and token show live in the open frames, without a reload", async () => {
     await s.markFrames();
     const ok = async (...args) => { const r = await s.cli(...args); assert.equal(r.code, 0, `${args.join(" ")}: ${r.out}`); return r; };

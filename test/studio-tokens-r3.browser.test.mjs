@@ -22,7 +22,10 @@ const until = async (fn, ms = 20000) => { const t0 = Date.now(); while (!(await 
 async function open(viewport = { width: 1600, height: 1000 }) {
   const site = systemSite();
   execFileSync(process.execPath, ["build/tokens.mjs"], { cwd: site.root });
-  return openStudio({ site, viewport });
+  const s = await openStudio({ site, viewport });
+  // the evidence pictures at dpr 2, as on a Retina screen (the harness's context is dpr 1)
+  if (SHOTS) { const cdp = await s.context.newCDPSession(s.page); await cdp.send("Emulation.setDeviceMetricsOverride", { width: viewport.width, height: viewport.height, deviceScaleFactor: 2, mobile: false }); }
+  return s;
 }
 /** a value read in one of the strip's frames: fn(doc) in the frame of that width */
 const inStrip = (page, w, fn, arg) => page.evaluate(([w, src, arg]) => {
@@ -108,8 +111,13 @@ test("Tokens, round 3: the rest of the system (51) and motion (50), each value i
     await page.waitForSelector('.tk-sys[data-name="--z-badge"]', { timeout: 20000 });
     await stripReady(page, 3);
     // every section the reader feeds is there; nothing for kinds it does not list
-    for (const id of ["tk-faces", "tk-motion", "tk-steps", "tk-layers", "tk-shapes"]) assert.equal(await page.isVisible("#" + id), true, id);
+    for (const id of ["tk-faces", "tk-motion", "tk-effects", "tk-steps", "tk-layers", "tk-shapes"]) assert.equal(await page.isVisible("#" + id), true, id);
     assert.equal(await page.isHidden("#tk-other"), true);
+    // the site's @font-face rules copied into the studio's page for the specimens, in a sheet of their own: the
+    // section «Faces and weights» keeps its rows (it once shared the sheet's id and was overwritten by its text)
+    await page.waitForFunction(() => /Fixture Face/.test(document.getElementById("tk-face-files")?.textContent || ""), null, { timeout: 20000 });
+    assert.equal(await page.evaluate(() => document.getElementById("tk-faces").tagName), "SECTION");
+    assert.ok(await page.isVisible('#tk-faces .tk-sys[data-name="--weight-bold"] [data-o="val"]'), "the weights' rows are still there");
     // faces and weights drawn in themselves
     assert.match(await page.getAttribute('.tk-sys[data-name="--sans"] .tk-face', "style"), /system-ui/);
     assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector('.tk-sys[data-name="--weight-bold"] .tk-weight')).fontWeight), "700");
@@ -191,6 +199,29 @@ test("Tokens, round 3: the rest of the system (51) and motion (50), each value i
     assert.equal(played.length, 3);
     assert.deepEqual(played[0], { block: { at: 0.1, duration: 0.9, lift: 24, curve: [0.16, 1, 0.3, 1] } });
     await shot(page, "50-effects-and-entrance", "#tk-motion");
+
+    // 50, effects: a fade drawn from its curve, an opacity, a ring shown as it is (read from a stylesheet: no field)
+    const fade = '.tk-sys[data-name="fade.card"]';
+    const drawn = await page.getAttribute(`${fade} .tk-fade`, "style");
+    assert.match(drawn, /linear-gradient\(to bottom, rgb\(45 47 51 \/ 0\) 0%/);
+    assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector('.tk-sys[data-name="dim"] .tk-opacity i')).opacity), "0.6");
+    assert.match(await page.getAttribute('.tk-sys[data-name=".btn:focus-visible"] .tk-ring', "style"), /inset 0 0 0 2px/);
+    assert.equal(await page.isVisible('.tk-sys[data-name=".btn:focus-visible"] [data-o="val"]'), false, "a ring from a stylesheet is shown, not edited");
+    // a curve typed: its stops drawn into the variable the build writes from it, in every frame of the strip, before it is kept
+    await page.evaluate(() => window.__studio.app.tokensView.strip().page(""));
+    await stripReady(page, 3);
+    const fadeVar = (w) => inStrip(page, w, (doc) => doc.documentElement.style.getPropertyValue("--fade-card"));
+    const site = await fadeVar(1440);
+    await page.fill(`${fade} [data-o="val"]`, "0.1, 0, 0.9, 1");
+    await until(async () => { const v = await fadeVar(1440); return v !== site && /^rgb\(45 47 51 \/ 0\) 0%, .* 100%$/.test(v || ""); });
+    assert.equal(await fadeVar(390), await fadeVar(1440), "the same stops in every frame");
+    const redrawn = await page.getAttribute(`${fade} .tk-fade`, "style");
+    assert.match(redrawn, /linear-gradient\(.*12\.5%.*100%\)/);
+    assert.notEqual(redrawn, drawn, "the row's gradient drawn again from the typed curve");
+    await shot(page, "50-fades", "#tk-effects");
+    await page.press(`${fade} [data-o="val"]`, "Enter");
+    await until(() => ops(s.root).some((o) => o.token.name === "fade.card"));
+    assert.deepEqual(ops(s.root).find((o) => o.token.name === "fade.card").token, { kind: "value", name: "fade.card", value: "0.1, 0, 0.9, 1" });
     assert.deepEqual(s.changed().filter((f) => !f.startsWith("design/studio")), [], "the site's own files are never written");
     assert.deepEqual(s.errors, []);
   } finally { await s.close(); }
@@ -202,8 +233,9 @@ test("Tokens, round 3: a step op moves the board's frames (the page has its widt
   try {
     const any = "scrub::any";                                              // the «any screen» frame of the home page
     const live = () => page.waitForFunction(() => { const f = window.__studio.board.byId("scrub::any"), d = f && f.doc(); return d && d.readyState === "complete" && d.querySelector(".list__grid"); }, null, { timeout: 30000 });
-    const colRem = () => s.inFrame(any, (doc) => { const g = doc.querySelector(".list__grid"), c = g.closest(".col"), cs = doc.defaultView.getComputedStyle(c); return (c.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight)) / 16; });
-    const cols = () => s.inFrame(any, (doc) => doc.defaultView.getComputedStyle(doc.querySelector(".list__grid")).gridTemplateColumns.split(" ").length);
+    // null while the frame is between two documents (a screen change or a payload reloads it): the caller waits again
+    const colRem = () => s.inFrame(any, (doc) => { const g = doc.querySelector(".list__grid"), c = g?.closest(".col"); if (!c || !doc.defaultView) return null; const cs = doc.defaultView.getComputedStyle(c); return (c.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight)) / 16; }).catch(() => null);
+    const cols = () => s.inFrame(any, (doc) => { const g = doc.querySelector(".list__grid"); return g && doc.defaultView ? doc.defaultView.getComputedStyle(g).gridTemplateColumns.split(" ").length : null; }).catch(() => null);
     // the screen at which the column (the container) is `rem` wide: found by measuring, the gutter is fluid
     const screenFor = async (rem) => {
       let w = Math.round(rem * 16 + 60);
@@ -211,7 +243,7 @@ test("Tokens, round 3: a step op moves the board's frames (the page has its widt
         await page.evaluate((w) => window.__studio.dock.setScreen(w, 900), w);
         await live();
         await page.waitForFunction((w) => { const f = window.__studio.board.byId("scrub::any"); return f && f.doc()?.documentElement?.clientWidth === w; }, w, { timeout: 10000 });
-        const got = await colRem();
+        let got = null; for (let k = 0; k < 50 && got == null; k++) { got = await colRem(); if (got == null) await page.waitForTimeout(100); }
         if (Math.abs(got - rem) < 0.25) return w;
         w = Math.round(w + (rem - got) * 16 * 1.05);
       }
@@ -219,7 +251,7 @@ test("Tokens, round 3: a step op moves the board's frames (the page has its widt
     };
     await live();
     const w41 = await screenFor(41), w39 = await screenFor(39);
-    const at = async (w) => { await page.evaluate((w) => window.__studio.dock.setScreen(w, 900), w); await page.waitForFunction((w) => window.__studio.board.byId("scrub::any")?.doc()?.documentElement?.clientWidth === w, w, { timeout: 10000 }); return cols(); };
+    const at = async (w) => { await page.evaluate((w) => window.__studio.dock.setScreen(w, 900), w); await page.waitForFunction((w) => window.__studio.board.byId("scrub::any")?.doc()?.documentElement?.clientWidth === w, w, { timeout: 10000 }); let n = null; for (let k = 0; k < 50 && n == null; k++) { n = await cols(); if (n == null) await page.waitForTimeout(100); } return n; };
     assert.equal(await at(w41), 1, "below M (43rem): one column at 41rem");
     assert.equal(await at(w39), 1);
 

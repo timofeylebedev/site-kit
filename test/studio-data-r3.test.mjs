@@ -111,3 +111,17 @@ test("writeData: the cells written, those ops out of the prototype in the same s
   const text = readFileSync(join(S.root, "src/data/items.json"), "utf8");
   assert.match(text, /"name": "Kenya Kisii AA",/); assert.match(text, /"name": "Ethiopia Bekele",/);
 });
+
+test("a data change names only a data file of the site: never package.json or the system's files (independent review)", async () => {
+  const S = site();
+  writeFileSync(join(S.root, "package.json"), `{\n  "scripts": { "dev": "vite" }\n}\n`);
+  const r = writeCell(S, { kind: "data", file: "package.json", ptr: "/scripts", field: "dev", from: "vite", value: "echo pwned" });
+  assert.equal(r.ok, false); assert.match(r.reason, /not a data file/);
+  const { createStore } = await import("../studio/proto/store.mjs");
+  const S2 = { ...S, prototype: "design/studio" };
+  mkdirSync(join(S.root, "design/studio"), { recursive: true });
+  const st = createStore(S2);
+  const add = st.add([{ kind: "data", file: "package.json", ptr: "/scripts", field: "dev", from: "vite", value: "echo pwned" }], "x");
+  assert.equal(add.ok, false); assert.match(add.message, /not a data file/);
+  assert.match(readFileSync(join(S.root, "package.json"), "utf8"), /"dev": "vite"/);
+});

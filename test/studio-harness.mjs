@@ -141,13 +141,14 @@ const PIXEL = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQ
  *     viewport  the studio's window (default 1440 × 900)
  *     snaps     let the server take real pictures of sleeping frames (default false: a blank picture, no second browser)
  *     live      wait for the frames to go live (default true)
+ *     port      the dev server's port (default: a free one)
  * Returns the helpers below; `close()` stops everything and deletes the copy.
  */
-export async function openStudio({ files, viewport = { width: 1440, height: 900 }, snaps = false, live = true, site, canvas = false } = {}) {
+export async function openStudio({ files, viewport = { width: 1440, height: 900 }, snaps = false, live = true, site, canvas = false, port } = {}) {
   site = site || makeSite({ files });
   let dev = null, browser = null;
   try {
-    dev = await serveSite(site);
+    dev = await serveSite(site, { port });
     browser = await launchBrowser(site);
     const context = await browser.newContext({ viewport });
     const page = await context.newPage();

@@ -1,0 +1,29 @@
+{
+ "kit": null,
+ "proto0": 0,
+ "protoAfter": 0,
+ "pagesAfter": [
+  "site-home",
+  "site-catalog",
+  "site-coffee-keniya-kisii",
+  "site-coffee-q-optimistic",
+  "site-cart",
+  "site-favourites",
+  "site-checkout",
+  "site-checkout-details",
+  "site-checkout-delivery",
+  "site-account",
+  "site-account-beans",
+  "site-account-orders",
+  "site-account-orders-433273",
+  "site-account-purchases",
+  "site-account-settings",
+  "site-business",
+  "site-faq",
+  "site-delivery",
+  "site-contacts",
+  "site-privacy",
+  "site-about"
+ ],
+ "errors": []
+}

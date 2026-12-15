@@ -40,6 +40,12 @@ const READER = `(files) => {
       const intro = files.json("design/intro.json");
       groups.push({ id: "intro", title: "Entrance", kind: "number", file: "design/intro.json", play: { page: "", call: "sfIntro.play" },
         tokens: Object.entries(intro.block).map(([k, v]) => ({ name: "block." + k, value: v, path: ["block", k] })) });
+      // effects: a fade's curve (its colour, stops and reach as they are), an opacity, a ring read from a stylesheet
+      const fx = files.json("design/effects.json");
+      groups.push({ id: "fades", title: "Fades", kind: "fade", file: "design/effects.json",
+        tokens: [{ name: "fade.card", css: "--fade-card", value: fx.fades.card.curve.join(", "), path: ["fades", "card", "curve"], extra: { color: "ink", stops: 8, reach: 1, vars: { "--fade-card": "ink" } } }] });
+      groups.push({ id: "opacities", title: "Opacities", kind: "opacity", file: "design/effects.json", tokens: [{ name: "dim", value: fx.dim, path: ["dim"], use: "a dimmed picture" }] });
+      groups.push({ id: "rings", title: "Rings", kind: "shadow", tokens: [{ name: ".btn:focus-visible", value: "inset 0 0 0 2px var(--c-ink)", use: "src/styles/components/btn.css" }] });
       return groups;
     }`;
 
@@ -61,11 +67,13 @@ export function systemFiles() {
   if (cfg === read("site-kit.config.mjs") || build === read("build/tokens.mjs")) throw new Error("the fixture changed: the overlay of studio-tokens-r3-site.mjs no longer fits");
   const card = read("src/styles/components/card.css").replace("z-index: 2;", "z-index: var(--z-top);").replace("z-index: 3;", "z-index: var(--z-badge);");
   const btn = read("src/styles/components/btn.css").replace("transition: background-color 0.45s;", "transition: background-color var(--t-out) var(--ease-out);").replace("transition-duration: 0.2s;", "transition-duration: var(--t-in);");
-  const about = read("src/styles/sections/about.css") + "\n@media (width >= 48em) { .about { outline: 3px solid var(--c-lavender); } }\n";
+  // a face the page loads (unused: never fetched): its rule is copied into the studio's page for the specimens
+  const about = read("src/styles/sections/about.css") + "\n@media (width >= 48em) { .about { outline: 3px solid var(--c-lavender); } }\n@font-face { font-family: \"Fixture Face\"; src: url(\"/fonts/fixture-face.woff2\") format(\"woff2\"); }\n";
   return {
     "design/system.json": JSON.stringify(SYSTEM, null, 2) + "\n",
     "design/motion.json": JSON.stringify(MOTION, null, 2) + "\n",
     "design/intro.json": JSON.stringify(INTRO, null, 2) + "\n",
+    "design/effects.json": JSON.stringify({ fades: { card: { curve: [0.5, 0, 0.5, 1] } }, dim: 0.6 }, null, 2) + "\n",
     "design/scale.json": JSON.stringify(scale, null, 2) + "\n",
     "site-kit.config.mjs": cfg,
     "build/tokens.mjs": build,

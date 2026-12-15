@@ -7,7 +7,7 @@ import { SLUG, settingsOf } from "../settings.mjs";
 import { snapshots, restore, snapshot, REF } from "../history.mjs";
 
 const USAGE = `site-kit ${SLUG} history [--n 30]
-  the snapshots of the studio's own folder, newest first (git's private ref ${REF})
+  the snapshots of the studio's own folder, newest first (git's private ref ${REF}; in a linked worktree ${REF}-<its name>)
 site-kit ${SLUG} restore <n | sha> [--dry-run]
   put the folder back as it was in a snapshot (the state before is kept as a snapshot first)`;
 

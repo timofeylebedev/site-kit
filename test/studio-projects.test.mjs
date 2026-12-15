@@ -90,3 +90,19 @@ test("projects through the studio's routes: GET lists this site as current; open
     assert.equal((await (await fetch(base + "projects")).json()).projects.length, 1);
   } finally { srv.close(); api.close(); for (const d of [home, a, b]) rmSync(d, { recursive: true, force: true }); }
 });
+
+test("the CLI looks for a site's studio at the address it recorded, then on every port the start may take (independent review)", async () => {
+  const { studioUrls } = await import("../studio/cli.mjs");
+  const { mkdtempSync, mkdirSync, writeFileSync, realpathSync } = await import("node:fs");
+  const { tmpdir } = await import("node:os");
+  const { join } = await import("node:path");
+  const home = mkdtempSync(join(tmpdir(), "sk-home-")), site = realpathSync(mkdtempSync(join(tmpdir(), "sk-site-")));
+  mkdirSync(join(home, "studio"), { recursive: true });
+  writeFileSync(join(home, "studio/running.json"), JSON.stringify({ [site]: { pid: 1, port: 5391, url: "http://localhost:5391/" } }));
+  const was = process.env.SITE_KIT_HOME; process.env.SITE_KIT_HOME = home;
+  try {
+    const urls = studioUrls(site);
+    assert.equal(urls[0], "http://localhost:5391/");
+    assert.ok(urls.includes("http://localhost:5182/"), "the start's last port");
+  } finally { if (was == null) delete process.env.SITE_KIT_HOME; else process.env.SITE_KIT_HOME = was; }
+});

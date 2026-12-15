@@ -38,17 +38,22 @@ export function listeners(port) {
   });
 }
 
-/** something answers on a port (a server of any kind) */
-export const portTaken = (port, host = "127.0.0.1") => new Promise((ok) => {
+const answers = (port, host) => new Promise((ok) => {
   const s = createConnection({ port, host });
   s.once("connect", () => { s.destroy(); ok(true); });
-  s.once("error", () => ok(false));
+  s.once("error", () => ok(false));                                        // (refused, or no IPv6 on this machine)
   s.setTimeout(800, () => { s.destroy(); ok(false); });
 });
+/** something answers on a port (a server of any kind), on IPv4 or IPv6: on a Mac, Vite's «localhost» listens on ::1
+ *  only, and a leftover studio there must be seen (independent review) */
+export const portTaken = async (port, hosts = ["127.0.0.1", "::1"]) => {
+  for (const h of [].concat(hosts)) if (await answers(port, h)) return true;
+  return false;
+};
 
 /** a studio answers there: its site's name, or null */
 async function studioAt(port) {
-  for (const host of ["localhost", "127.0.0.1"]) {
+  for (const host of ["localhost", "127.0.0.1", "[::1]"]) {
     try { const r = await fetch(`http://${host}:${port}${ROUTE}api/state`, { signal: AbortSignal.timeout(1500) }); if (r.ok) { const j = await r.json(); return j.site || "a site"; } } catch {}
   }
   return null;
@@ -146,11 +151,20 @@ export function runVite(root, port, { open = true, stdio = "inherit", env = proc
   return { child: p, done: new Promise((ok) => p.on("exit", (code) => ok(code ?? 0))) };
 }
 
+/** the site's copy of the bootstrap (the file its `studio` script runs), when it is not the kit's: its path, else null */
+export function bootstrapDiffers(root) {
+  let script = ""; try { script = JSON.parse(readFileSync(join(root, "package.json"), "utf8")).scripts?.studio || ""; } catch {}
+  const m = /\bnode\s+([\w./-]+\.mjs)\b/.exec(script);
+  if (!m || !existsSync(join(root, m[1]))) return null;
+  try { return readFileSync(join(root, m[1]), "utf8") === readFileSync(new URL("./bootstrap.mjs", import.meta.url), "utf8") ? null : m[1]; } catch { return null; }
+}
+
 export async function start(cfg, { port: from = 5173, open = true, say = console.log, vite = runVite, browser = fixBrowser, ports = clearPorts, stdio = "inherit" } = {}) {
   const S = settingsOf(cfg), root = cfg.root;
   const m = migrate(S); if (m) say(m.replace(/^[^:]+: /, "Moved: "));
   const k = kitMatchesLock(root);
   if (!k.ok) say(`node_modules holds another site-kit (${(k.have || "none").replace(/.*#/, "").slice(0, 7)}) than the lock names (${k.want.replace(/.*#/, "").slice(0, 7)}): run npm install (the site's npm run studio does it by itself).`);
+  const b = bootstrapDiffers(root); if (b) say(`${b} differs from site-kit's studio/bootstrap.mjs: copy it again (cp node_modules/site-kit/studio/bootstrap.mjs ${b}).`);
   const port = await ports(root, { from, say, name: S.site });
   // the browser is checked while Vite starts: the frames never wait for it
   setTimeout(() => { try { browser(cfg, { say }); } catch (e) { say(`The browser check failed: ${e.message}`); } }, 0);

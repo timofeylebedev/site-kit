@@ -80,6 +80,26 @@ describe("loose elements on the test site", { skip: !on && "set SITE_KIT_BROWSER
     assert.equal(now.size, before.size, "its type size in the page");
   });
 
+  test("resized on the canvas, it lays out again at the object's width (as an element in Figma), live while the edge moves", async () => {
+    await page.setViewportSize({ width: 1024, height: 800 });
+    await page.goto(s.url);
+    await page.waitForFunction(() => window.__skProto);
+    const before = await page.evaluate(() => { const el = document.querySelector(".hero__links"), r = el.getBoundingClientRect(); return { anchor: window.__skProto.anchorOf(el), w: r.width }; });
+    const id = "e-loosetest0004", wide = Math.round(before.w) + 120;
+    await api("canvas/ops", { ops: [{ put: { id, page: "site-home", type: "element", x: 0, y: 2400, w: wide, h: 100, src: { page: "", anchor: before.anchor, html: null, vw: 1024, vh: 800 } } }], label: "loose", by: "Claude" });
+    await openLoose(id, 1024, 800);
+    const width = () => page.evaluate(() => Math.round(document.querySelector("[data-sk-loose-shell] .hero__links").getBoundingClientRect().width));
+    assert.equal(await width(), wide, "the object's width, not the page's");
+    // the canvas tells the frame while the edge is dragged (engine.js placeFrame)
+    await page.evaluate(([id, w]) => window.postMessage({ type: "sk-loose-w", id, w }, "*"), [id, wide + 80]);
+    await page.waitForFunction((w) => Math.round(document.querySelector("[data-sk-loose-shell] .hero__links").getBoundingClientRect().width) === w, wide + 80);
+    await page.evaluate(([id, w]) => window.postMessage({ type: "sk-loose-w", id, w }, "*"), [id, Math.round(before.w)]);
+    await page.waitForFunction((w) => Math.abs(document.querySelector("[data-sk-loose-shell] .hero__links").getBoundingClientRect().width - w) < 1, before.w);
+    await page.evaluate((id) => window.postMessage({ type: "sk-loose-w", id: "e-someoneelse01", w: 300 }, "*"), id);
+    await page.waitForTimeout(200);
+    assert.ok(Math.abs((await width()) - before.w) <= 1, "another object's message changes nothing");
+  });
+
   test("an element whose place is gone is shown from its html; one not on the canvas says so", async () => {
     const id = "e-loosetest0002";
     await api("canvas/ops", { ops: [{ put: { id, page: "site-home", type: "element", x: 0, y: 1600, w: 400, h: 120, src: { page: "", anchor: { key: "nowhere|x|div.gone|0", path: [], text: "" }, html: `<p class="loose-test">From its html</p>` } } }], label: "loose", by: "Claude" });

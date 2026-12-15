@@ -2,8 +2,11 @@
 // objects, the geometry of shapes. Pure: used by the canvas in the browser and by the unit tests.
 
 const B36 = () => Date.now().toString(36);
-const HEX = () => Math.floor(Math.random() * 0x10000).toString(16).padStart(4, "0");
-/** a new id: a type letter, time-sortable base 36, four random hex */
+let seq = 0;
+const R32 = () => (crypto?.getRandomValues ? crypto.getRandomValues(new Uint32Array(1))[0] : Math.floor(Math.random() * 2 ** 32)).toString(16).padStart(8, "0");
+// a counter (ids made in one millisecond differ, as a paste of many objects makes them) and 32 random bits
+const HEX = () => (seq = (seq + 1) % 1296).toString(36).padStart(2, "0") + R32();
+/** a new id: a type letter, time-sortable base 36, a counter, eight random hex */
 export const newId = (type) => `${({ frame: "f", section: "s", element: "e", text: "t", note: "n", free: "x", image: "i", video: "v" })[type] || "o"}-${B36()}${HEX()}`;
 export const newPageId = () => `p-${B36()}${HEX()}`;
 

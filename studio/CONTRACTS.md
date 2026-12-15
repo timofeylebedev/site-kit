@@ -133,6 +133,15 @@ A token op is checked by the site's own tokens build run on a copy (`studio/prot
 (`patch.mjs` `diffDecls`) become `tokensCss`. If the build refuses, the op is refused with the build's own message.
 The site's own `scale.json`, `colors.json` and `tokens.gen.css` are not written until «make it real».
 
+**The rest of the system (round 3, comments 50 and 51).** What is not a size role, a colour or the range lives where
+the site keeps it; the adapter's reader `studio.system(files)` names it, as groups of tokens with each token's file and
+the path of its value there (`studio/tokens/system.mjs` has the shape and the kinds the studio draws). Two op kinds
+change them, checked on the copy like any token op and written by «Make it real» at the same path:
+`{ kind: "value", name: "--z-nav", value: "60" }` and a layout step `{ kind: "step", name: "M", value: "44rem" }`.
+`check()` also returns `media`: the `@custom-media` the ops moved, `{ "--M": { from, to } }`, which reaches every page
+as `tokensMedia` in the payload (§4) and in `GET proto` (`tokens.media`); the applier moves the frames' container
+queries that name that step (`moveSteps()`), so a step is seen on the board before it is real.
+
 ## 6. The flow of an edit
 
 ```
@@ -280,7 +289,8 @@ at a path an older commit tracks is overwritten by a checkout of that commit and
 file at a path no commit ever tracked survives all of it.
 
 **Versioned without touching the branch** (`studio/history.mjs`): at most every 10 s after a change, the server writes
-a commit of `design/studio/` to the private ref `refs/studio/work` (git plumbing with its own index file in
+a commit of `design/studio/` to the private ref `refs/studio/work` (in a linked worktree `refs/studio/work-<its
+name>`, so two checkouts never mix their snapshots; git plumbing with its own index file in
 `.git/studio-index`, so `git status`, the index and every branch stay as they are). `site-kit studio history` lists
 the snapshots, `site-kit studio restore <n | sha> [--dry-run]` writes one back (itself snapshotted first). No git, no
 history: the studio works the same.
@@ -288,6 +298,8 @@ history: the studio works the same.
 **Migration** (`studio/migrate.mjs`, run by the server and the start command): when `design/studio/prototype.json`
 does not exist and round 2's `design/prototype/prototype.json` does, its ops are copied in (the old file is left
 alone: git owns it); the same for `design/prototype/drafts/` and `design/comments/*.json`. One line says what moved.
+It runs once: it leaves `design/studio/.migrated`, so a prototype undone to nothing or comments all deleted never come
+back from round 2's old files.
 
 ## 10. The canvas document
 
@@ -307,7 +319,7 @@ Obj = { id: "f-…" | "s-…" | "e-…" | "o-…" …, page: "<canvas page id>",
 
 | `type` | its own fields | what it is |
 |---|---|---|
-| `frame` | `src: { page: "catalog/" } \| { draft: "<id>" } \| { set: "<component id>" }`, `path?: "catalog/?x=1"` (where it was navigated), `preset?: "390x844"` | a live page at w × h (§13); `set` is a component's states and variants (§13) |
+| `frame` | `src: { page: "catalog/" } \| { draft: "<id>" } \| { set: "<component id>" }`, `path?: "catalog/?x=1"` (where it was navigated), `preset?: "390x844"` | a live page at w × h (§13); `set` is a component's states and variants (§13): laid out at 1440 wide on a 900-tall screen (as the page frames), its frame put as tall as the set (it hugs it, as a component set in Figma) |
 | `element` | `src: { page, anchor: Anchor \| null, html: "<…>" \| null, from?: "component:<id>" \| "asset:<name>", vw?, vh?: <the size of the frame it came from> }`, `h` measured | a loose element (§15): drawn by `page`'s CSS, its page loaded `vw` × `vh` (the screen its fluid sizes, which count the height too, and its container queries saw), the element moved to the top left corner of its shell, the object clipping the frame to its own `w` × `h` (so it looks as it did there) |
 | `section` | `fill?` | a region that holds objects (their `parent`) |
 | `rect`, `ellipse` | `fill`, `stroke`, `strokeWidth`, `radius?` | |
@@ -329,7 +341,7 @@ writes its page file and all its frames (with their fixed ids), then the change.
 longer in the adapter stays and says so.
 
 The store (`studio/canvas/store.mjs`, Node only; the server and the CLI): `pages()`, `page(id) → { page, objects }`,
-`apply(ops, { by, label }) → { ok, changed: [files], objects }`, `newId(type)`. Each object and page is its own file,
+`apply(ops, { by, label }) → { ok, error?, changed: [{ file, before, after }] (the step), written: [files], made: [files], pages: [ids], ids: [object ids] }`, `newId(type)`. Each object and page is its own file,
 written atomically (a temporary name that does not end in `.json`, then a rename). A file that does not parse is
 listed with its error and left alone.
 
@@ -341,8 +353,8 @@ Routes (`studio/routes/canvas.mjs`):
 |---|---|
 | `GET canvas` | `{ pages: [CanvasPage + { count, virtual }], gen }` |
 | `GET canvas/page?id=` | `{ page, objects: [Obj] }` (a virtual page: its default frames) |
-| `POST canvas/ops` `{ ops: [CanvasOp], label, by? }` | one undo step; `{ ok, objects, pages, gen }` |
-| `POST canvas/asset` `{ name, type, data: "<base64>" }` | an image or a video into `canvas/assets/`; `{ src }` (10 MB at most) |
+| `POST canvas/ops` `{ ops: [CanvasOp], label, by? }` | one undo step; `{ ok, pages, ids, gen, history }` (the pages and objects it touched) |
+| `POST canvas/asset` `{ name, data: "<base64>" }` | an image or a video into `canvas/assets/` (its kind from the name's extension); `{ src }` (10 MB at most; a larger body is answered 413) |
 | `GET canvas/free/<id>` | a free object's page, for its sandboxed iframe (CSP: no network but the site's origin) |
 
 ```js
@@ -363,8 +375,9 @@ Every step is `{ label, by, files: [{ file, before, after }] }` (per-object file
 the prototype also keeps what it did as ops (`added`, `removed`), so it is undone by doing the opposite to the file
 as it is now, not by putting back an old text: an agent's op written after Tim's never makes his step «changed on
 disk». ⌘Z in the studio undoes the latest step by `studio` (Tim's) that can still be undone, and leaves Claude's alone
-(Figma's rule: you undo your own). A step whose other files changed since is skipped with a note, never written
-over. When git's HEAD moves (a checkout, a pull), the server drops the steps of files the move changed, silently, and
+(Figma's rule: you undo your own). A step whose files changed on disk since is dropped from the journal, never written over: that ⌘Z answers
+«<file> changed on disk since «<label>»; that step is dropped (git has the rest)», and the next ⌘Z undoes the step
+before it. When git's HEAD moves (a checkout, a pull), the server drops the steps of files the move changed, silently, and
 the next ⌘Z says so once.
 
 ## 13. The canvas on the page (changes §8's board)
@@ -415,7 +428,8 @@ live frame* becomes a real element of that page: a `structure` `insert` op (a `<
 ellipse, an `<img>`, a `<p>`) into the element under the point where the drag started, at the insertion place round
 2's structure part computes there, with an element `style` op of its drawn width, height and fill (off the system,
 marked, until the person picks tokens). It is then selected as an element and edited in the Design tab like any
-other, and made real like any other change. Drawn on the empty canvas it is a canvas object (§10), never part of the
+other, and made real like any other change. A text drawn with T is typed into at once, as in Figma (Enter, Esc or a
+click elsewhere ends it); the words are a `text` op of the new element, a step of their own. Drawn on the empty canvas it is a canvas object (§10), never part of the
 site, until it is dragged into a frame (then the same insert). Pen, pencil, lines and arrows are canvas objects
 wherever they are drawn.
 
@@ -455,7 +469,10 @@ auto; min-height: 0; max-width: none; position: static; grid and flex reset`), s
 container queries of its `.col` still apply, at the frame's width. Everything else in `<body>` is removed. The frame's
 height follows the shell's (`postMessage({ type: "sk-loose-size", id, h })` to the studio). The frame reads its object
 from `GET canvas/object?id=` (§11). An anchor that finds nothing falls back to `src.html` (put in the page's column);
-an object that is gone says so in the frame. (`studio/app/applier-loose.js`.)
+an object that is gone says so in the frame. (`studio/app/applier-loose.js`.) Its width is its own: the element is laid
+out at the object's `w` (the page's own width when within a pixel of it), so resizing a loose element on the canvas
+makes it lay out again by its own CSS, as an element resized in Figma; while the edge is dragged the canvas posts
+`{ type: "sk-loose-w", id, w }` to the frame.
 
 Dragging a loose element into a frame is a `structure` `insert` op (§3) with its `html` and `from: anchor`, on the
 frame's page at the drop's place (the insertion line of round 2's structure part). The object is removed in the same
@@ -467,9 +484,31 @@ step.
 { …§7, where?: { canvas: "<canvas page id>", x, y }        // a spot on the canvas (comment 3)
               | { object: "<object id>", dx, dy },           // on an object (a shape, a section, a frame's label)
   context?: { frame: "<object id>", page, path, w, h, mode: "edit" | "live", scroll: { x, y }, state?: StateSpec,
-              zoom } }   // what the person saw (comment 37): the agent's `comments <id>` opens exactly that
+              zoom } }   // what the person saw (comment 37)
 StateSpec = { anchor: Anchor, state: "hover" | "focus-visible" | "active" | … }   // a state held in the frame (§18)
 ```
+
+What the studio records (app/comments.js): on an element or a spot of a frame's page, every field (`path` is the
+frame's `location.pathname + search`, `scroll` its window's scroll, `state` the state held in that frame, if any); on
+a frame's label, `frame, page, w, h, mode, zoom`; on a spot of the canvas, `page: "canvas:<id>", mode, zoom`. The
+server keeps only these fields, each of its kind (`cleanContext` in comments.mjs). A comment made from the command
+line has none.
+
+How an agent uses it (commands/comments.mjs):
+
+- `site-kit studio comments <id>` prints it in words: `seen:` (the page, its address when it differs from the page's
+  own, the frame's size, the mode, the zoom), `scrolled to`, `held:` (the state and its element), and the command
+  below. A comment without it says `seen: not recorded`.
+- `site-kit studio shoot --comment <id> [--out <file.png>] [--dpr 1] [--url] [--json]` takes its picture: the shooter
+  (shooter.mjs `withPage`) opens `path` (else the comment's page) at `w × h` (else `frame`, else the widest of the
+  adapter's sizes up to 1440) from a dev server of the site (`--url`, `SITE_KIT_STUDIO_URL`, a running one whose
+  `api/state` names this root, else one started for it), adds the pick style in edit mode (§14; it paints nothing),
+  scrolls to `scroll` (else the element into the middle), holds `state` with the page's own applier
+  (`__skProto.hold(anchor, state)`, §18: no studio needed), finishes the transitions, and writes one PNG (default
+  `.site-kit/studio/shots/comments/<id>.png`). It prints what it applied (the scroll reached, `held` or `NOT held` and
+  why, the element's box in the picture), then the file; `--json` prints one object instead. A comment on the canvas
+  (`page: "canvas:<id>"`) is `GET canvas/shot` of that page (§17), so it needs the running studio and says so; the
+  picture is fitted, not at `zoom`.
 
 A reply of Claude's shows next to its comment's pin (a card beside it, not only in the panel); a draft or object made
 for a comment says `comment: "<id>"` and is placed next to the pin.
@@ -487,6 +526,8 @@ site-kit studio canvas frame <page> <site page> [--w --h | --preset 390x844] [--
 site-kit studio canvas arrow <page> --from <id> --to <id> [--label "…"]
 site-kit studio canvas note <page> "<text>" [--near <id> --side below]
 site-kit studio canvas set <id> field=value …               canvas rm <id> …
+site-kit studio canvas shot <page> [--out <file.png>] [--w 1600 --h 1000]   a picture of the page as drawn (GET canvas/shot)
+site-kit studio shoot --comment <id> [--out <file.png>]     what a comment's writer saw, one picture (§16)
 site-kit studio history [--json]   ·   site-kit studio restore <n | sha> [--dry-run]
 site-kit studio hovercheck [--pages] [--sizes] …            §14's check
 ```
@@ -495,7 +536,11 @@ They go through a running dev server of the same site (`api/state` names its `ro
 used), as one undo step marked `by: "Claude"` (`--by` to change), so the canvas follows at once and the person's ⌘Z
 never takes it; else they write the folder directly (the dev server's watcher sends it on when it starts). A new object
 goes where nothing is: beside `--near`'s object (moved along that side past whatever is in the way), else under
-everything on the page. `free` takes `--html <file>` or `-` (stdin): a page of the agent's own, sandboxed (§11).
+everything on the page. `free` takes `--html <file>` or `-` (stdin): a page of the agent's own, sandboxed (§11). Text and
+arrows default to #e8e8ea, as the UI's tools (the canvas is dark). `shot` needs the running studio: `GET
+canvas/shot?page=&w=&h=&dpr=` opens the studio itself in the shooter's browser at `?canvas-page=<id>&bare` (that page,
+fitted, no panels; `bare` from the address is not kept), waits for `html[data-sk-ready]` and the frames, and answers
+the canvas's box as PNG.
 
 ## 18. A state held in a frame (comments 35, 23)
 
@@ -520,8 +565,12 @@ A builder who needs a change in a file another owns asks the lead, who changes t
 
 The studio lives in each site's own dev server. The person's sites are listed in `~/.site-kit/studio/projects.json`
 (`{ projects: [{ id, name, root }] }`, added by hand in the studio or with `site-kit studio projects add <folder>`), and
-the dev servers the studio started or found in `~/.site-kit/studio/running.json` (`{ <root>: { pid, port, url, kit,
-started } }`, each checked alive before use).
+the dev servers the studio started or found in `~/.site-kit/studio/running.json` (`{ <root>: { pid, port, url,
+started } }`, each checked alive before use). The CLI's commands find this site's studio at the `url` recorded there,
+then on ports 5173–5182 (the start's range), unless `--url` or `SITE_KIT_STUDIO_URL` names it (every command that
+needs the studio's server, `shoot` included: `studioUrls()` in cli.mjs). `site-kit studio style … --state hover` (or a
+selector ending in `:hover`, `:focus-visible`, `:focus-within`, `:focus`, `:active`) writes an element op with
+`state` (§18).
 
 ```
 GET  projects            { current: id, projects: [{ id, name, root, running: url | null, ok, why? }] }

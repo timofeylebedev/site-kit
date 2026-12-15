@@ -25,6 +25,18 @@ export function itemMatches(el, op) {
   return !!op.ptr && ptr === op.ptr;
 }
 
+// The site's typesetter (site-kit/typeset) puts invisible marks into a text where a line may or may not break: a word
+// joiner in «Q-⁠Optimistic», a soft hyphen, no-break spaces. The page's text is the data's text with those marks, so the
+// old value is looked for with any of them between its letters (and any kind of space for a space).
+const DATA_INVIS = "[\\u2060\\u00ad\\u200b]*";
+const dataEsc = (c) => c.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+export function looseRe(from, flags = "g") {
+  const parts = [...from.trim()].map((c) => (/\s/.test(c) ? "[\\s\\u00a0\\u202f]+" : dataEsc(c)));
+  return new RegExp(parts.join(DATA_INVIS), flags);
+}
+/** the text without the typesetter's marks, spaces as plain spaces */
+export const plainText = (s) => String(s).replace(/[\u2060\u00ad\u200b]/g, "").replace(/[\u00a0\u202f]/g, " ");
+
 /** apply data ops to a document; returns undo() */
 export function applyData(doc, ops) {
   ops = (ops || []).filter((o) => o && o.kind === "data" && typeof o.from === "string" && o.from.trim() && typeof o.value === "string" && o.from !== o.value);
@@ -34,18 +46,21 @@ export function applyData(doc, ops) {
   const setText = (node, text) => { const was = node.nodeValue; if (was === text) return; node.nodeValue = text; undo.push(() => { if (node.nodeValue === text) node.nodeValue = was; }); };
   const setAttr = (el, name, text) => { const was = el.getAttribute(name); if (was === text) return; el.setAttribute(name, text); undo.push(() => { if (el.getAttribute(name) === text) el.setAttribute(name, was); }); };
   const texts = (root) => { const out = []; const w = doc.createTreeWalker(root, NF.SHOW_TEXT); for (let n = w.nextNode(); n; n = w.nextNode()) { const p = n.parentNode; if (p && /^(SCRIPT|STYLE|TEMPLATE|NOSCRIPT)$/.test(p.nodeName)) continue; out.push(n); } return out; };
-  const exact = (s, op) => s != null && s.trim() === op.from.trim();
+  const res = new Map(ops.map((op) => [op, looseRe(op.from)]));         // (kept apart: an op is sent as JSON)
+  const has = (s, op) => { const re = res.get(op); re.lastIndex = 0; return s != null && re.test(s); };
+  const sub = (s, op) => { const re = res.get(op); re.lastIndex = 0; return s.replace(re, () => op.value); };
+  const exact = (s, op) => s != null && plainText(s).trim() === plainText(op.from).trim();
 
   // inside the item's own elements: every occurrence
   const inItem = (root, op) => {
-    for (const n of texts(root)) if (n.nodeValue.indexOf(op.from) >= 0) setText(n, n.nodeValue.split(op.from).join(op.value));
-    for (const el of [root, ...root.querySelectorAll("*")]) for (const a of DATA_ATTRS) { const v = el.getAttribute(a); if (v && v.indexOf(op.from) >= 0) setAttr(el, a, v.split(op.from).join(op.value)); }
+    for (const n of texts(root)) if (has(n.nodeValue, op)) setText(n, sub(n.nodeValue, op));
+    for (const el of [root, ...root.querySelectorAll("*")]) for (const a of DATA_ATTRS) { const v = el.getAttribute(a); if (v && has(v, op)) setAttr(el, a, sub(v, op)); }
   };
   // anywhere: the whole text is the old value
   const whole = (root, op) => {
-    for (const n of texts(root)) if (exact(n.nodeValue, op)) setText(n, n.nodeValue.replace(op.from.trim(), op.value));
+    for (const n of texts(root)) if (exact(n.nodeValue, op)) setText(n, sub(n.nodeValue, op));
     const els = root.nodeType === 1 ? [root, ...root.querySelectorAll("*")] : [...root.querySelectorAll("*")];
-    for (const el of els) for (const a of DATA_ATTRS) { const v = el.getAttribute(a); if (exact(v, op)) setAttr(el, a, v.replace(op.from.trim(), op.value)); }
+    for (const el of els) for (const a of DATA_ATTRS) { const v = el.getAttribute(a); if (exact(v, op)) setAttr(el, a, sub(v, op)); }
   };
   const run = (root) => {
     for (const op of ops) {
@@ -57,7 +72,7 @@ export function applyData(doc, ops) {
   run(doc);
   // the page's title: «Q-Optimistic — QQ Coffee» holds the name
   const was = doc.title;
-  let t = was; for (const op of ops) if (t.indexOf(op.from) >= 0) t = t.split(op.from).join(op.value);
+  let t = was; for (const op of ops) if (has(t, op)) t = sub(t, op);
   if (t !== was) { doc.title = t; undo.push(() => { if (doc.title === t) doc.title = was; }); }
 
   // what the site's scripts write later (a bag, a card written in the browser)
@@ -66,9 +81,9 @@ export function applyData(doc, ops) {
   if (MO && doc.body) {
     mo = new MO((list) => {
       for (const m of list) {
-        if (m.type === "characterData") { const n = m.target; for (const op of ops) if (exact(n.nodeValue, op)) setText(n, n.nodeValue.replace(op.from.trim(), op.value)); continue; }
+        if (m.type === "characterData") { const n = m.target; for (const op of ops) if (exact(n.nodeValue, op)) setText(n, sub(n.nodeValue, op)); continue; }
         for (const n of m.addedNodes) {
-          if (n.nodeType === 3) { for (const op of ops) if (exact(n.nodeValue, op)) setText(n, n.nodeValue.replace(op.from.trim(), op.value)); }
+          if (n.nodeType === 3) { for (const op of ops) if (exact(n.nodeValue, op)) setText(n, sub(n.nodeValue, op)); }
           else if (n.nodeType === 1) run(n);
         }
       }

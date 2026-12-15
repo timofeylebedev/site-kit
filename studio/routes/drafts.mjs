@@ -1,6 +1,6 @@
 // Drafts, options and new pages on the board (CONTRACTS.md §6, §7): the list, and what Tim does with them there.
 // Agents make them with the CLI (studio/commands/drafts.mjs), by files; the server's watcher tells the board
-// ({ type: "files" } for design/prototype/drafts/**). Each write here also says { type: "drafts" }.
+// ({ type: "files" } for design/studio/drafts/**). Each write here also says { type: "drafts" }.
 //
 //   GET  api/drafts                      { drafts: [draft.json + files, url, title] }   oldest first
 //   POST api/drafts/seen     { id }      looked at: no longer marked new
