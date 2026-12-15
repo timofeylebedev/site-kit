@@ -54,12 +54,21 @@ export function createCanvas(board) {
     }
     emit("canvas-page", C.page);
   }
+  // our own steps the server may not have shown yet in a page it sends (see reload)
+  let inflight = [], answered = 0, asking = 0;
   async function reload() {
     if (!C.page || E.mode() !== "canvas") return;
     if (C.busy) { C.dirty = true; return; }
-    const r = await cstore.page(C.page.id);
+    const from = answered, id = C.page.id;
+    asking++;
+    const r = await cstore.page(id).finally(() => asking--);
     if (!r || !r.page) { await loadPages(); return open(C.pages[0]?.id); }
-    C.page = r.page; C.objects = r.objects || [];
+    if (!C.page || C.page.id !== id) return;
+    // the server's answer may be older than our own steps: one still on its way, or one answered after this was asked
+    // (an earlier step's event reloads while a put is in flight): they are laid on it again, or the object would vanish
+    const late = inflight.filter((x) => x.page === id && (!x.done || x.done > from));
+    inflight = inflight.filter((x) => !x.done || x.done > from);
+    C.page = r.page; C.objects = late.reduce((objs, x) => applyOps(objs, x.ops, id), r.objects || []);
     C.selected = C.selected.filter((id) => byId(id));
     render();
   }
@@ -105,11 +114,15 @@ export function createCanvas(board) {
   async function commit(ops, label) {
     if (!ops.length || !C.page) return null;
     for (const op of ops) if (op.put) op.put = { by: "studio", at: new Date().toISOString(), page: C.page.id, ...op.put };
-    C.objects = applyOps(C.objects, ops.filter((o) => o.put || o.set || o.remove), C.page.id);
+    const mine = ops.filter((o) => o.put || o.set || o.remove), step = { page: C.page.id, ops: mine, done: 0 };
+    C.objects = applyOps(C.objects, mine, C.page.id);
+    inflight.push(step);
     const free = ops.filter((o) => (o.put?.type === "free") || (o.set && byId(o.set.id)?.type === "free" && ("html" in o.set || "file" in o.set))).map((o) => (o.put || o.set).id);
     for (const id of free) unsaved.add(id);
     render();
     const r = await cstore.ops(ops, { label });
+    step.done = ++answered;
+    if (!r || r.ok === false || r.error || !asking) inflight = inflight.filter((x) => x !== step && (!x.done || asking));
     // the server has them now: their pages are asked for (a free object is always its route's page, §10)
     for (const id of free) { unsaved.delete(id); const f = els.get(id)?.querySelector("iframe.free[data-src]"); if (f && r && r.ok !== false && !r.error) { f.src = f.dataset.src; f.removeAttribute("data-src"); } }
     if (!r || r.ok === false || r.error) { toast(`Not kept: ${label}`, { kind: "err", detail: r?.error || "" }); await reload(); return r; }
