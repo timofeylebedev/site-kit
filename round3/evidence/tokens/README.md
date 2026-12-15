@@ -46,7 +46,7 @@ The first commit, `e76e2e6`, also gave an identical stylesheet (the widths are w
 - the transition's and the animation's times and curves, and the animation's name.
 
 **What is not the same run to run.** The noise floor comes from two runs of main's build (before-a and before-b), with nothing changed between them:
-- **The footer's flame.** It is an animated SVG (SMIL) in an `<img>`, on its own clock, which Playwright's page clock does not reach. So it is in a different frame on every run. Its box is measured on each page and screen (`boxes.mjs`, `flame-boxes.json`). Pixels inside that box are counted apart from the rest.
+- **The footer's flame.** It is an animated SVG (SMIL) in an `<img>`, on its own clock, which Playwright's page clock does not reach. So it is in a different frame on every run. Its box is measured on each page and screen (`boxes.mjs`, `flame-boxes.json`). Pixels inside that box are counted apart from the rest. The box was measured on both builds, and all 396 boxes are the same before and after. The reduced-motion pass (below) shows the still flame, so there the footer is compared with no mask at all.
 - **Anti-aliasing in a few 3× first screens.** The arrow icons and the checkout's lines fall a few levels apart, at most 13 of 255.
 - **Opacities read mid-transition.** The card buy buttons fade in on a transition that runs in real time, and their opacity is read while it runs. The catalog's rise delay is the same kind of value.
 
@@ -81,7 +81,7 @@ I then ran the same audit on main's build and on the branch's, for the three pag
 - 4 axe `label-content-name-mismatch` on `.promo__code`;
 - 10 targets under 24px on the profile's taste map.
 
-So none of the 64 comes from the tokens change.
+So none of the 64 comes from the tokens change. They are not this machine's either: CI's own Chromium audit of the lead's qq branch (`bf1ff67`, run 49635771869, with the pinned kit) reports the same 64 problems. The kit's `audit/` is unchanged since v0.2.1.
 
 ## 4. The studio's hover and click check (`hovercheck-qq.json`)
 

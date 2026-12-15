@@ -70,12 +70,12 @@ All of it compares main's build with this branch's. Scripts and results are in s
 - **Checks.**
   - `npm run rules`: the 13 rules hold. The kit's `tokens-wired` reports the same 4 unused colours as main.
   - `npm run build` and `npm run check` are ok.
-  - `npm run audit` (Chromium, the kit's round 3): 64 problems, every one also on main.
+  - `npm run audit` (Chromium): 64 problems, the same with this kit and this browser on main's build.
     - The same audit run on main's build and on this branch's, for the three pages that have problems (home, account, beans), gives the same 64, page by page and kind by kind:
       - 50 «text cut off» in the home page's wall of facts;
       - 4 axe label mismatches on `.promo__code`;
       - 10 targets under 24px on the profile's taste map.
-    - None of them comes from this PR.
+    - None of them comes from this PR. CI's Chromium audit of the round-3 qq branch (`bf1ff67`) reports the same 64, so the audit job is red before this PR too. That is worth its own look: the 4600px «cuts» in the wall of facts look like a measuring artefact.
 
 ## Look at
 
