@@ -450,7 +450,28 @@ function insertDrawn(frame, x, y, what) {
   const name = { rect: "rectangle", ellipse: "ellipse", text: "text", image: "image" }[what.type];
   send(ops, `${name} drawn into ${nameOf(t.parent)}`);
   if (made) sel.set([[frame, made]]);
+  // a text drawn with T: typed into at once, as in Figma; what is typed is a text op of the new element (a step of its own)
+  if (what.type === "text" && what.edit && made) typeInto(frame, `${ops[0].id}:0`, page);
   return ops;
+}
+/** the element an insert made (`<op id>:0`) editable in its frame until Enter, Esc or a click elsewhere; its words
+ *  then go into the prototype as a text op. Looked up again when it ends: the frame may have drawn it anew meanwhile */
+function typeInto(frame, madeId, page) {
+  const doc = frame.doc(), win = frame.win(); if (!doc || !win) return;
+  const el = doc.querySelector(`[${ATTR.made}="${madeId}"]`); if (!el) return;
+  const was = el.textContent;
+  el.contentEditable = "plaintext-only"; el.spellcheck = false;
+  el.focus({ preventScroll: true });
+  const r = doc.createRange(); r.selectNodeContents(el); win.getSelection().removeAllRanges(); win.getSelection().addRange(r);
+  const key = (e) => { if (e.key === "Escape" || (e.key === "Enter" && !e.shiftKey)) { e.preventDefault(); e.stopPropagation(); el.blur(); } };
+  const done = () => {
+    el.removeEventListener("keydown", key, true); el.removeEventListener("blur", done);
+    const v = el.innerText.replace(/\s+$/, "");
+    el.removeAttribute("contenteditable");
+    const now = doc.querySelector(`[${ATTR.made}="${madeId}"]`) || el;
+    if (v && v !== was) send([{ id: newId(), kind: "text", target: anchorOf(now, page), text: v }], `text «${v.length > 30 ? v.slice(0, 29) + "…" : v}»`);
+  };
+  el.addEventListener("keydown", key, true); el.addEventListener("blur", done);
 }
 /** HTML (a loose element, an asset) put into a live frame's page at (x, y): an insert, from its anchor when it has one */
 function insertHtml(frame, x, y, html, from, label) {

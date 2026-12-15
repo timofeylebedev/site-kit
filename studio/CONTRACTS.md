@@ -428,7 +428,8 @@ live frame* becomes a real element of that page: a `structure` `insert` op (a `<
 ellipse, an `<img>`, a `<p>`) into the element under the point where the drag started, at the insertion place round
 2's structure part computes there, with an element `style` op of its drawn width, height and fill (off the system,
 marked, until the person picks tokens). It is then selected as an element and edited in the Design tab like any
-other, and made real like any other change. Drawn on the empty canvas it is a canvas object (§10), never part of the
+other, and made real like any other change. A text drawn with T is typed into at once, as in Figma (Enter, Esc or a
+click elsewhere ends it); the words are a `text` op of the new element, a step of their own. Drawn on the empty canvas it is a canvas object (§10), never part of the
 site, until it is dragged into a frame (then the same insert). Pen, pencil, lines and arrows are canvas objects
 wherever they are drawn.
 
@@ -468,7 +469,10 @@ auto; min-height: 0; max-width: none; position: static; grid and flex reset`), s
 container queries of its `.col` still apply, at the frame's width. Everything else in `<body>` is removed. The frame's
 height follows the shell's (`postMessage({ type: "sk-loose-size", id, h })` to the studio). The frame reads its object
 from `GET canvas/object?id=` (§11). An anchor that finds nothing falls back to `src.html` (put in the page's column);
-an object that is gone says so in the frame. (`studio/app/applier-loose.js`.)
+an object that is gone says so in the frame. (`studio/app/applier-loose.js`.) Its width is its own: the element is laid
+out at the object's `w` (the page's own width when within a pixel of it), so resizing a loose element on the canvas
+makes it lay out again by its own CSS, as an element resized in Figma; while the edge is dragged the canvas posts
+`{ type: "sk-loose-w", id, w }` to the frame.
 
 Dragging a loose element into a frame is a `structure` `insert` op (§3) with its `html` and `from: anchor`, on the
 frame's page at the drop's place (the insertion line of round 2's structure part). The object is removed in the same

@@ -177,7 +177,7 @@ export function initTools() {
     if (inFrame && ["rect", "ellipse", "text"].includes(o.type)) {
       const r = inFrame.frame.el.getBoundingClientRect(), k = board.view.k;
       const s = C.toScreen(p0.x, p0.y);
-      app.structure.insertDrawn(inFrame.frame, (s.x - r.left) / k, (s.y - r.top) / k, { type: o.type, w: Math.max(o.w, 8), h: Math.max(o.h, 8), fill: o.fill, text: "Text" });
+      app.structure.insertDrawn(inFrame.frame, (s.x - r.left) / k, (s.y - r.top) / k, { type: o.type, w: Math.max(o.w, 8), h: Math.max(o.h, 8), fill: o.fill, text: "Text", edit: o.type === "text" });
       return;
     }
     if (o.type === "frame") Object.assign(o, { src: { page: siteOf() }, preset: `${o.w}x${o.h}`, w: Math.max(120, o.w), h: Math.max(120, o.h) });

@@ -1,0 +1,6 @@
+A canvas page of its own, «Tim's page» (p-demomine), in the Pages tab; three frames of the home page on it: 320 × 568, 390 × 844, 1440 × 900.
+Each frame dragged by its name with the real mouse: Home 320 from (0, 0) to (100, 650); Home 390 from (420, 0) to (720, 350); Home 1440 from (910, 0) to (760, 550).
+The 320 frame dragged by its right edge (zoom 0.5): its page laid out at every step, width 320 → 460 → 600 → 740 → 880 → 1020 → 1160 → 1300 → 1440 px, the hero title 48 → 63 px, the size under it «1440 × 568»; kept at 1440 × 568.
+A preset applied to the 390 frame from the frame's properties: 768 × 1024 (preset «768x1024»).
+400 %: the real Ctrl+wheel onto the heading «−10% на весь кофе» of the 1440 frame (the page scrolled to 0) until the zoom was 400 %; 1.5 s later the world had class moving false, will-change auto; frames in view: f-demo320 live, f-demo390 live, f-demo1440 live.
+The crop 400 × 220 screen px (png 800 × 440) beside Chromium's own drawing of the same page area at deviceScaleFactor 8 (png 800 × 440): Tenengrad sharpness 2650.6 % of the reference's (canvas 0.1780, reference 0.0067).

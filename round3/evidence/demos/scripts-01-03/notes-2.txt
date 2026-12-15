@@ -1,0 +1,5 @@
+Selected in the 1440 frame with the real mouse and Esc up to the card: article.card.card--third.card--light; copied out with ⌥⌘C (Control+Alt+C here). The loose object e-mxp86rlq01f7828bcc records vw 1440, vh 900; its page is laid out 1440 × 900 (innerWidth 1440) and clipped to the card's box 433 × 663.
+The card in its frame: 433 × 662.4 px, title 23.7857px, padding 0px; loose: 1440 × 662.4 px, title 23.7857px, padding 0px.
+Resized loose by its right edge (real mouse): the object 433 × 663 → 593 × 663; the card inside, laid out by qq's CSS at the object's width, 593 × 862.4 px, title 23.7857px.
+Dragged by its name into the 1440 frame, dropped under «−10% на весь кофе» (the insertion line in picture 05): the canvas object is gone, the prototype got 1 op (a structure insert), the frame's page holds 6 → 7 cards.
+Undone with ⌘Z (Control+Z here) 4 times: the prototype back to 0 ops (0 before the card), no loose element left on the page (objects 3, 4 with the loose card), the frame's page 6 cards again.

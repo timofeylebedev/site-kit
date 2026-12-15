@@ -47,6 +47,8 @@ export function createEngine(canvas, world, labels) {
     f.el.style.zIndex = f.z != null ? f.z : "";
     f.el.style.width = f.w + "px"; f.el.style.height = f.h + "px";
     if (f.iframe) { const z = screenOf(f); if (+f.iframe.width !== z.w) f.iframe.width = z.w; if (+f.iframe.height !== z.h) f.iframe.height = z.h; }
+    // a loose element resized: its page lays it out at the new width (§15)
+    if (f.kind === "element" && f.iframe?.contentWindow && f.sentW !== f.w) { f.sentW = f.w; try { f.iframe.contentWindow.postMessage({ type: "sk-loose-w", id: f.id, w: f.w }, "*"); } catch {} }
   };
   const bounds = (list = frames) => {
     if (!list.length) return { x: 0, y: 0, w: 1, h: 1 };
