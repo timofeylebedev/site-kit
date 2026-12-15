@@ -14,7 +14,7 @@ export async function run(sub, args, cfg) {
   if (args.includes("--help")) { console.log(USAGE); return 0; }
   const opt = options(args, ["url", "pages", "sizes", "out", "steps", "wheel"]);
   let url = typeof opt("url") === "string" ? opt("url").replace(/\/?$/, "/") : null, own = null;
-  if (!url) url = await findServer(studioUrls(cfg.root));
+  if (!url) url = await findServer(studioUrls(cfg.root), cfg.root);
   if (!url) { own = await startVite(cfg.root); url = own.url; console.log(`${SLUG} hovercheck: started the dev server at ${url}`); }
   else console.log(`${SLUG} hovercheck: the dev server at ${url}`);
   const out = outDir(cfg, opt("out"));

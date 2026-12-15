@@ -494,7 +494,9 @@ export async function writeTokens(S, ops, deps = {}) {
 export function probesOf(ops, page) {
   const out = [];
   for (const op of ops) {
-    if (isElementStyle(op)) for (const a of op.targets || []) { if ((a.page ?? "") === page) out.push({ op: op.id, kind: "style", anchor: a, props: Object.keys(op.props || {}) }); }
+    // an element's style in a state (op.state, §18): the page at rest shows the same with or without it, so a
+    // measured «equal» would pass it with no code written: said instead, as a component rule's state is
+    if (isElementStyle(op)) for (const a of op.targets || []) { if ((a.page ?? "") === page) out.push({ op: op.id, kind: "style", anchor: a, props: Object.keys(op.props || {}), ...(op.state ? { cannot: `a style in the state «${op.state}»: a browser check cannot put the page in it (look with \`site-kit studio shoot --comment\`)` } : {}) }); }
     else if (isComponent(op)) {
       const sel = String(op.rule?.selector || "");
       const state = /:(hover|focus|focus-visible|focus-within|active|visited|checked|target)\b|::/.test(sel);

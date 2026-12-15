@@ -74,7 +74,9 @@ export function restore(S, which, { dryRun = false } = {}) {
   const top = tryGit(root, ["rev-parse", "--show-prefix"]) || "";
   const names = (git(root, ["ls-tree", "-r", "--name-only", "--full-tree", pick.sha]) || "").split("\n").filter(Boolean).map((f) => f.startsWith(top) ? f.slice(top.length) : f);
   const want = new Set(names), have = walk(root, S.dir).filter((f) => !/\.tmp$/.test(f));
-  const remove = have.filter((f) => !want.has(f));
+  // the migration's mark stays whatever the snapshot holds: else a snapshot older than it would bring round 2's files back
+  const mark = join(S.dir || "design/studio", ".migrated").replace(/\\/g, "/");
+  const remove = have.filter((f) => !want.has(f) && f.replace(/\\/g, "/") !== mark);
   const write = names.filter((f) => { let now = null; try { now = readFileSync(resolve(root, f)); } catch {} const then = execFileSync("git", ["show", `${pick.sha}:${top}${f}`], { cwd: root, maxBuffer: 64 * 1024 * 1024 }); return !now || !now.equals(then); });
   if (dryRun) return { ok: true, sha: pick.sha, snapshot: pick, write, remove, dryRun: true };
   const before = snapshot(S, `before restoring ${pick.sha.slice(0, 7)}`);

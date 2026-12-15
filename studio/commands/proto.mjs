@@ -33,7 +33,8 @@ function parse(args) {
   for (let i = 0; i < args.length; i++) {
     const a = args[i], m = /^--([a-z]+)(?:=(.*))?$/.exec(a);
     if (!m) { pos.push(a); continue; }
-    if (["url", "label", "by", "state"].includes(m[1])) opt[m[1]] = m[2] != null ? m[2] : args[++i];
+    if (["url", "label", "by"].includes(m[1])) opt[m[1]] = m[2] != null ? m[2] : args[++i];
+    else if (m[1] === "state") opt.state = m[2] != null ? m[2] : i + 1 < args.length ? args[++i] : true;   // bare: refused later
     else opt[m[1]] = true;
   }
   return { pos, opt };
@@ -85,7 +86,7 @@ function cssFiles(S) {
 
 async function server(cfg, opt) {
   let url = typeof opt.url === "string" ? opt.url.replace(/\/?$/, "/") : null, own = null;
-  if (!url) url = await findServer(studioUrls(cfg.root));
+  if (!url) url = await findServer(studioUrls(cfg.root), cfg.root);
   if (!url) { own = await startVite(cfg.root); url = own.url; }
   return { url, close: async () => own && own.close() };
 }
@@ -128,6 +129,7 @@ export async function run(sub, args, cfg) {
       const [page, selector, ...words] = pos;
       if (page == null || !selector || !words.length) { console.error(USAGE); return 2; }
       const props = propsOf(S, words);
+      if (opt.component && opt.state != null) { console.error(`${SLUG} style: --state is for an element; for a component, name its rule in that state (--component '${selector}:${typeof opt.state === "string" ? opt.state.replace(/^:/, "") : "hover"}')`); return 2; }
       if (opt.component) {
         // the rule as written: outside any at-rule, or inside the ones `--at` names («@media (--mouse)»); a selector
         // written only inside one at-rule is taken there
@@ -138,10 +140,13 @@ export async function run(sub, args, cfg) {
         ops = [{ kind: "style", scope: "component", rule: { selector: hit.selector, file: hit.file, line: hit.line, at: hit.at }, props, label: label || `${selector}: ${Object.keys(props).join(", ")} (component)` }];
       } else {
         // --state hover: the change shows only in that state (and while a frame holds it, CONTRACTS.md §18)
+        const STATES = ["hover", "focus", "focus-visible", "focus-within", "active", "checked", "disabled"];   // the applier's
+        if (opt.state === true) { console.error(`${SLUG} style: --state needs one of: ${STATES.join(", ")}`); return 2; }
         let state = typeof opt.state === "string" ? opt.state.replace(/^:/, "") : null, sel = selector;
-        const tail = /:(hover|focus-visible|focus-within|focus|active)$/.exec(sel);
-        if (tail && !state) { state = tail[1]; sel = sel.slice(0, tail.index); }
-        if (state != null && !/^[a-z][a-z-]{0,30}$/.test(state)) { console.error(`${SLUG} style: --state is a word: hover, focus-visible, active, …`); return 2; }
+        const tail = new RegExp(`:(${STATES.join("|")})$`).exec(sel);
+        if (tail && state && state !== tail[1]) { console.error(`${SLUG} style: «${selector}» ends in :${tail[1]} but --state says ${state}: say one`); return 2; }
+        if (tail) { state = tail[1]; sel = sel.slice(0, tail.index); }
+        if (state != null && !STATES.includes(state)) { console.error(`${SLUG} style: no state «${state}»: one of ${STATES.join(", ")}`); return 2; }
         ops = [{ kind: "style", scope: "element", targets: [{ page: pageOf(S, page), selector: sel, all: !!opt.all }], props, ...(state ? { state } : {}), label: label || `${sel}${state ? ":" + state : ""}: ${Object.entries(props).map(([p, v]) => `${p} → ${v.token || v.value}`).join(", ")}` }];
       }
     } else if (sub === "token") {

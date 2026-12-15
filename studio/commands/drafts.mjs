@@ -12,7 +12,7 @@
 // Flags: --name <name>, --section <selector>, --by <who> (default claude), --url <dev server>, --json.
 import { settingsOf, ROUTE, SLUG } from "../settings.mjs";
 import { draftsStore, viteRootOf, normPage, looksLikeSelector } from "../drafts.mjs";
-import { studioUrls } from "../cli.mjs";
+import { studioUrls, findServer } from "../cli.mjs";
 
 const USAGE = `site-kit ${SLUG} option <page> [section] [name]   an option of a page or of one section (a CSS selector)
 site-kit ${SLUG} draft <page> [name]               a draft of a whole page
@@ -36,11 +36,8 @@ function parseArgs(args) {
 
 /** the running dev server, if there is one (the studio answers at its address): for the address to print */
 async function serverOf(url, root) {
-  const urls = url ? [url] : studioUrls(root);
-  for (const u of urls) {
-    try { const r = await fetch(new URL(ROUTE + "api/state", u.replace(/\/?$/, "/")), { signal: AbortSignal.timeout(1200) }); if (r.ok) return u.replace(/\/?$/, "/"); } catch {}
-  }
-  return null;
+  const u = url ? await findServer([url.replace(/\/?$/, "/")]) : await findServer(studioUrls(root), root);
+  return u ? u.replace(/\/?$/, "/") : null;
 }
 
 const label = (page) => page || "home";

@@ -227,6 +227,11 @@ test("the canvas routes: pages, ops as one undo step each, the studio hears, a f
     assert.equal(big.ok, true, big.error);
     const huge = await s.post("canvas/asset", { name: "huge.png", data: Buffer.alloc(11e6, 7).toString("base64") });
     assert.equal(huge.status, 413); assert.match(huge.error, /10 MB/);
+    // a path named like an object's own keys gets the usual limit too (the second review: «constructor» read without one)
+    for (const path of ["constructor", "toString", "__proto__"]) {
+      const r = await s.post(path, { data: "x".repeat(4.2e6) });
+      assert.equal(r.status, 413, `${path}: ${r.status}`);
+    }
     // refused ops say why and change nothing
     const bad = await s.post("canvas/ops", { ops: [{ remove: "o-nothing0001" }] });
     assert.equal(bad.status, 400); assert.match(bad.error, /no object/);
@@ -288,13 +293,15 @@ test("snapshots: refs/studio/work keeps the studio's folder; git status, the ind
   assert.equal(a.ok, true, a.error); assert.ok(a.sha);
   assert.equal(snapshot(S, "again").skipped, "unchanged");
   c.apply([{ page: { id: "p-mine000002", name: "Two" } }]);
+  // the migration's mark, made after the first snapshot, is never taken away by restoring it (the second review)
+  writeFileSync(join(root, "design/studio/.migrated"), "looked once\n");
   const b = snapshot(S, "second");
   assert.equal(g("status", "--porcelain"), statusBefore); assert.equal(g("rev-parse", "HEAD"), headBefore);
   assert.equal(g("diff", "--cached", "--name-only"), "");
   assert.equal(g("rev-parse", REF), b.sha);
   const list = snapshots(S);
   assert.deepEqual(list.map((x) => x.label), ["second", "first"]);
-  assert.equal(list[0].files, 2);
+  assert.equal(list[0].files, 3, "two pages and the mark");
   // the studio's work survives a checkout of an old commit and back, and a pull --rebase
   g("checkout", "-q", "--detach", "HEAD"); g("checkout", "-q", "main");
   assert.equal(existsSync(join(root, "design/studio/canvas/pages/p-mine000002.json")), true);
@@ -303,6 +310,7 @@ test("snapshots: refs/studio/work keeps the studio's folder; git status, the ind
   const r = restore(S, "2");
   assert.equal(r.ok, true, r.error);
   assert.equal(existsSync(join(root, "design/studio/canvas/pages/p-mine000002.json")), false);
+  assert.equal(existsSync(join(root, "design/studio/.migrated")), true, "the migration's mark stays");
   assert.equal(r.before, b.sha, "the state before a restore is kept (here the latest snapshot already is it)");
   // the server takes snapshots by itself after a change
   const s = await serve(cfg, { snapshotEvery: 50 });

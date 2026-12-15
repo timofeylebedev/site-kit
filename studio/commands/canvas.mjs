@@ -8,7 +8,7 @@ import { readFileSync, existsSync, writeFileSync, mkdirSync } from "node:fs";
 import { resolve, basename, dirname } from "node:path";
 import { SLUG, settingsOf, ROUTE } from "../settings.mjs";
 import { createCanvas, newId, GAP } from "../canvas/store.mjs";
-import { studioUrls } from "../cli.mjs";
+import { studioUrls, sameRoot } from "../cli.mjs";
 
 const USAGE = `site-kit ${SLUG} canvas pages                                 the canvas pages (the site's own, virtual until changed, and Tim's)
 site-kit ${SLUG} canvas page new "<name>" [--after <page id>]  a page of one's own; prints its id
@@ -97,7 +97,7 @@ export async function serverOf(S, url) {
       const r = await fetch(new URL(ROUTE + "api/state", u), { signal: AbortSignal.timeout(1200) });
       if (!r.ok) continue;
       const st = await r.json();
-      if (url || !st.root || resolve(st.root) === resolve(S.root)) return u;   // another site's studio is not ours
+      if (url || sameRoot(st.root, S.root)) return u;   // another site's studio is not ours
     } catch {}
   }
   return null;

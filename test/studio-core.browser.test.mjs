@@ -110,6 +110,15 @@ describe("the studio's core on the test site", { skip }, () => {
     await s.until(async () => (await bg()) === rest, { what: "let go, the rest state again" });
     const bad = await s.cli("style", "/", ".list__title", "color=red", "--state", "Hover!");
     assert.equal(bad.code, 2, "a state that is not a word is refused");
+    // the second review: a misspelt state, a bare --state, two states that disagree, and --state on a component are refused
+    for (const args of [["--state", "hovr"], ["--state"], ["--state", "focus"]]) {
+      const sel = args[1] === "focus" ? ".list__title:hover" : ".list__title";
+      const r = await s.cli("style", "/", sel, "color=red", ...args);
+      assert.equal(r.code, 2, `${sel} ${args.join(" ")}: refused (${r.out})`);
+    }
+    const comp = await s.cli("style", "/", ".btn", "color=red", "--component", "--state", "hover");
+    assert.equal(comp.code, 2, `--state with --component refused: ${comp.out}`);
+    assert.equal(s.prototype().ops.length, n + 1, "none of them wrote an op");
     await s.cli("proto", "remove", op.id);
   });
 

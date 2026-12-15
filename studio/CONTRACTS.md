@@ -551,7 +551,9 @@ the canvas's box as PNG.
 `active`, `focus-within`, `checked`, `open`) for good: the page's own rules for that state are copied into
 `<style data-sk-hold>` with the pseudo-class replaced by `[data-sk-hold~="hover"]`, and the element is marked.
 `hold(null)` lets go. An element op may say `state: "hover"`: its props then land in that state's rule copy (the
-code it becomes: the element's modifier's `:hover` rule, `guide/real.md`).
+code it becomes: the element's modifier's `:hover` rule, `guide/real.md`). «Make it real»'s browser check cannot put a
+page in a state, so such an op is reported as one it cannot check (never passed by a page at rest): look at it with
+`site-kit studio shoot --comment <id>`.
 
 ## 19. Who owns what (round 3's three builders and the lead)
 
@@ -571,9 +573,12 @@ The studio lives in each site's own dev server. The person's sites are listed in
 the dev servers the studio started or found in `~/.site-kit/studio/running.json` (`{ <root>: { pid, port, url,
 started } }`, each checked alive before use). The CLI's commands find this site's studio at the `url` recorded there,
 then on ports 5173–5182 (the start's range), unless `--url` or `SITE_KIT_STUDIO_URL` names it (every command that
-needs the studio's server, `shoot` included: `studioUrls()` in cli.mjs). `site-kit studio style … --state hover` (or a
-selector ending in `:hover`, `:focus-visible`, `:focus-within`, `:focus`, `:active`) writes an element op with
-`state` (§18).
+needs the studio's server, `shoot` included: `studioUrls()` in cli.mjs). A studio found that way must name this site's
+root in `api/state` (`findServer(urls, root)`): another site's studio, or the main checkout's while an agent works in a
+git worktree, is passed over; an address given with `--url` is taken as given. `site-kit studio style … --state hover`
+(or a selector ending in `:hover`, `:focus`, `:focus-visible`, `:focus-within`, `:active`, `:checked`, `:disabled`)
+writes an element op with `state` (§18); another word, a bare `--state`, two states that disagree, or `--state` with
+`--component` (name the rule in its state instead) are refused.
 
 ```
 GET  projects            { current: id, projects: [{ id, name, root, running: url | null, ok, why? }] }

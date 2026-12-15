@@ -339,7 +339,7 @@ export function createServer(cfg, options = {}) {
       if (origin && origin !== "null") { let host = null; try { host = new URL(origin).host; } catch {} if (host !== req.headers.host) return json(res, 403, { error: "writes come only from the studio's own page" }); }
       if (!/^application\/json\b/i.test(req.headers["content-type"] || "")) return json(res, 415, { error: "send JSON (content-type: application/json)" });
       let body;
-      try { body = await readBody(req, BODY_MAX[path] || BODY_DEFAULT); }
+      try { body = await readBody(req, (Object.hasOwn(BODY_MAX, path) && BODY_MAX[path]) || BODY_DEFAULT); }
       catch (e) { return json(res, e.status || 400, { ok: false, error: e.status ? e.message + (path === "canvas/asset" ? " (a picture or video of 10 MB at most)" : "") : "the body is not JSON" }); }
       if (R["POST " + path]) return await R["POST " + path](req, res, { url, q, body });
       if (path === "undo" || path === "redo") {

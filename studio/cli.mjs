@@ -38,11 +38,19 @@ export function studioUrls(root) {
   return [...new Set(out)];
 }
 
-export async function findServer(urls) {
+const real = (p) => { let r = resolve(p); try { r = realpathSync(r); } catch {} return r; };
+/** the same site: a studio's api/state names its root; one that names another folder is another site's studio */
+export const sameRoot = (a, b) => !a || !b || real(a) === real(b);
+
+/** the first address where a studio answers; given the site's root, only this site's studio (another site's, or the
+ *  main checkout's while working in a git worktree of it, is passed over) */
+export async function findServer(urls, root = null) {
   for (const u of urls) {
     try {
       const r = await fetch(new URL(ROUTE + "api/state", u), { signal: AbortSignal.timeout(1500) });
-      if (r.ok) return u;
+      if (!r.ok) continue;
+      if (root) { let st = {}; try { st = await r.json(); } catch {} if (!sameRoot(st.root, root)) continue; }
+      return u;
     } catch {}
   }
   return null;
@@ -146,7 +154,7 @@ export async function run(args, cfg) {
   const out = resolve(cfg.root, typeof opt("out") === "string" ? opt("out") : join(S.cache, "shots", id));
 
   let url = typeof opt("url") === "string" ? opt("url").replace(/\/?$/, "/") : null, own = null;
-  if (!url) url = await findServer(studioUrls(cfg.root));
+  if (!url) url = await findServer(studioUrls(cfg.root), cfg.root);
   if (!url) { own = await startVite(cfg.root); url = own.url; console.log(`${SLUG} shoot: started the dev server at ${url}`); }
   else console.log(`${SLUG} shoot: the dev server at ${url}`);
 

@@ -248,6 +248,10 @@ test("real: probes and pages — what is read on which element", () => {
   assert.deepEqual(p.map((x) => [x.op, x.kind]), [["o-1", "style"], ["o-2", "component"], ["o-5", "structure"], ["o-6", "text"]]);
   assert.deepEqual(p[1].props, ["padding", "letter-spacing"]);
   assert.equal(probesOf([{ id: "o-x", kind: "style", scope: "component", rule: { selector: ".btn:hover" }, props: { color: {} } }], "")[0].cannot.includes("state"), true);
+  // an element's style in a state (from `style … --state hover`): never passed by a page at rest (the second review)
+  const held = probesOf([{ id: "o-h", kind: "style", scope: "element", state: "hover", targets: [note], props: { color: {} } }], "");
+  assert.match(held[0].cannot || "", /hover/);
+  assert.equal(compare(held, { before: [{ found: true }], after: [{ found: true }] }, [{ found: true }], [{ found: true }]).diffs[0]?.kind, "cannot", "a page at rest never passes it");
   assert.deepEqual(pagesOf(OPS, ["", "about/"]), ["", "about/"]);
   const move = probesOf([{ id: "o-m", kind: "structure", op: "move", target: note, to: { parent: { ...note, k: "hero|section.hero|0" }, before: null } }], "");
   assert.deepEqual(move.map((x) => Object.keys(x).filter((k) => ["parent", "parentOf"].includes(k))), [["parentOf"], ["parent"]], "where it comes from and where it goes");
