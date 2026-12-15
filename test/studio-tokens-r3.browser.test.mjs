@@ -22,7 +22,10 @@ const until = async (fn, ms = 20000) => { const t0 = Date.now(); while (!(await 
 async function open(viewport = { width: 1600, height: 1000 }) {
   const site = systemSite();
   execFileSync(process.execPath, ["build/tokens.mjs"], { cwd: site.root });
-  return openStudio({ site, viewport });
+  const s = await openStudio({ site, viewport });
+  // the evidence pictures at dpr 2, as on a Retina screen (the harness's context is dpr 1)
+  if (SHOTS) { const cdp = await s.context.newCDPSession(s.page); await cdp.send("Emulation.setDeviceMetricsOverride", { width: viewport.width, height: viewport.height, deviceScaleFactor: 2, mobile: false }); }
+  return s;
 }
 /** a value read in one of the strip's frames: fn(doc) in the frame of that width */
 const inStrip = (page, w, fn, arg) => page.evaluate(([w, src, arg]) => {
@@ -110,6 +113,11 @@ test("Tokens, round 3: the rest of the system (51) and motion (50), each value i
     // every section the reader feeds is there; nothing for kinds it does not list
     for (const id of ["tk-faces", "tk-motion", "tk-steps", "tk-layers", "tk-shapes"]) assert.equal(await page.isVisible("#" + id), true, id);
     assert.equal(await page.isHidden("#tk-other"), true);
+    // the site's @font-face rules copied into the studio's page for the specimens, in a sheet of their own: the
+    // section «Faces and weights» keeps its rows (it once shared the sheet's id and was overwritten by its text)
+    await page.waitForFunction(() => /Fixture Face/.test(document.getElementById("tk-face-files")?.textContent || ""), null, { timeout: 20000 });
+    assert.equal(await page.evaluate(() => document.getElementById("tk-faces").tagName), "SECTION");
+    assert.ok(await page.isVisible('#tk-faces .tk-sys[data-name="--weight-bold"] [data-o="val"]'), "the weights' rows are still there");
     // faces and weights drawn in themselves
     assert.match(await page.getAttribute('.tk-sys[data-name="--sans"] .tk-face', "style"), /system-ui/);
     assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector('.tk-sys[data-name="--weight-bold"] .tk-weight')).fontWeight), "700");

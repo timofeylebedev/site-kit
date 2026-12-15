@@ -1,0 +1,1164 @@
+{
+ "summary": {
+  "before": "before-a",
+  "after": "after",
+  "also": [
+   "before-b"
+  ],
+  "near": 0,
+  "pictures": 396,
+  "same": 395,
+  "differ": 1,
+  "pixels": 1432606970,
+  "missing": [],
+  "explainedPictures": 2,
+  "explainedPixels": 113,
+  "explainedMaxDelta": 11,
+  "maskedPictures": 200,
+  "maskedPixels": 115255,
+  "styleFiles": 198,
+  "elements": 211069,
+  "values": 3588173,
+  "valuesExplained": 24,
+  "styleDiffs": 3,
+  "ms": 42762
+ },
+ "differ": [
+  {
+   "file": "home--390x844--top@3x.png",
+   "pixels": 11,
+   "box": [
+    1072,
+    1813,
+    1101,
+    2198
+   ],
+   "maxDelta": 13
+  }
+ ],
+ "styleDiffs": [
+  {
+   "file": "account--1024x768--styles.json",
+   "n": 3,
+   "first": [
+    {
+     "el": 4194,
+     "tag": "button",
+     "prop": "opacity",
+     "before": "0",
+     "after": "0.215356"
+    },
+    {
+     "el": 4273,
+     "tag": "button",
+     "prop": "opacity",
+     "before": "0",
+     "after": "0.215356"
+    },
+    {
+     "el": 4351,
+     "tag": "button",
+     "prop": "opacity",
+     "before": "0",
+     "after": "0.215356"
+    }
+   ]
+  },
+  {
+   "file": "cart--1024x768--styles.json",
+   "n": 4,
+   "first": [
+    {
+     "el": 252,
+     "tag": "button",
+     "prop": "opacity",
+     "before": "0",
+     "after": "0.215179"
+    },
+    {
+     "el": 326,
+     "tag": "button",
+     "prop": "opacity",
+     "before": "0",
+     "after": "0.215179"
+    },
+    {
+     "el": 400,
+     "tag": "button",
+     "prop": "opacity",
+     "before": "0",
+     "after": "0.215179"
+    },
+    {
+     "el": 474,
+     "tag": "button",
+     "prop": "opacity",
+     "before": "0",
+     "after": "0.215179"
+    }
+   ]
+  },
+  {
+   "file": "coffee_q-optimistic--1024x768--styles.json",
+   "n": 6,
+   "first": [
+    {
+     "el": 492,
+     "tag": "button",
+     "prop": "opacity",
+     "before": "0",
+     "after": "0.215155"
+    },
+    {
+     "el": 568,
+     "tag": "button",
+     "prop": "opacity",
+     "before": "0",
+     "after": "0.215155"
+    },
+    {
+     "el": 644,
+     "tag": "button",
+     "prop": "opacity",
+     "before": "0",
+     "after": "0.215155"
+    },
+    {
+     "el": 719,
+     "tag": "button",
+     "prop": "opacity",
+     "before": "0",
+     "after": "0.215155"
+    },
+    {
+     "el": 795,
+     "tag": "button",
+     "prop": "opacity",
+     "before": "0",
+     "after": "0.215155"
+    },
+    {
+     "el": 871,
+     "tag": "button",
+     "prop": "opacity",
+     "before": "0",
+     "after": "0.215155"
+    }
+   ]
+  }
+ ],
+ "noise": [
+  {
+   "file": "checkout_delivery--390x844--top@3x.png",
+   "pixels": 110,
+   "maxDelta": 11
+  },
+  {
+   "file": "home--844x390--top@3x.png",
+   "pixels": 3,
+   "maxDelta": 2
+  }
+ ],
+ "masked": [
+  {
+   "file": "about--1024x768--full.png",
+   "pixels": 352,
+   "maxDelta": 41
+  },
+  {
+   "file": "about--1366x650--full.png",
+   "pixels": 342,
+   "maxDelta": 55
+  },
+  {
+   "file": "about--1440x900--full.png",
+   "pixels": 491,
+   "maxDelta": 47
+  },
+  {
+   "file": "about--1920x1080--full.png",
+   "pixels": 508,
+   "maxDelta": 41
+  },
+  {
+   "file": "about--2560x1440--full.png",
+   "pixels": 743,
+   "maxDelta": 201
+  },
+  {
+   "file": "about--320x568--full.png",
+   "pixels": 163,
+   "maxDelta": 13
+  },
+  {
+   "file": "about--390x844--full.png",
+   "pixels": 115,
+   "maxDelta": 14
+  },
+  {
+   "file": "about--768x1024--full.png",
+   "pixels": 365,
+   "maxDelta": 57
+  },
+  {
+   "file": "about--844x390--full.png",
+   "pixels": 279,
+   "maxDelta": 76
+  },
+  {
+   "file": "account--1024x768--full.png",
+   "pixels": 636,
+   "maxDelta": 201
+  },
+  {
+   "file": "account--1366x650--full.png",
+   "pixels": 458,
+   "maxDelta": 201
+  },
+  {
+   "file": "account--1440x900--full.png",
+   "pixels": 767,
+   "maxDelta": 201
+  },
+  {
+   "file": "account--1920x1080--full.png",
+   "pixels": 633,
+   "maxDelta": 172
+  },
+  {
+   "file": "account--2560x1440--full.png",
+   "pixels": 554,
+   "maxDelta": 50
+  },
+  {
+   "file": "account--320x568--full.png",
+   "pixels": 183,
+   "maxDelta": 12
+  },
+  {
+   "file": "account--390x844--full.png",
+   "pixels": 237,
+   "maxDelta": 33
+  },
+  {
+   "file": "account--768x1024--full.png",
+   "pixels": 391,
+   "maxDelta": 83
+  },
+  {
+   "file": "account--844x390--full.png",
+   "pixels": 191,
+   "maxDelta": 19
+  },
+  {
+   "file": "account_beans--1024x768--full.png",
+   "pixels": 435,
+   "maxDelta": 55
+  },
+  {
+   "file": "account_beans--1366x650--full.png",
+   "pixels": 413,
+   "maxDelta": 115
+  },
+  {
+   "file": "account_beans--1440x900--full.png",
+   "pixels": 748,
+   "maxDelta": 201
+  },
+  {
+   "file": "account_beans--1920x1080--full.png",
+   "pixels": 628,
+   "maxDelta": 135
+  },
+  {
+   "file": "account_beans--2560x1440--full.png",
+   "pixels": 509,
+   "maxDelta": 43
+  },
+  {
+   "file": "account_beans--320x568--full.png",
+   "pixels": 242,
+   "maxDelta": 40
+  },
+  {
+   "file": "account_beans--390x844--full.png",
+   "pixels": 181,
+   "maxDelta": 21
+  },
+  {
+   "file": "account_beans--768x1024--full.png",
+   "pixels": 352,
+   "maxDelta": 53
+  },
+  {
+   "file": "account_beans--844x390--full.png",
+   "pixels": 236,
+   "maxDelta": 44
+  },
+  {
+   "file": "account_orders--1024x768--full.png",
+   "pixels": 754,
+   "maxDelta": 201
+  },
+  {
+   "file": "account_orders--1366x650--full.png",
+   "pixels": 803,
+   "maxDelta": 201
+  },
+  {
+   "file": "account_orders--1440x900--full.png",
+   "pixels": 1330,
+   "maxDelta": 201
+  },
+  {
+   "file": "account_orders--1920x1080--full.png",
+   "pixels": 1399,
+   "maxDelta": 201
+  },
+  {
+   "file": "account_orders--2560x1440--full.png",
+   "pixels": 1000,
+   "maxDelta": 201
+  },
+  {
+   "file": "account_orders--320x568--full.png",
+   "pixels": 215,
+   "maxDelta": 33
+  },
+  {
+   "file": "account_orders--390x844--full.png",
+   "pixels": 159,
+   "maxDelta": 46
+  },
+  {
+   "file": "account_orders--768x1024--full.png",
+   "pixels": 407,
+   "maxDelta": 201
+  },
+  {
+   "file": "account_orders--844x390--full.png",
+   "pixels": 241,
+   "maxDelta": 42
+  },
+  {
+   "file": "account_orders_433273--1024x768--full.png",
+   "pixels": 653,
+   "maxDelta": 201
+  },
+  {
+   "file": "account_orders_433273--1366x650--full.png",
+   "pixels": 1205,
+   "maxDelta": 201
+  },
+  {
+   "file": "account_orders_433273--1440x900--full.png",
+   "pixels": 611,
+   "maxDelta": 154
+  },
+  {
+   "file": "account_orders_433273--1920x1080--full.png",
+   "pixels": 935,
+   "maxDelta": 201
+  },
+  {
+   "file": "account_orders_433273--2560x1440--full.png",
+   "pixels": 690,
+   "maxDelta": 201
+  },
+  {
+   "file": "account_orders_433273--2560x1440--top@1x.png",
+   "pixels": 765,
+   "maxDelta": 201
+  },
+  {
+   "file": "account_orders_433273--320x568--full.png",
+   "pixels": 219,
+   "maxDelta": 20
+  },
+  {
+   "file": "account_orders_433273--390x844--full.png",
+   "pixels": 263,
+   "maxDelta": 63
+  },
+  {
+   "file": "account_orders_433273--768x1024--full.png",
+   "pixels": 659,
+   "maxDelta": 201
+  },
+  {
+   "file": "account_orders_433273--844x390--full.png",
+   "pixels": 136,
+   "maxDelta": 6
+  },
+  {
+   "file": "account_purchases--1024x768--full.png",
+   "pixels": 868,
+   "maxDelta": 201
+  },
+  {
+   "file": "account_purchases--1366x650--full.png",
+   "pixels": 660,
+   "maxDelta": 201
+  },
+  {
+   "file": "account_purchases--1440x900--full.png",
+   "pixels": 984,
+   "maxDelta": 201
+  },
+  {
+   "file": "account_purchases--1920x1080--full.png",
+   "pixels": 792,
+   "maxDelta": 201
+  },
+  {
+   "file": "account_purchases--2560x1440--full.png",
+   "pixels": 855,
+   "maxDelta": 201
+  },
+  {
+   "file": "account_purchases--320x568--full.png",
+   "pixels": 127,
+   "maxDelta": 10
+  },
+  {
+   "file": "account_purchases--390x844--full.png",
+   "pixels": 255,
+   "maxDelta": 42
+  },
+  {
+   "file": "account_purchases--768x1024--full.png",
+   "pixels": 476,
+   "maxDelta": 192
+  },
+  {
+   "file": "account_purchases--844x390--full.png",
+   "pixels": 312,
+   "maxDelta": 179
+  },
+  {
+   "file": "account_settings--1024x768--full.png",
+   "pixels": 618,
+   "maxDelta": 201
+  },
+  {
+   "file": "account_settings--1366x650--full.png",
+   "pixels": 580,
+   "maxDelta": 201
+  },
+  {
+   "file": "account_settings--1440x900--full.png",
+   "pixels": 771,
+   "maxDelta": 201
+  },
+  {
+   "file": "account_settings--1920x1080--full.png",
+   "pixels": 474,
+   "maxDelta": 74
+  },
+  {
+   "file": "account_settings--2560x1440--full.png",
+   "pixels": 887,
+   "maxDelta": 201
+  },
+  {
+   "file": "account_settings--320x568--full.png",
+   "pixels": 270,
+   "maxDelta": 108
+  },
+  {
+   "file": "account_settings--390x844--full.png",
+   "pixels": 303,
+   "maxDelta": 121
+  },
+  {
+   "file": "account_settings--768x1024--full.png",
+   "pixels": 539,
+   "maxDelta": 201
+  },
+  {
+   "file": "account_settings--844x390--full.png",
+   "pixels": 207,
+   "maxDelta": 19
+  },
+  {
+   "file": "business--1024x768--full.png",
+   "pixels": 491,
+   "maxDelta": 115
+  },
+  {
+   "file": "business--1366x650--full.png",
+   "pixels": 521,
+   "maxDelta": 201
+  },
+  {
+   "file": "business--1440x900--full.png",
+   "pixels": 443,
+   "maxDelta": 36
+  },
+  {
+   "file": "business--1920x1080--full.png",
+   "pixels": 399,
+   "maxDelta": 19
+  },
+  {
+   "file": "business--2560x1440--full.png",
+   "pixels": 591,
+   "maxDelta": 95
+  },
+  {
+   "file": "business--320x568--full.png",
+   "pixels": 184,
+   "maxDelta": 17
+  },
+  {
+   "file": "business--390x844--full.png",
+   "pixels": 282,
+   "maxDelta": 131
+  },
+  {
+   "file": "business--768x1024--full.png",
+   "pixels": 368,
+   "maxDelta": 63
+  },
+  {
+   "file": "business--844x390--full.png",
+   "pixels": 280,
+   "maxDelta": 82
+  },
+  {
+   "file": "cart--1024x768--full.png",
+   "pixels": 413,
+   "maxDelta": 63
+  },
+  {
+   "file": "cart--1366x650--full.png",
+   "pixels": 237,
+   "maxDelta": 12
+  },
+  {
+   "file": "cart--1440x900--full.png",
+   "pixels": 712,
+   "maxDelta": 201
+  },
+  {
+   "file": "cart--1920x1080--full.png",
+   "pixels": 482,
+   "maxDelta": 48
+  },
+  {
+   "file": "cart--2560x1440--full.png",
+   "pixels": 616,
+   "maxDelta": 201
+  },
+  {
+   "file": "cart--320x568--full.png",
+   "pixels": 308,
+   "maxDelta": 170
+  },
+  {
+   "file": "cart--390x844--full.png",
+   "pixels": 269,
+   "maxDelta": 55
+  },
+  {
+   "file": "cart--768x1024--full.png",
+   "pixels": 418,
+   "maxDelta": 122
+  },
+  {
+   "file": "cart--844x390--full.png",
+   "pixels": 345,
+   "maxDelta": 172
+  },
+  {
+   "file": "catalog--1024x768--full.png",
+   "pixels": 1093,
+   "maxDelta": 201
+  },
+  {
+   "file": "catalog--1366x650--full.png",
+   "pixels": 511,
+   "maxDelta": 201
+  },
+  {
+   "file": "catalog--1440x900--full.png",
+   "pixels": 754,
+   "maxDelta": 201
+  },
+  {
+   "file": "catalog--1920x1080--full.png",
+   "pixels": 662,
+   "maxDelta": 194
+  },
+  {
+   "file": "catalog--2560x1440--full.png",
+   "pixels": 1006,
+   "maxDelta": 201
+  },
+  {
+   "file": "catalog--320x568--full.png",
+   "pixels": 165,
+   "maxDelta": 26
+  },
+  {
+   "file": "catalog--390x844--full.png",
+   "pixels": 263,
+   "maxDelta": 40
+  },
+  {
+   "file": "catalog--768x1024--full.png",
+   "pixels": 589,
+   "maxDelta": 201
+  },
+  {
+   "file": "catalog--844x390--full.png",
+   "pixels": 311,
+   "maxDelta": 169
+  },
+  {
+   "file": "checkout--1024x768--full.png",
+   "pixels": 1165,
+   "maxDelta": 201
+  },
+  {
+   "file": "checkout--1024x768--top@2x.png",
+   "pixels": 779,
+   "maxDelta": 201
+  },
+  {
+   "file": "checkout--1366x650--full.png",
+   "pixels": 414,
+   "maxDelta": 133
+  },
+  {
+   "file": "checkout--1440x900--full.png",
+   "pixels": 1622,
+   "maxDelta": 201
+  },
+  {
+   "file": "checkout--1440x900--top@2x.png",
+   "pixels": 4495,
+   "maxDelta": 201
+  },
+  {
+   "file": "checkout--1920x1080--full.png",
+   "pixels": 870,
+   "maxDelta": 201
+  },
+  {
+   "file": "checkout--1920x1080--top@1x.png",
+   "pixels": 1388,
+   "maxDelta": 201
+  },
+  {
+   "file": "checkout--2560x1440--full.png",
+   "pixels": 467,
+   "maxDelta": 40
+  },
+  {
+   "file": "checkout--2560x1440--top@1x.png",
+   "pixels": 480,
+   "maxDelta": 29
+  },
+  {
+   "file": "checkout--320x568--full.png",
+   "pixels": 323,
+   "maxDelta": 151
+  },
+  {
+   "file": "checkout--390x844--full.png",
+   "pixels": 355,
+   "maxDelta": 170
+  },
+  {
+   "file": "checkout--768x1024--full.png",
+   "pixels": 498,
+   "maxDelta": 194
+  },
+  {
+   "file": "checkout--844x390--full.png",
+   "pixels": 337,
+   "maxDelta": 201
+  },
+  {
+   "file": "checkout_delivery--1024x768--full.png",
+   "pixels": 1074,
+   "maxDelta": 201
+  },
+  {
+   "file": "checkout_delivery--1366x650--full.png",
+   "pixels": 554,
+   "maxDelta": 201
+  },
+  {
+   "file": "checkout_delivery--1440x900--full.png",
+   "pixels": 1492,
+   "maxDelta": 201
+  },
+  {
+   "file": "checkout_delivery--1440x900--top@2x.png",
+   "pixels": 245,
+   "maxDelta": 201
+  },
+  {
+   "file": "checkout_delivery--1920x1080--full.png",
+   "pixels": 777,
+   "maxDelta": 201
+  },
+  {
+   "file": "checkout_delivery--1920x1080--top@1x.png",
+   "pixels": 481,
+   "maxDelta": 61
+  },
+  {
+   "file": "checkout_delivery--2560x1440--full.png",
+   "pixels": 728,
+   "maxDelta": 201
+  },
+  {
+   "file": "checkout_delivery--2560x1440--top@1x.png",
+   "pixels": 787,
+   "maxDelta": 201
+  },
+  {
+   "file": "checkout_delivery--320x568--full.png",
+   "pixels": 263,
+   "maxDelta": 58
+  },
+  {
+   "file": "checkout_delivery--390x844--full.png",
+   "pixels": 180,
+   "maxDelta": 21
+  },
+  {
+   "file": "checkout_delivery--768x1024--full.png",
+   "pixels": 642,
+   "maxDelta": 201
+  },
+  {
+   "file": "checkout_delivery--844x390--full.png",
+   "pixels": 329,
+   "maxDelta": 173
+  },
+  {
+   "file": "checkout_details--1024x768--full.png",
+   "pixels": 695,
+   "maxDelta": 201
+  },
+  {
+   "file": "checkout_details--1366x650--full.png",
+   "pixels": 732,
+   "maxDelta": 201
+  },
+  {
+   "file": "checkout_details--1440x900--full.png",
+   "pixels": 548,
+   "maxDelta": 137
+  },
+  {
+   "file": "checkout_details--1920x1080--full.png",
+   "pixels": 966,
+   "maxDelta": 201
+  },
+  {
+   "file": "checkout_details--2560x1440--full.png",
+   "pixels": 1172,
+   "maxDelta": 201
+  },
+  {
+   "file": "checkout_details--2560x1440--top@1x.png",
+   "pixels": 1386,
+   "maxDelta": 201
+  },
+  {
+   "file": "checkout_details--320x568--full.png",
+   "pixels": 278,
+   "maxDelta": 72
+  },
+  {
+   "file": "checkout_details--390x844--full.png",
+   "pixels": 278,
+   "maxDelta": 114
+  },
+  {
+   "file": "checkout_details--768x1024--full.png",
+   "pixels": 971,
+   "maxDelta": 201
+  },
+  {
+   "file": "checkout_details--844x390--full.png",
+   "pixels": 413,
+   "maxDelta": 201
+  },
+  {
+   "file": "coffee_keniya-kisii--1024x768--full.png",
+   "pixels": 303,
+   "maxDelta": 37
+  },
+  {
+   "file": "coffee_keniya-kisii--1366x650--full.png",
+   "pixels": 271,
+   "maxDelta": 19
+  },
+  {
+   "file": "coffee_keniya-kisii--1440x900--full.png",
+   "pixels": 638,
+   "maxDelta": 148
+  },
+  {
+   "file": "coffee_keniya-kisii--1920x1080--full.png",
+   "pixels": 649,
+   "maxDelta": 181
+  },
+  {
+   "file": "coffee_keniya-kisii--2560x1440--full.png",
+   "pixels": 555,
+   "maxDelta": 72
+  },
+  {
+   "file": "coffee_keniya-kisii--320x568--full.png",
+   "pixels": 256,
+   "maxDelta": 71
+  },
+  {
+   "file": "coffee_keniya-kisii--390x844--full.png",
+   "pixels": 224,
+   "maxDelta": 16
+  },
+  {
+   "file": "coffee_keniya-kisii--768x1024--full.png",
+   "pixels": 285,
+   "maxDelta": 38
+  },
+  {
+   "file": "coffee_keniya-kisii--844x390--full.png",
+   "pixels": 114,
+   "maxDelta": 7
+  },
+  {
+   "file": "coffee_q-optimistic--1024x768--full.png",
+   "pixels": 520,
+   "maxDelta": 177
+  },
+  {
+   "file": "coffee_q-optimistic--1366x650--full.png",
+   "pixels": 493,
+   "maxDelta": 201
+  },
+  {
+   "file": "coffee_q-optimistic--1440x900--full.png",
+   "pixels": 619,
+   "maxDelta": 142
+  },
+  {
+   "file": "coffee_q-optimistic--1920x1080--full.png",
+   "pixels": 833,
+   "maxDelta": 201
+  },
+  {
+   "file": "coffee_q-optimistic--2560x1440--full.png",
+   "pixels": 505,
+   "maxDelta": 82
+  },
+  {
+   "file": "coffee_q-optimistic--320x568--full.png",
+   "pixels": 197,
+   "maxDelta": 25
+  },
+  {
+   "file": "coffee_q-optimistic--390x844--full.png",
+   "pixels": 205,
+   "maxDelta": 38
+  },
+  {
+   "file": "coffee_q-optimistic--768x1024--full.png",
+   "pixels": 135,
+   "maxDelta": 16
+  },
+  {
+   "file": "coffee_q-optimistic--844x390--full.png",
+   "pixels": 233,
+   "maxDelta": 33
+  },
+  {
+   "file": "contacts--1024x768--full.png",
+   "pixels": 567,
+   "maxDelta": 201
+  },
+  {
+   "file": "contacts--1366x650--full.png",
+   "pixels": 500,
+   "maxDelta": 201
+  },
+  {
+   "file": "contacts--1440x900--full.png",
+   "pixels": 685,
+   "maxDelta": 201
+  },
+  {
+   "file": "contacts--1920x1080--full.png",
+   "pixels": 1254,
+   "maxDelta": 201
+  },
+  {
+   "file": "contacts--2560x1440--full.png",
+   "pixels": 1418,
+   "maxDelta": 201
+  },
+  {
+   "file": "contacts--320x568--full.png",
+   "pixels": 226,
+   "maxDelta": 43
+  },
+  {
+   "file": "contacts--390x844--full.png",
+   "pixels": 193,
+   "maxDelta": 32
+  },
+  {
+   "file": "contacts--768x1024--full.png",
+   "pixels": 627,
+   "maxDelta": 201
+  },
+  {
+   "file": "contacts--844x390--full.png",
+   "pixels": 217,
+   "maxDelta": 47
+  },
+  {
+   "file": "delivery--1024x768--full.png",
+   "pixels": 772,
+   "maxDelta": 201
+  },
+  {
+   "file": "delivery--1366x650--full.png",
+   "pixels": 898,
+   "maxDelta": 201
+  },
+  {
+   "file": "delivery--1440x900--full.png",
+   "pixels": 417,
+   "maxDelta": 44
+  },
+  {
+   "file": "delivery--1920x1080--full.png",
+   "pixels": 1451,
+   "maxDelta": 201
+  },
+  {
+   "file": "delivery--1920x1080--top@1x.png",
+   "pixels": 856,
+   "maxDelta": 201
+  },
+  {
+   "file": "delivery--2560x1440--full.png",
+   "pixels": 1374,
+   "maxDelta": 201
+  },
+  {
+   "file": "delivery--2560x1440--top@1x.png",
+   "pixels": 1753,
+   "maxDelta": 201
+  },
+  {
+   "file": "delivery--320x568--full.png",
+   "pixels": 212,
+   "maxDelta": 51
+  },
+  {
+   "file": "delivery--390x844--full.png",
+   "pixels": 227,
+   "maxDelta": 53
+  },
+  {
+   "file": "delivery--768x1024--full.png",
+   "pixels": 475,
+   "maxDelta": 201
+  },
+  {
+   "file": "delivery--844x390--full.png",
+   "pixels": 315,
+   "maxDelta": 162
+  },
+  {
+   "file": "faq--1024x768--full.png",
+   "pixels": 484,
+   "maxDelta": 104
+  },
+  {
+   "file": "faq--1366x650--full.png",
+   "pixels": 788,
+   "maxDelta": 201
+  },
+  {
+   "file": "faq--1440x900--full.png",
+   "pixels": 510,
+   "maxDelta": 111
+  },
+  {
+   "file": "faq--1920x1080--full.png",
+   "pixels": 1276,
+   "maxDelta": 201
+  },
+  {
+   "file": "faq--2560x1440--full.png",
+   "pixels": 955,
+   "maxDelta": 201
+  },
+  {
+   "file": "faq--320x568--full.png",
+   "pixels": 152,
+   "maxDelta": 9
+  },
+  {
+   "file": "faq--390x844--full.png",
+   "pixels": 301,
+   "maxDelta": 201
+  },
+  {
+   "file": "faq--768x1024--full.png",
+   "pixels": 617,
+   "maxDelta": 201
+  },
+  {
+   "file": "faq--844x390--full.png",
+   "pixels": 263,
+   "maxDelta": 48
+  },
+  {
+   "file": "favourites--1024x768--full.png",
+   "pixels": 526,
+   "maxDelta": 200
+  },
+  {
+   "file": "favourites--1366x650--full.png",
+   "pixels": 514,
+   "maxDelta": 201
+  },
+  {
+   "file": "favourites--1440x900--full.png",
+   "pixels": 1774,
+   "maxDelta": 201
+  },
+  {
+   "file": "favourites--1920x1080--full.png",
+   "pixels": 848,
+   "maxDelta": 201
+  },
+  {
+   "file": "favourites--2560x1440--full.png",
+   "pixels": 946,
+   "maxDelta": 201
+  },
+  {
+   "file": "favourites--320x568--full.png",
+   "pixels": 201,
+   "maxDelta": 26
+  },
+  {
+   "file": "favourites--390x844--full.png",
+   "pixels": 296,
+   "maxDelta": 131
+  },
+  {
+   "file": "favourites--768x1024--full.png",
+   "pixels": 554,
+   "maxDelta": 201
+  },
+  {
+   "file": "favourites--844x390--full.png",
+   "pixels": 249,
+   "maxDelta": 58
+  },
+  {
+   "file": "home--1024x768--full.png",
+   "pixels": 1067,
+   "maxDelta": 201
+  },
+  {
+   "file": "home--1366x650--full.png",
+   "pixels": 487,
+   "maxDelta": 184
+  },
+  {
+   "file": "home--1440x900--full.png",
+   "pixels": 622,
+   "maxDelta": 149
+  },
+  {
+   "file": "home--1920x1080--full.png",
+   "pixels": 728,
+   "maxDelta": 201
+  },
+  {
+   "file": "home--2560x1440--full.png",
+   "pixels": 918,
+   "maxDelta": 201
+  },
+  {
+   "file": "home--320x568--full.png",
+   "pixels": 189,
+   "maxDelta": 19
+  },
+  {
+   "file": "home--390x844--full.png",
+   "pixels": 251,
+   "maxDelta": 65
+  },
+  {
+   "file": "home--768x1024--full.png",
+   "pixels": 290,
+   "maxDelta": 53
+  },
+  {
+   "file": "home--844x390--full.png",
+   "pixels": 215,
+   "maxDelta": 35
+  },
+  {
+   "file": "privacy--1024x768--full.png",
+   "pixels": 472,
+   "maxDelta": 86
+  },
+  {
+   "file": "privacy--1366x650--full.png",
+   "pixels": 244,
+   "maxDelta": 12
+  },
+  {
+   "file": "privacy--1440x900--full.png",
+   "pixels": 574,
+   "maxDelta": 102
+  },
+  {
+   "file": "privacy--1920x1080--full.png",
+   "pixels": 633,
+   "maxDelta": 179
+  },
+  {
+   "file": "privacy--2560x1440--full.png",
+   "pixels": 474,
+   "maxDelta": 47
+  },
+  {
+   "file": "privacy--320x568--full.png",
+   "pixels": 66,
+   "maxDelta": 4
+  },
+  {
+   "file": "privacy--390x844--full.png",
+   "pixels": 259,
+   "maxDelta": 80
+  },
+  {
+   "file": "privacy--768x1024--full.png",
+   "pixels": 357,
+   "maxDelta": 74
+  },
+  {
+   "file": "privacy--844x390--full.png",
+   "pixels": 212,
+   "maxDelta": 30
+  }
+ ]
+}

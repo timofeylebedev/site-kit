@@ -2,7 +2,8 @@
 // screens, shot from a built dist/ served as GitHub Pages serves it, so a dist/ before and a dist/ after can be
 // compared pixel by pixel (compare.mjs).
 //
-//   node shoot.mjs --dist <qq>/dist --site <qq> --out <dir> [--port 5331] [--pages "",catalog/] [--sizes 390x844,…]
+//   node shoot.mjs --dist <qq>/dist --site <qq> --out <dir> [--port 5331] [--pages "",catalog/] [--sizes 390x844,…] [--reduce]
+//   (--reduce: with «reduce motion», where motion.css sets every time to 0s)
 //
 // What makes two runs of one dist/ the same, so that a difference is the CSS's:
 //   - one fixed clock (Playwright's page.clock), so the countdown shows one time and GSAP's intro (requestAnimationFrame
@@ -23,9 +24,9 @@ const arg = (k, d) => { const i = process.argv.indexOf("--" + k); return i > 0 ?
 const DIST = resolve(arg("dist", "dist")), SITE = resolve(arg("site", ".")), OUT = resolve(arg("out", "shots")), PORT = +arg("port", 5331);
 const cfg = (await import(pathToFileURL(join(SITE, "site-kit.config.mjs")).href)).default;
 let pages = cfg.checks.pages;
-if (arg("pages")) { const want = arg("pages").split(","); pages = pages.filter((p) => want.includes(p.path)); }
+if (process.argv.includes("--pages")) { const want = arg("pages").split(","); pages = pages.filter((p) => want.includes(p.path)); }
 let sizes = cfg.checks.sizes;
-if (arg("sizes")) { const want = arg("sizes").split(","); sizes = sizes.filter((z) => want.includes(`${z.w}x${z.h}`)); }
+if (process.argv.includes("--sizes")) { const want = arg("sizes").split(","); sizes = sizes.filter((z) => want.includes(`${z.w}x${z.h}`)); }
 
 const TYPES = { ".html": "text/html; charset=utf-8", ".css": "text/css", ".js": "text/javascript", ".mjs": "text/javascript", ".json": "application/json", ".svg": "image/svg+xml", ".png": "image/png", ".jpg": "image/jpeg", ".webp": "image/webp", ".avif": "image/avif", ".woff2": "font/woff2", ".mp4": "video/mp4", ".webm": "video/webm", ".ico": "image/x-icon", ".txt": "text/plain", ".xml": "application/xml", ".webmanifest": "application/manifest+json" };
 const NOT_FOUND = "<!doctype html><html lang=\"en\"><meta charset=\"utf-8\"><title>404</title><body style=\"font:16px system-ui;margin:40px\"><h1>404</h1><p>There isn't a GitHub Pages site here.</p></body></html>";
@@ -54,7 +55,7 @@ const index = [];
 const t0 = Date.now();
 for (const z of sizes) {
   for (const dpr of [...new Set([1, z.dpr || 1])]) {
-    const ctx = await browser.newContext({ viewport: { width: z.w, height: z.h }, deviceScaleFactor: dpr, hasTouch: !!z.touch, isMobile: false, reducedMotion: "no-preference", bypassCSP: true, locale: "ru-RU", timezoneId: "Europe/Moscow" });
+    const ctx = await browser.newContext({ viewport: { width: z.w, height: z.h }, deviceScaleFactor: dpr, hasTouch: !!z.touch, isMobile: false, reducedMotion: process.argv.includes("--reduce") ? "reduce" : "no-preference", bypassCSP: true, locale: "ru-RU", timezoneId: "Europe/Moscow" });
     for (const pg of pages) {
       const page = await ctx.newPage();
       const t1 = Date.now();
