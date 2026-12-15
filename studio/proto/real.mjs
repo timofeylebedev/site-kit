@@ -28,6 +28,7 @@ import { instrument } from "../srcmap/transform.mjs";
 import { commentsStore } from "../comments.mjs";
 import { applyTokenOps } from "./tokens.mjs";
 import { format } from "./store.mjs";
+import { writeCell, sourceOf } from "../data.mjs";
 
 const pad = (n) => String(n).padStart(2, "0");
 const stampOf = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}${pad(d.getSeconds())}`;
@@ -369,6 +370,7 @@ const GROUPS = [
   ["elements", "Elements", "only these elements: a local change where the template writes them"],
   ["structure", "Structure", "elements added, moved or taken away"],
   ["text", "Text", ""],
+  ["data", "Data", "written by the studio into the data's true source, only that cell"],
   ["options", "Options", "a kept option becomes the original"],
 ];
 
@@ -407,6 +409,9 @@ export async function plan(S, ops = [], deps = {}) {
       } else if (op.kind === "text") {
         const pl = await placeOf(S, R, op.target?.page, op.target);
         items.push({ ...base, group: "text", title: `Text of ${pl?.name || "an element"}${repeatWords(pl) ? ` (${repeatWords(pl)})` : ""} → «${short(op.text, 80)}»`, where: pl?.src ? `${srcOf(pl.src).file}:${srcOf(pl.src).line}` : null, code: pl?.data ? `The text is the item's data: change it in ${pl.data.file}${pl.data.source ? ` (written from ${pl.data.source})` : ""}, item ${pl.data.ik || pl.data.ptr}.` : `Change the text in the template${pl?.src ? ` at ${srcOf(pl.src).file}:${srcOf(pl.src).line}` : ""}.`, notes: notes([op.target]), writes: "claude" });
+      } else if (op.kind === "data") {
+        const w = writeCell(S, op, { read: R.read });
+        items.push({ ...base, group: "data", title: `${op.ik || op.ptr || "an item"} · ${op.field}: «${short(op.from, 50)}» → «${short(op.value, 50)}»`, where: w.ok ? `${w.file} (${w.where})` : sourceOf(S, op.file).file, code: w.ok ? null : `${w.reason}: change it in ${sourceOf(S, op.file).file}${sourceOf(S, op.file).via ? ` (written into ${op.file} by ${sourceOf(S, op.file).via})` : ""}.`, writes: w.ok ? "studio" : "claude" });
       } else items.push({ ...base, group: "structure", title: `${op.kind}: ${op.label || op.id}`, code: "An op the studio does not know: read it in the prototype.", writes: "claude" });
     } catch (e) { items.push({ ...base, group: isToken(op) ? "tokens" : "elements", title: `${op.label || op.id}: ${e.message}`, error: e.message }); }
   }

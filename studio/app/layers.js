@@ -9,7 +9,8 @@
 // (a node's children only when it is opened) and drawn as a virtual list: qq's catalog has some 2500 elements. Anchors
 // (anchor.js) are made only when one is needed (hover, click, drop), never for the whole tree.
 import { mountComponentsList } from "./components-list.js";
-import "./assets.js";                                                   // the Assets tab (24) registers itself beside Layers
+import "./assets.js";                                                   // the Assets tab (24), beside Layers
+import "./data.js";                                                     // the Data tab (47)
 import { app, on, esc, store } from "./state.js";
 import { shell } from "./shell.js";
 import { anchorOf, describe, find } from "../kit/anchor.js";

@@ -3,10 +3,14 @@
 //   GET  real/plan?ids=o-1,o-2      what will change, in words and grouped (all of the prototype when ids is empty)
 //   POST real/start { ids }         token ops written into the site's files and built (one journal step, undoable);
 //                                   the rest becomes a request for Claude and a make-real comment. A refused token
-//                                   build stops here: nothing changes, and the build's message is returned
+//                                   build stops here: nothing changes, and the build's message is returned. Data ops
+//                                   (47) are written into their true sources by the studio (studio/data.mjs); one it
+//                                   cannot write goes to Claude with the rest
 //   POST real/check { comment }     Claude's code checked in the browser; equal → the ops leave the prototype
 import { plan, writeTokens, request, check, keptOptions, isToken } from "../proto/real.mjs";
 import { boardsOf, boardOf } from "../settings.mjs";
+import { writeData } from "../data.mjs";
+import { format } from "../proto/store.mjs";
 
 export default function real(ctx) {
   const { S } = ctx;
@@ -44,12 +48,13 @@ export default function real(ctx) {
       const t0 = Date.now();
       const tokens = await writeTokens(S, ops, { store: store(), commit: ctx.commit, changed: () => ctx.protoChanged?.() });
       if (!tokens.ok) return ctx.json(res, 200, { ok: false, tokens, message: tokens.message, history: ctx.history?.() });
-      const rest = ops.filter((o) => !isToken(o));
+      const data = await writeData(S, ops, { store: store(), commit: ctx.commit, format, changed: () => ctx.protoChanged?.() });
+      const rest = ops.filter((o) => !isToken(o) && !data.removed.includes(o.id));
       const made = rest.length || options.length
         ? await request(S, rest, { store: store(), shooter: ctx.shooter, options, componentPages: componentPages(), log: ctx.log, comments: comments() })
         : null;
-      ctx.send({ type: "real", tokens: tokens.removed, request: made?.id || null, comment: made?.comment || null, gen: ctx.gen?.() });
-      return ctx.json(res, 200, { ok: true, tokens, request: made, ms: Date.now() - t0, history: ctx.history?.() });
+      ctx.send({ type: "real", tokens: tokens.removed, data: data.removed, request: made?.id || null, comment: made?.comment || null, gen: ctx.gen?.() });
+      return ctx.json(res, 200, { ok: true, tokens, data, request: made, ms: Date.now() - t0, history: ctx.history?.() });
     }),
     "POST real/check": async (req, res, { body }) => one(async () => {
       const id = String(body.comment || "");
