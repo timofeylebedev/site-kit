@@ -196,7 +196,7 @@ export function createServer(cfg, options = {}) {
     return list.map((c) => ({ ...c, path: findKey(data, c.name) }));
   };
   const state = () => ({
-    name: S.name, slug: S.slug, route: S.route, site: S.site, gen,
+    name: S.name, slug: S.slug, route: S.route, site: S.site, root: S.root, gen,           // root: the CLI checks it talks to its own site
     pages: S.pages, sizes: S.sizes, query: S.query, column: S.column,
     scaleFile: S.scale, scale: JSON.parse(read(S.scale)),
     coloursFile: S.colours, colours: colourList(),
@@ -275,7 +275,7 @@ export function createServer(cfg, options = {}) {
   // ── the parts' routes: studio/routes/*.mjs, each `export default (ctx) => ({ "GET comments": handler, … })`
   //    (CONTRACTS.md §6); a handler is (req, res, { url, q, body }) and answers with ctx.json ──
   const extra = { ...(options.ctx || {}) };
-  const ctx = { S, cfg, root: S.root, abs, json, readBody, send: (ev) => send(ev), log, read, readOr, write, commit, journal, history, record: recordStep, store, protoChanged, payload, tokensCss, tokens: () => tokens, shooter: null, bump: () => ++gen, gen: () => gen, pgen: () => pgen, canvas, canvasFiles, cgen: () => cgen, own, snapshotSoon, snapshots: snaps, serial, extra };
+  const ctx = { S, cfg, root: S.root, abs, json, readBody, send: (ev) => send(ev), log, read, readOr, write, commit, journal, history, record: recordStep, store, protoChanged, payload, tokensCss, tokens: () => tokens, shooter: null, bump: () => ++gen, gen: () => gen, pgen: () => pgen, canvas, canvasFiles, cgen: () => cgen, own, snapshotSoon, snapshots: snaps, serial, extra, baseUrl, projects: options.projects || null };
   let routes = null;
   const loadRoutes = async () => {
     if (routes) return routes;
