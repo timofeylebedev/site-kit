@@ -72,7 +72,18 @@ So the same build gives either picture; the difference is not the CSS's. Re-runs
 - one other run of main differed in one picture, by up to Δ 9 across the whole screen;
 - in the built CSS, the `:root` with `--t-in: .2s` (offset 5861) comes before the `@media (prefers-reduced-motion: reduce)` override that sets it to 0s (offset 6675), as on main.
 
-## 3. The studio's hover and click check (`hovercheck-qq.json`)
+## 3. The audit
+
+`npm run audit` on the branch (Chromium, this kit) ran 252 page × screen checks and found 64 problems.
+
+I then ran the same audit on main's build and on the branch's, for the three pages with problems (home, account, beans). Both give the same 64, page by page and kind by kind:
+- 50 «text cut off» in the home page's wall of facts;
+- 4 axe `label-content-name-mismatch` on `.promo__code`;
+- 10 targets under 24px on the profile's taste map.
+
+So none of the 64 comes from the tokens change.
+
+## 4. The studio's hover and click check (`hovercheck-qq.json`)
 
 `site-kit studio hovercheck` was run on qq's dev server with this kit, on the home page and the catalog at 390×844 and 1440×900. The catalog at 390×844, the one frame measured in round 2, gives the same counts as round 2 (`../hovercheck-round2-qq-catalog-390x844.json`):
 
@@ -86,7 +97,7 @@ So the same build gives either picture; the difference is not the CSS's. Re-runs
 
 So it is no worse. The new kinds of the check (⌘-click 0 of 221 and the real mouse) belong to comment 43, not to this work.
 
-## 4. The pictures of the Tokens page (`shots/`, dpr 2)
+## 5. The pictures of the Tokens page (`shots/`, dpr 2)
 
 These are from `test/studio-tokens-r3.browser.test.mjs` with `SK_SHOTS`:
 - the chart and the strip of live frames while dragging (44);
