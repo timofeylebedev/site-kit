@@ -76,7 +76,7 @@ export function initTools() {
   drawBar();
   for (const [t, d] of Object.entries(TOOLS)) {
     if (!d.key || t === "comment") continue;
-    shell.key(d.key, () => { if (board.mode() !== "canvas" && t !== "move" && t !== "hand") return false; use(t); }, { when: () => app.mode === "edit" || t === "hand" || t === "move", help: `${d.label} tool` });
+    shell.key(d.key, () => { if (board.mode() !== "canvas" && t !== "move" && t !== "hand") return false; use(t); }, { when: () => app.mode === "edit" || t === "hand" || t === "move", help: /tool$/i.test(d.label) ? d.label : `${d.label} tool` });
   }
   shell.key("escape", () => { if (C.tool() === "move" || pen) return false; C.setTool("move"); }, { help: "Back to the Move tool" });
 

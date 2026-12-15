@@ -89,7 +89,7 @@ const json = (v) => { try { return JSON.parse(v); } catch { return v; } };
 const read = (f) => (f === "-" ? readFileSync(0, "utf8") : readFileSync(resolve(f), "utf8"));
 
 /** a running dev server of this site (its studio answers and names this root), or null */
-async function serverOf(S, url) {
+export async function serverOf(S, url) {
   const urls = url ? [url] : (process.env.SITE_KIT_STUDIO_URL ? [process.env.SITE_KIT_STUDIO_URL] : studioUrls(S.root));
   for (const u0 of urls) {
     const u = u0.replace(/\/?$/, "/");

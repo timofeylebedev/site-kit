@@ -1,4 +1,5 @@
 // site-kit studio shoot [board] [--selector <css>] [--page <path|draft:id>] [--url <dev server>] [--out <dir>] [--dpr <n>] [--full]
+// site-kit studio shoot --comment <id> [--out <file.png>] [--dpr <n>] [--url <dev server>] [--json]   (commands/comments.mjs)
 //
 // Every frame of a board as a PNG, the way the studio shows it: each page at each of the board's screens, in a
 // headless Chromium, from the site's dev server. With --selector, the picture is of that element in every frame
@@ -19,7 +20,10 @@ import { createShooter } from "./shooter.mjs";
 import { homeDir } from "./projects.mjs";
 
 const USAGE = `site-kit ${SLUG} shoot [board] [--selector <css>] [--page <path|draft:id>] [--url <dev server>] [--out <dir>] [--dpr <n>] [--full]
-  every frame of a board (design/boards/<board>.json; default: the adapter's studio.board) as PNGs`;
+  every frame of a board (design/boards/<board>.json; default: the adapter's studio.board) as PNGs
+site-kit ${SLUG} shoot --comment <id> [--out <file.png>] [--dpr <n>] [--url <dev server>] [--json]
+  what the person saw when they wrote that comment: its page at the frame's size, scrolled as it was, a held state
+  held again (a dev server is enough; a comment on the canvas needs the studio running); prints the file`;
 
 const slugOf = (page) => (page.replace(/\/$/, "").replace(/[^a-z0-9]+/gi, "-") || "home").toLowerCase();
 
@@ -120,7 +124,12 @@ export async function run(args, cfg) {
     console.log(`For an agent: node_modules/site-kit/${SLUG}/guide/README.md (then comments.md, drafts.md, real.md, canvas.md there)`);
     return sub && sub !== "help" && sub !== "--help" ? 2 : 0;
   }
-  const opt = options(rest, ["selector", "url", "out", "dpr", "page"]);
+  const opt = options(rest, ["selector", "url", "out", "dpr", "page", "comment"]);
+  // --comment <id>: what the person saw when they wrote it, one picture (commands/comments.mjs); --out is a file here
+  if (opt("comment") !== undefined) {
+    const { shootComment } = await import("./commands/comments.mjs");
+    return shootComment(cfg, { id: opt("comment"), out: typeof opt("out") === "string" ? opt("out") : null, dpr: opt("dpr", "1"), url: typeof opt("url") === "string" ? opt("url") : null, json: !!opt("json") });
+  }
   const S = settingsOf(cfg);
   const id = rest[0] && !rest[0].startsWith("--") ? rest[0] : S.board;
   const all = boardsOf(S);
