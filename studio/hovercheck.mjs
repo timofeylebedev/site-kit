@@ -63,7 +63,21 @@ async function show(p, page, w, h) {
     const f = window.__studio.board.frames().find((x) => x.id === id);
     await f.doc().fonts?.ready;
   }, id);
-  await p.waitForTimeout(400);
+  // still: a page's entrance (qq's hero splits its title into lines with GSAP for ~3 s, then puts it back) must be over
+  // before the oracle measures, or the real mouse later meets another DOM. Still = no element added or removed and
+  // no style or class changed outside an svg (a ticking countdown's segments) for 800 ms; 8 s at most
+  await p.evaluate(async (id) => {
+    const f = window.__studio.board.frames().find((x) => x.id === id), doc = f.doc(), win = f.win();
+    let last = performance.now();
+    const mo = new win.MutationObserver((list) => {
+      if (list.some((m) => m.type === "childList" ? !m.target.closest?.("svg") : !(m.target.ownerSVGElement || m.target.localName === "svg"))) last = performance.now();
+    });
+    mo.observe(doc.documentElement, { subtree: true, childList: true, attributes: true, attributeFilter: ["style", "class"] });
+    const start = performance.now();
+    while (performance.now() - last < 800 && performance.now() - start < 8000) await new Promise((r) => setTimeout(r, 100));
+    mo.disconnect();
+  }, id);
+  await p.waitForTimeout(200);
   return id;
 }
 
