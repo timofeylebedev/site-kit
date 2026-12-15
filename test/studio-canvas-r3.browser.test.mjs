@@ -1,7 +1,7 @@
 // The canvas of round 3 (CONTRACTS.md §10–§15; Tim's comments 17, 33, 20, 36, 15, 49, 21, 45, 25, 42, 30, 4, 2, 5,
 // 28, 29, 11, 18) on the test site, driven as a person does: the studio opens on a canvas page, its frames are
 // objects that move and resize, pages are listed and arranged, the tools draw, the menus act.
-import { test, describe, before, after } from "node:test";
+import { test, describe, before, after, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readdirSync, mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -15,6 +15,17 @@ describe("the canvas", { skip: !on && "set SITE_KIT_BROWSER=1" }, () => {
   let s;
   before(async () => { s = await openCanvas(); }, { timeout: 90000 });
   after(async () => { await s?.close(); });
+  // each test starts in the canvas view with no menu open, on the home page's canvas page when the canvas is shown,
+  // so one that fails half-way (or an action that opens another view) leaves nothing to the next
+  beforeEach(async () => {
+    if (!s) return;
+    if (await s.page.evaluate(() => !!document.querySelector(".menu:not([hidden])"))) await s.page.keyboard.press("Escape");
+    await s.page.evaluate(async () => {
+      const S = window.__studio;
+      if (S.shell.currentView() !== "board") S.shell.showView("board");
+      if (S.board.mode() === "canvas" && S.canvas.page()?.id !== "site-home" && S.canvas.pages().some((p) => p.id === "site-home")) await S.canvas.open("site-home");
+    });
+  });
 
   test("it opens on the home page's canvas page: its frames are objects; no dots, logo, separators or board status; Pages is a tab (4, 5, 28, 29, 2)", async () => {
     const st = await s.state();
@@ -189,17 +200,24 @@ describe("the canvas", { skip: !on && "set SITE_KIT_BROWSER=1" }, () => {
   });
 
   test("right-click on an element: one menu with every action and its key; Go to main component comes from the registry; wrap (45, 22)", async () => {
-    await s.page.evaluate(() => window.__studio.canvas.menu.add("component", (ctx) => (ctx.kind === "element" ? [{ label: "Go to main component", key: "alt+mod+k", run: () => { window.__skWent = ctx.el.className; } }] : [])));
+    // the registry: an action registered here is listed with its key and runs on the right-clicked element
+    await s.page.evaluate(() => window.__studio.canvas.menu.add("test-registered", (ctx) => (ctx.kind === "element" ? [{ label: "A registered action", key: "alt+mod+k", run: () => { window.__skWent = ctx.el.className; } }] : [])));
     const p = await s.pointOf({ page: "", w: 1440, kind: "frame" }, ".list__more .btn");
     await s.page.mouse.click(p.x, p.y, { button: "right" });
     await s.page.waitForSelector("#ctx-menu:not([hidden]) button");
     const items = await s.menu();
     const labels = items.map((x) => x[0]);
-    for (const l of ["Copy", "Paste", "Duplicate", "Wrap in a container", "Go to main component", "Comment here", "Copy to the canvas", "Delete"]) assert.ok(labels.includes(l), `${l} in ${labels.join(", ")}`);
+    for (const l of ["Copy", "Paste", "Duplicate", "Wrap in a container", "A registered action", "Comment here", "Copy to the canvas", "Delete"]) assert.ok(labels.includes(l), `${l} in ${labels.join(", ")}`);
     assert.deepEqual(items.find((x) => x[0] === "Copy")[1], "⌘C");
     assert.deepEqual(items.find((x) => x[0] === "Wrap in a container")[1], "⌥⌘G");
+    assert.deepEqual(items.find((x) => x[0] === "A registered action")[1], "⌥⌘K");
+    // the panels' own «Go to main component» (design.js registers it): once, with its key
+    const main = items.filter((x) => /^Go to main component/.test(x[0]));
+    assert.equal(main.length, 1, labels.join(", "));
+    assert.match(main[0][0], /^Go to main component · btn$/);
+    assert.equal(main[0][1], "⌥⌘M");
     assert.equal((await s.selection())[0]?.classes.includes("btn"), true, "the right-clicked element is selected");
-    await s.page.evaluate(() => [...document.querySelectorAll("#ctx-menu button")].find((b) => /Go to main component/.test(b.textContent)).click());
+    await s.page.evaluate(() => [...document.querySelectorAll("#ctx-menu button")].find((b) => /A registered action/.test(b.textContent)).click());
     assert.match(await s.page.evaluate(() => window.__skWent), /btn/);
     // wrap: an insert and a move, one step; the new box selected around the button
     const ops0 = s.prototype().ops.length;

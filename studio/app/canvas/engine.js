@@ -222,7 +222,9 @@ export function createEngine(canvas, world, labels) {
     win.addEventListener("keyup", (e) => app.keys.up(e, true), true);
     win.addEventListener("wheel", (e) => { if (e.ctrlKey || e.metaKey) { e.preventDefault(); const r = f.el.getBoundingClientRect(); wheelZoom(e.deltaY, e.deltaMode, r.left + e.clientX * view.k, r.top + e.clientY * view.k); } }, { passive: false });
     // any scroll inside the page (the window, or a box the page scrolls in, as qq does in Safari 26+): capture sees all
-    doc.addEventListener("scroll", () => { drawHighlights(f); rehover(f); }, { passive: true, capture: true });
+    doc.addEventListener("scroll", () => { drawHighlights(f); rehover(f); follow(f); }, { passive: true, capture: true });
+    // what the page moves by itself (a card rising into view, a photo turned over): the outlines go with it (comment 31)
+    for (const t of ["transitionrun", "animationstart"]) doc.addEventListener(t, () => follow(f), { passive: true, capture: true });
     pickStyle(doc, app.mode === "edit");
     win.addEventListener("blur", () => app.keys.blur());
     // tell the dev server this page is a studio frame (studio/app/frame.js): the studio patches its stylesheet itself
@@ -241,6 +243,22 @@ export function createEngine(canvas, world, labels) {
   }
   // the pointer's last place over each frame (page pixels): a scroll of the page under a still pointer hovers what
   // is now there (comment 31)
+  // while the page runs a finite animation, the selection's outlines and the hovered element are taken again every
+  // frame, and once more when it ends (an endless one, a spinner, is left alone)
+  function follow(f) {
+    if (f.following) return;
+    f.following = true;
+    const moving = () => { try { return f.doc()?.getAnimations().some((a) => a.playState === "running" && a.effect?.getTiming?.().iterations !== Infinity); } catch { return false; } };
+    let calm = 0;
+    const step = () => {
+      if (f.state !== "live" || !f.doc()) { f.following = false; return; }
+      drawHighlights(f); rehover(f);
+      calm = moving() ? 0 : calm + 1;
+      if (calm > 2) { f.following = false; return; }
+      requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
+  }
   function rehover(f) {
     const p = f.pointer; if (!p || hoverFrame !== f || app.mode !== "edit" || panState) return;
     const doc = f.doc(); if (!doc) return;
