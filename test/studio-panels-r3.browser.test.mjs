@@ -112,6 +112,17 @@ describe("round 3's panels on the test site", { skip }, () => {
     await undoAll();
   });
 
+  test("hiding the panels (⌘\\) closes a list open in them (the state picker)", async () => {
+    await s.clickIn(HOME, ".btn", { index: 0 });
+    await s.page.waitForSelector('.dz [data-f="state"] .ctl-select');
+    await s.page.click('.dz [data-f="state"] .ctl-select');
+    await s.page.waitForSelector(".ctl-pop");
+    await s.page.evaluate(() => window.__studio.app.togglePanels(true));
+    assert.equal(await s.page.locator(".ctl-pop").count(), 0, "no list left over the canvas");
+    await s.page.evaluate(() => window.__studio.app.togglePanels(false));
+    await s.page.keyboard.press("Escape");
+  });
+
   test("a hover written on a block for its insides (`.card:hover .x`) is the block's hover: offered and held on the block", async () => {
     await s.inFrame(HOME, (doc) => { const st = doc.createElement("style"); st.id = "zz-hover"; st.textContent = ".card:hover .card__link { color: rgb(255, 0, 0); }"; doc.head.appendChild(st); });
     await s.page.evaluate(() => { const st = window.__studio, f = st.board.live().find((x) => x.page === "" && x.w === 1440); st.app.sel.set([[f, f.doc().querySelector(".card")]]); });

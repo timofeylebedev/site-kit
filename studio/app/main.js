@@ -22,6 +22,7 @@ import { initPages } from "./canvas/pages.js";
 import { props } from "./canvas/props.js";
 import { initTop } from "./canvas/top.js";
 import { sitePageId } from "./canvas/model.js";
+import { closePopover } from "./controls.js";
 
 const $ = (s) => document.querySelector(s);
 
@@ -242,6 +243,7 @@ async function start() {
 
   // ── ⌘\: every panel hidden, only the canvas left (comment 42); again: back ──
   function togglePanels(v = !document.body.classList.contains("bare")) {
+    if (v) closePopover(false);                                       // a list or colour open in a panel goes with the panels
     document.body.classList.toggle("bare", v);
     store.set("bare", v);
     requestAnimationFrame(() => board.apply());
