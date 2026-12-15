@@ -5,6 +5,8 @@
 //   SITE_KIT_BROWSER=1 node --test test/studio-components-r3.browser.test.mjs   (PLAYWRIGHT_CHROMIUM names the binary)
 import { test, describe, before, after } from "node:test";
 import assert from "node:assert/strict";
+import { mkdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { on, openStudio } from "./studio-harness.mjs";
 
 const skip = !on && "set SITE_KIT_BROWSER=1";
@@ -90,6 +92,28 @@ describe("round 3's components", { skip }, () => {
     assert.notEqual(r.bg, r.plain, "the hover cell shows the site's own hover");
     assert.equal(r.iw, 800, "at the width asked");
     assert.ok(r.h > 0);
+    assert.deepEqual(s.errors, []);
+  });
+
+  test("the Assets tab (24): the components and the site's icon files, each dragged as an asset", async () => {
+    mkdirSync(join(s.root, "src/assets/icons"), { recursive: true });
+    writeFileSync(join(s.root, "src/assets/icons/heart.svg"), `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M12 20 4 12a4 4 0 0 1 8-5 4 4 0 0 1 8 5Z" onclick="alert(1)"/></svg>\n`);
+    await s.page.click('#left-tabs [data-id="assets"]');
+    await s.page.evaluate(() => window.__studio.app.assets.reload());
+    await s.page.waitForSelector('.as-icon[data-id="heart"] svg', { timeout: 8000 });
+    await s.page.waitForSelector('.as-comp[data-id="btn"]', { timeout: 8000 });
+    const r = await s.page.evaluate(() => {
+      const drag = (el) => { const dt = new DataTransfer(); el.dispatchEvent(new DragEvent("dragstart", { bubbles: true, dataTransfer: dt })); return JSON.parse(dt.getData("application/x-sk-asset")); };
+      return { icon: drag(document.querySelector('.as-icon[data-id="heart"]')), comp: drag(document.querySelector('.as-comp[data-id="card"]')) };
+    });
+    assert.deepEqual([r.icon.kind, r.icon.id, r.icon.name], ["icon", "heart", "heart"]);
+    assert.match(r.icon.html, /^<svg[^>]*viewBox="0 0 24 24"/);
+    assert.doesNotMatch(r.icon.html, /onclick/, "an icon's handlers are dropped");
+    assert.deepEqual([r.comp.kind, r.comp.id], ["component", "card"]);
+    assert.match(r.comp.html, /class="[^"]*\bcard\b/);
+    await s.page.fill(".as-find input", "hea");
+    await s.page.waitForFunction(() => document.querySelectorAll(".as-tile").length === 1 && document.querySelector('.as-icon[data-id="heart"]'));
+    await s.page.fill(".as-find input", "");
     assert.deepEqual(s.errors, []);
   });
 });
