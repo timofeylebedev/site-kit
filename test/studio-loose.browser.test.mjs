@@ -13,8 +13,8 @@ describe("loose elements on the test site", { skip: !on && "set SITE_KIT_BROWSER
 
   const api = (path, body) => page.evaluate(async ([u, b]) => { const r = await fetch(u, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(b) }); return r.json(); }, [s.url.replace(/\/$/, "") + ROUTE + "api/" + path, body]);
   /** open the loose frame of an object at a width; its size messages collected */
-  async function openLoose(id, w) {
-    await page.setViewportSize({ width: w, height: 600 });
+  async function openLoose(id, w, h = 600) {
+    await page.setViewportSize({ width: w, height: h });
     await page.addInitScript(() => { window.__sizes = []; window.addEventListener("message", (e) => { if (e.data?.type === "sk-loose-size") window.__sizes.push(e.data); }); });
     await page.goto(s.url + `?sk-loose=${encodeURIComponent(id)}`);
     await page.waitForFunction(() => document.documentElement.hasAttribute("data-sk-loose") && window.__sizes.length > 0);
@@ -56,6 +56,28 @@ describe("loose elements on the test site", { skip: !on && "set SITE_KIT_BROWSER
     assert.equal(now.sizes.at(-1).id, id);
     assert.equal(now.sizes.at(-1).h, now.h, "the studio is told its height");
     assert.ok(now.h > 0 && now.h < 400, `a height of its own (${now.h}), not the page's`);
+  });
+
+  test("with the width of the frame it came from (vw), it looks as it did there: its width, its type, at the left edge", async () => {
+    await page.setViewportSize({ width: 1024, height: 800 });
+    await page.goto(s.url);
+    await page.waitForFunction(() => window.__skProto);
+    const before = await page.evaluate(() => {
+      const el = document.querySelector(".hero__links"), r = el.getBoundingClientRect();
+      return { anchor: window.__skProto.anchorOf(el), w: r.width, h: r.height, size: getComputedStyle(el.querySelector(".hero__label")).fontSize };
+    });
+    const id = "e-loosetest0003";
+    await api("canvas/ops", { ops: [{ put: { id, page: "site-home", type: "element", x: 0, y: 2000, w: Math.round(before.w), h: 100, src: { page: "", anchor: before.anchor, html: null, vw: 1024, vh: 800 } } }], label: "loose", by: "Claude" });
+    await openLoose(id, 1024, 800);                              // the canvas loads its page vw × vh (sizes count the screen's height)
+    const now = await page.evaluate(() => {
+      const el = document.querySelector("[data-sk-loose-shell] .hero__links"), r = el.getBoundingClientRect();
+      return { left: r.left, top: r.top, w: r.width, h: r.height, size: getComputedStyle(el.querySelector(".hero__label")).fontSize };
+    });
+    assert.equal(Math.abs(Math.round(now.left)), 0, "at the frame's left edge");
+    assert.equal(Math.abs(Math.round(now.top)), 0, "at the frame's top edge (its margin lies outside it)");
+    assert.equal(Math.round(now.w), Math.round(before.w), "its width in the page");
+    assert.equal(Math.round(now.h), Math.round(before.h));
+    assert.equal(now.size, before.size, "its type size in the page");
   });
 
   test("an element whose place is gone is shown from its html; one not on the canvas says so", async () => {
