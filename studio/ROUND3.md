@@ -138,13 +138,23 @@ The contract is `CONTRACTS.md` §9 onwards (written before anyone builds on it).
 - qq pinned to 723051e (03ba3e0): rules, build and check pass; all four builds identical to main
   (`round3/evidence/builds/result-723051e.txt`). `round3/COMMENTS.md`: every comment with where it is done.
 
+- A second independent review of the code changed after the first (10 findings), fixed in 5ec8c52 and 4a81e00, each
+  with a test that fails without it: a typed text's undo kept the typed words, an emptied text was left empty and Esc
+  selected its parent; a loose element widened past its screen was cut; its width could be lost before its page
+  listened; the command line could talk to another site's studio (a worktree's main checkout); `--state` was dropped
+  with `--component`, unchecked and taken bare; «Make it real» passed a hover op with no code written; a restore took
+  the migration's mark away; a path named `constructor` had no body limit.
+- r3-canvas merged (a563079): the qq hover check, 21 pages × 9 screens, 189 frames, 0 failures
+  (`round3/evidence/canvas/hovercheck-qq.txt`, kit 085fa5e); the check names what no pointer reaches; the stretched
+  link's red and green on the test site; the review items.
+
 ## Waiting for integration
 
-- r3-canvas: the qq hover check, 21 pages × 9 screens; review items 9 and 16; demos 1, 2, 3.
+- Nothing: every builder's branch is merged.
 
 ## Next
 
-1. Merge r3-canvas; the full browser suite.
+1. The full browser suite on the merged branch; part of the hover check again on the final kit.
 2. Re-pin qq to the final kit commit; the four byte-identical builds; qq's rules, build and check; the PR bodies;
    the tokens PR stacked on the pin PR.
 3. The advisor; the report.
