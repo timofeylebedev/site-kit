@@ -195,7 +195,9 @@ describe("round 3's panels on the test site", { skip }, () => {
     assert.equal(r.on.token, "grid/gap");
     // with the real keys and pointer: ⌥ held over the second card's link while the first card's link is selected
     const want = await s.page.evaluate(() => { const f = window.__studio.board.live().find((x) => x.page === "" && x.w === 1440); const l = f.doc().querySelectorAll(".card__link"); window.__studio.app.sel.set([[f, l[0]]]); return l.length; });
-    const p = await s.pointOf(HOME, ".card__link", { index: 1 });
+    // a link no row lies over: in edit mode the picker's style makes the special card's .card__top (pointer-events:
+    // none, laid over its name) take the pointer (CONTRACTS.md §14, comment 32), so over that link the studio picks the row
+    const p = await s.pointOf(HOME, ".card:not(.card--special) .card__link", { index: 1 });
     await s.page.keyboard.down("Alt");
     await s.page.mouse.move(p.x, p.y);
     await s.page.mouse.move(p.x + 1, p.y);
