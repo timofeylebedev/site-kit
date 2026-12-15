@@ -72,6 +72,8 @@ export function specimenInto(doc, inst, { variants = [{ label: "", modifiers: []
       const copy = inst.cloneNode(true);
       copy.removeAttribute("id");
       for (const n of [copy, ...copy.querySelectorAll("[id]")]) n.removeAttribute("id");
+      // the main component, not this instance: its own changes (element ops), a preview and a held state stay behind
+      for (const n of [copy, ...copy.querySelectorAll(`[data-sk-s], [data-sk-pv], [${HOLD_ATTR}]`)]) for (const a of ["data-sk-s", "data-sk-pv", HOLD_ATTR]) n.removeAttribute(a);
       if (block) { for (const c of [...copy.classList]) if (c.startsWith(block + "--")) copy.classList.remove(c); for (const m of v.modifiers) copy.classList.add(m); }
       (inner || cell).appendChild(copy);
       if (outer) cell.appendChild(outer);
@@ -114,11 +116,18 @@ export function specimenFrame(frame, el, spec, box) {
     if (dead) return ok(null);
     const d = ifr.contentDocument; if (!d) return ok(null);
     const grid = specimenInto(d, el, spec);                             // copies of the live element, adopted here
+    // the frame is the page's screen (its vh holds the sizes): kinds whose row would run past it are left to the
+    // Components view, never cut in half, never a blank box under what is shown (the first kind always stays)
+    let more = 0;
+    const cells = [...grid.querySelectorAll(":scope > [data-sk-cell]")], kindOf = (c) => c.dataset.skCell.split("|")[0];
+    const cut = new Set(cells.filter((c) => c.getBoundingClientRect().bottom > vh).map(kindOf));
+    if (cells.length) cut.delete(kindOf(cells[0]));
+    if (cut.size) { for (const c of cells) if (cut.has(kindOf(c))) c.remove(); more = cut.size; }
     const r = grid.getBoundingClientRect();
     const k = Math.min(1, (box.clientWidth || 260) / Math.max(1, r.width));
     ifr.style.transform = `scale(${k})`;
-    box.style.height = Math.ceil(r.height * k) + "px";
-    ok({ grid, k, w: r.width, h: r.height });
+    box.style.height = Math.ceil(Math.min(r.height, vh) * k) + "px";
+    ok({ grid, k, w: r.width, h: r.height, more });
   }, { once: true }));
   return { el: ifr, ready, destroy() { dead = true; ifr.remove(); } };
 }

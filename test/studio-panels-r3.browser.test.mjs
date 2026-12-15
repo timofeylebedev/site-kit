@@ -141,6 +141,16 @@ describe("round 3's panels on the test site", { skip }, () => {
     await s.page.evaluate(async () => { const it = window.__studio.app.sel.primary; await window.__studio.proto.edit({ kind: "style", scope: "element", targets: [it.anchor], props: { "text-transform": { value: "none" }, "letter-spacing": { value: "0.2em", off: true } } }, { label: "btn: two changes" }); });
     await waitOps(1);
     await s.page.waitForFunction(() => document.querySelectorAll(".dz-difflist li").length === 2, null, { timeout: 8000 });
+    // the set beside it is the main component: this element's own changes are not in its cells, and its box holds
+    // only what the frame's screen shows (no blank under the cells)
+    const spec = await s.page.waitForFunction(() => {
+      const f = document.querySelector(".dz-comp [data-spec] iframe"), d = f?.contentDocument, c = d?.querySelector('[data-sk-cell$="|"] .btn');
+      if (!c) return null;
+      const box = f.parentElement, k = f.getBoundingClientRect().width / f.offsetWidth;
+      return { tt: d.defaultView.getComputedStyle(c).textTransform, boxH: box.clientHeight, gridH: Math.min(d.querySelector("[data-sk-set]").getBoundingClientRect().height, f.offsetHeight) * k };
+    }, null, { timeout: 10000 }).then((h) => h.jsonValue());
+    assert.equal(spec.tt, "uppercase", "the set's default cell is the component's, not this element's «none»");
+    assert.ok(Math.abs(spec.boxH - spec.gridH) <= 2, `the set's box is as tall as what it shows: ${JSON.stringify(spec)}`);
     await s.page.click('.dz-difflist li:has-text("text-transform") [data-reset]');
     await s.page.waitForFunction(() => window.__studio.proto.ops.length === 1 && Object.keys(window.__studio.proto.ops[0].props).join() === "letter-spacing", null, { timeout: 8000 });
     assert.equal(await s.inFrame(HOME, (doc) => doc.defaultView.getComputedStyle(doc.querySelector(".btn")).textTransform), "uppercase", "the component's own value again");
