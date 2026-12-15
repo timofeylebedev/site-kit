@@ -24,6 +24,18 @@ describe("the panels on the canvas", { skip }, () => {
     assert.ok(id && id !== "board", `the open canvas page has its own id: ${id}`);
   });
 
+  test("a component clicked in the list before the Components view was ever opened opens that component there", async () => {
+    if (await s.page.isVisible('#left-tabs [data-id="layers"]')) await s.page.click('#left-tabs [data-id="layers"]');
+    await s.page.evaluate(() => localStorage.clear());
+    if ((await s.page.getAttribute(".lc-fold", "aria-expanded")) !== "true") await s.page.click(".lc-fold");
+    await s.page.waitForSelector(".lc-row", { timeout: 20000 });
+    const name = await s.page.evaluate(() => [...document.querySelectorAll(".lc-row")].at(-1).dataset.name);
+    await s.page.click(`.lc-row[data-name="${name}"]`);
+    await s.page.waitForFunction((n) => window.__studio.shell.currentView() === "components" && document.querySelector(".cv__head h2")?.textContent === n, name, { timeout: 20000 })
+      .catch(async () => assert.fail(`the view shows «${await s.page.evaluate(() => document.querySelector(".cv__head h2")?.textContent)}», not «${name}»`));
+    await s.page.evaluate(() => window.__studio.shell.showView("board"));
+  });
+
   test("«Sets on the canvas» puts the folder's sets as src:{set} frames on the open page (13, 38)", async () => {
     if (await s.page.isVisible('#left-tabs [data-id="layers"]')) await s.page.click('#left-tabs [data-id="layers"]');
     await s.page.waitForSelector(".lc-sets");

@@ -47,6 +47,7 @@ export function showMain(name) {
     draw();
     return "canvas";
   }
+  store.set("components:pick", name);                    // the view's first harvest opens on it (a pick before it is lost)
   if (shell.currentView() !== "components") shell.showView("components");
   setTimeout(() => app.components?.pick?.(name), 0);
   draw();
