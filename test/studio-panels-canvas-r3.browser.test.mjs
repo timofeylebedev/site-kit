@@ -1,0 +1,76 @@
+// The panels' paths into the canvas (CONTRACTS.md §13, §16), on the integrated studio in a real Chromium, on the test
+// site: «Sets on the canvas» puts `src: {set}` frames on the open canvas page (13, 38); «Go to main component» is in the
+// canvas's right-click menu on an element of a component (22); a comment on an empty spot of the canvas belongs to the
+// open canvas page by its own id (3).
+//   SITE_KIT_BROWSER=1 node --test test/studio-panels-canvas-r3.browser.test.mjs   (PLAYWRIGHT_CHROMIUM names the binary)
+import { test, describe, before, after } from "node:test";
+import assert from "node:assert/strict";
+import { readdirSync, readFileSync, existsSync } from "node:fs";
+import { join } from "node:path";
+import { on } from "./studio-harness.mjs";
+import { openCanvas } from "./studio-canvas-harness.mjs";
+
+const skip = !on && "set SITE_KIT_BROWSER=1";
+
+describe("the panels on the canvas", { skip }, () => {
+  let s;
+  before(async () => { s = await openCanvas(); }, { timeout: 90000 });
+  after(async () => { await s?.close(); });
+  const pageId = () => s.page.evaluate(() => { const p = window.__studio.app.canvas?.page?.(); return typeof p === "string" ? p : p?.id || null; });
+
+  test("the canvas is there, with an open page", async () => {
+    assert.equal(await s.page.evaluate(() => typeof window.__studio.app.canvas?.put), "function");
+    const id = await pageId();
+    assert.ok(id && id !== "board", `the open canvas page has its own id: ${id}`);
+  });
+
+  test("«Sets on the canvas» puts the folder's sets as src:{set} frames on the open page (13, 38)", async () => {
+    if (await s.page.isVisible('#left-tabs [data-id="layers"]')) await s.page.click('#left-tabs [data-id="layers"]');
+    await s.page.waitForSelector(".lc-sets");
+    const before = await s.page.evaluate(() => window.__studio.app.canvas.objects().filter((o) => o.src?.set).length);
+    await s.page.click(".lc-sets");
+    await s.page.waitForFunction((n) => window.__studio.app.canvas.objects().filter((o) => o.src?.set).length > n, before, { timeout: 10000 });
+    const sets = await s.page.evaluate(() => window.__studio.app.canvas.objects().filter((o) => o.src?.set).map((o) => ({ type: o.type, set: o.src.set })));
+    assert.ok(sets.every((o) => o.type === "frame"), JSON.stringify(sets));
+    assert.ok(sets.some((o) => o.set === "btn"), `btn's set is there: ${sets.map((o) => o.set).join(", ")}`);
+    // and the board shows them as frames of kind set
+    await s.page.waitForFunction(() => window.__studio.board.frames().some((f) => f.kind === "set"), null, { timeout: 15000 });
+    console.log(`  ${sets.length} sets on the canvas: ${sets.map((o) => o.set).join(", ")}`);
+    await s.page.keyboard.press("Meta+z").catch(() => {});
+  });
+
+  test("«Go to main component» is in the canvas's right-click menu on a component's element (22)", async () => {
+    const fid = await s.page.evaluate(() => window.__studio.board.frames().find((f) => f.page === "" && !f.hidden && f.state === "live" && f.doc()?.querySelector(".btn"))?.id);
+    assert.ok(fid, "a live frame of the home page on the canvas");
+    const p = await s.pointOf(fid, ".btn", { index: 0 });
+    await s.page.mouse.click(p.x, p.y, { button: "right" });
+    await s.page.waitForSelector("#ctx-menu", { state: "visible", timeout: 5000 });
+    const text = await s.page.innerText("#ctx-menu");
+    assert.match(text, /Go to main component · btn[\s\S]*⌥⌘M/);
+    await s.page.keyboard.press("Escape");
+  });
+
+  test("a comment on an empty spot of the canvas belongs to the open page by its id (3)", async () => {
+    const id = await pageId();
+    const c = await s.page.evaluate(() => {
+      const r = document.querySelector("#canvas").getBoundingClientRect();
+      for (let y = r.bottom - 30; y > r.top + 30; y -= 20) for (let x = r.right - 30; x > r.left + 30; x -= 20) {
+        const el = document.elementFromPoint(x, y);
+        if (el && (el.id === "canvas" || el === window.__studio.board.world)) return { x, y };
+      }
+      return null;
+    });
+    assert.ok(c, "an empty spot on the canvas");
+    await s.press("c");
+    await s.page.mouse.click(c.x, c.y);
+    await s.page.waitForSelector(".ccompose textarea:focus", { timeout: 3000 });
+    await s.page.keyboard.type("A spot on the canvas");
+    await s.page.keyboard.press("Enter");
+    const dir = join(s.root, "design/comments");
+    const find = () => (existsSync(dir) ? readdirSync(dir).filter((f) => f.endsWith(".json")).map((f) => JSON.parse(readFileSync(join(dir, f), "utf8"))).find((x) => x.thread[0].text === "A spot on the canvas") : null);
+    await s.until(() => !!find(), { what: "the comment written" });
+    const made = find();
+    assert.equal(made.where?.canvas, id, JSON.stringify(made.where));
+    assert.equal(made.page, `canvas:${id}`);
+  });
+});
