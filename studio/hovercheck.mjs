@@ -337,5 +337,5 @@ export async function hovercheck(cfg, { url, pages, sizes, out = null, steps = 4
 /** "390x844,1440x900" → [{ w, h }]; "all" or nothing → null (the adapter's) */
 export const parseSizes = (s) => (!s || s === "all" ? null : String(s).split(",").map((x) => { const [w, h] = x.toLowerCase().split("x").map(Number); return { w, h }; }));
 /** "home,catalog/" → ["", "catalog/"] */
-export const parsePages = (s) => (s == null || s === true ? null : String(s).split(",").map((x) => x.trim()).map((x) => (x === "home" || x === "/" ? "" : x.replace(/^\/+/, "").replace(/\/?$/, "/"))));
+export const parsePages = (s) => (s == null || s === true ? null : String(s).split(",").map((x) => x.trim()).map((x) => (x === "" || x === "home" || x === "/" ? "" : x.replace(/^\/+/, "").replace(/\/?$/, "/"))));
 export const outDir = (cfg, o) => resolve(cfg.root, o || join(".site-kit", "studio", "hovercheck"));
