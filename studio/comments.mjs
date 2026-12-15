@@ -1,6 +1,6 @@
-// Comments on the canvas: one JSON file per comment in the site's repo (the adapter's studio.comments, default
-// design/comments/<id>.json; the format is CONTRACTS.md §7), so a person, the studio and an agent all read and write
-// the same thing and git keeps it. The studio's server and the CLI write them only through this module.
+// Comments on the canvas: one JSON file per comment in the studio's own folder (the adapter's studio.comments, default
+// design/studio/comments/<id>.json, which git never tracks; the format is CONTRACTS.md §7 and §16), so a person, the
+// studio and an agent all read and write the same thing. The studio's server and the CLI write them only through this module.
 //
 //   { id, created, updated, by, page, anchor: Anchor | null, point: { x, y, dx?, dy? } | null, frame: { w, h } | null,
 //     where?: { canvas, x, y } | { object, dx, dy }, context?: { frame, page, path, w, h, mode, scroll, state?, zoom },
@@ -91,7 +91,7 @@ export const cleanWhere = (w) => {
   throw new CommentError("where is { canvas, x, y } or { object, dx, dy }");
 };
 /** what the person saw when they wrote it (comment 37): the frame, its page and address, its size, the mode, the
- *  scroll, a held state, the zoom; an agent's `comments <id>` opens exactly that */
+ *  scroll, a held state, the zoom; an agent reads it with `comments <id>` and sees it with `shoot --comment <id>` */
 export const cleanContext = (x, page) => {
   if (!x || typeof x !== "object") return null;
   const out = {};
@@ -145,8 +145,8 @@ export function placeOf(c) {
 }
 
 export function commentsStore(S, { now = () => new Date() } = {}) {
-  const dir = resolve(S.root, S.comments || "design/comments");
-  const rel = S.comments || "design/comments";
+  const dir = resolve(S.root, S.comments || "design/studio/comments");
+  const rel = S.comments || "design/studio/comments";
   const fileOf = (id) => {
     if (typeof id !== "string" || !ID.test(id)) throw new CommentError(`«${id}» is not a comment's id (c-<yyyymmdd>-<hhmm>-<words>)`);
     return join(dir, id + ".json");

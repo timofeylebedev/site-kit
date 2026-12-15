@@ -467,9 +467,31 @@ step.
 { …§7, where?: { canvas: "<canvas page id>", x, y }        // a spot on the canvas (comment 3)
               | { object: "<object id>", dx, dy },           // on an object (a shape, a section, a frame's label)
   context?: { frame: "<object id>", page, path, w, h, mode: "edit" | "live", scroll: { x, y }, state?: StateSpec,
-              zoom } }   // what the person saw (comment 37): the agent's `comments <id>` opens exactly that
+              zoom } }   // what the person saw (comment 37)
 StateSpec = { anchor: Anchor, state: "hover" | "focus-visible" | "active" | … }   // a state held in the frame (§18)
 ```
+
+What the studio records (app/comments.js): on an element or a spot of a frame's page, every field (`path` is the
+frame's `location.pathname + search`, `scroll` its window's scroll, `state` the state held in that frame, if any); on
+a frame's label, `frame, page, w, h, mode, zoom`; on a spot of the canvas, `page: "canvas:<id>", mode, zoom`. The
+server keeps only these fields, each of its kind (`cleanContext` in comments.mjs). A comment made from the command
+line has none.
+
+How an agent uses it (commands/comments.mjs):
+
+- `site-kit studio comments <id>` prints it in words: `seen:` (the page, its address when it differs from the page's
+  own, the frame's size, the mode, the zoom), `scrolled to`, `held:` (the state and its element), and the command
+  below. A comment without it says `seen: not recorded`.
+- `site-kit studio shoot --comment <id> [--out <file.png>] [--dpr 1] [--url] [--json]` takes its picture: the shooter
+  (shooter.mjs `withPage`) opens `path` (else the comment's page) at `w × h` (else `frame`, else the widest of the
+  adapter's sizes up to 1440) from a dev server of the site (`--url`, `SITE_KIT_STUDIO_URL`, a running one whose
+  `api/state` names this root, else one started for it), adds the pick style in edit mode (§14; it paints nothing),
+  scrolls to `scroll` (else the element into the middle), holds `state` with the page's own applier
+  (`__skProto.hold(anchor, state)`, §18: no studio needed), finishes the transitions, and writes one PNG (default
+  `.site-kit/studio/shots/comments/<id>.png`). It prints what it applied (the scroll reached, `held` or `NOT held` and
+  why, the element's box in the picture), then the file; `--json` prints one object instead. A comment on the canvas
+  (`page: "canvas:<id>"`) is `GET canvas/shot` of that page (§17), so it needs the running studio and says so; the
+  picture is fitted, not at `zoom`.
 
 A reply of Claude's shows next to its comment's pin (a card beside it, not only in the panel); a draft or object made
 for a comment says `comment: "<id>"` and is placed next to the pin.
@@ -488,6 +510,7 @@ site-kit studio canvas arrow <page> --from <id> --to <id> [--label "…"]
 site-kit studio canvas note <page> "<text>" [--near <id> --side below]
 site-kit studio canvas set <id> field=value …               canvas rm <id> …
 site-kit studio canvas shot <page> [--out <file.png>] [--w 1600 --h 1000]   a picture of the page as drawn (GET canvas/shot)
+site-kit studio shoot --comment <id> [--out <file.png>]     what a comment's writer saw, one picture (§16)
 site-kit studio history [--json]   ·   site-kit studio restore <n | sha> [--dry-run]
 site-kit studio hovercheck [--pages] [--sizes] …            §14's check
 ```

@@ -1,9 +1,10 @@
 ## Comments on the canvas
 
-Tim leaves comments on the studio's board: pinned to an element (or a spot) of a page, with a thread. A comment
-marked **for Claude** is a task for you. Each one is a file, `design/studio/comments/<id>.json` (the adapter's
-`studio.comments`), and you read and write them only with these commands, run in the site's folder. They work with or
-without a dev server; when the studio is open, every answer and status you write shows on the board at once.
+Tim leaves comments in the studio: pinned to an element of a page in a frame, to a frame, or to a spot of the canvas,
+with a thread. A comment marked **for Claude** is a task for you. Each one is a file,
+`design/studio/comments/<id>.json` (the adapter's `studio.comments`), and you read and write them only with these
+commands, run in the site's folder. They work with or without a dev server; when the studio is open, every answer and
+status you write shows on the canvas at once.
 
 ### 1. Find the open comments for Claude
 
@@ -31,6 +32,43 @@ CSS path, and the whole thread. Read the whole thread: the last entries may chan
   real» guide).
 - A comment with no element (`on: the page` or `a spot at x, y`) is about the page as a whole, or the spot in the
   frame it names.
+
+It also says what Tim saw when he wrote it, as the studio recorded it:
+
+```
+  seen: Catalog (/catalog/) at /catalog/?qqbox=1, in a frame 390×844, in live mode, the canvas at 50 %
+  scrolled to 0, 1240 (the page's own pixels, from its top left)
+  held: hover, on btn «В корзину»
+  see it: npx site-kit studio shoot --comment c-20261215-1412-the-hover-is-too-dark
+```
+
+- **`seen:`** the page, its address in the frame when that differs from the page's own (a draft, a query), the
+  frame's size, edit or live mode, and the canvas's zoom. A comment on a spot of the canvas names the canvas page. A
+  comment made from the command line, or before comments kept this, says `not recorded`.
+- **`scrolled to`** is how far the frame's page was scrolled. **`held:`** is a state Tim held the element in (hover,
+  focus-visible, active, …) while he looked at it: the comment may be about that state, not about the element at rest.
+- **`on:`** is the element the comment is pinned to.
+
+To see it yourself, take its picture:
+
+```bash
+npx site-kit studio shoot --comment <id>                     # prints what it did, then the file
+npx site-kit studio shoot --comment <id> --out before.png --dpr 2 --json
+```
+
+It opens the comment's page at that frame's size, scrolls it as it was, holds the state again, and writes one PNG (by
+default `.site-kit/studio/shots/comments/<id>.png`; `--out` names the file). Before the file it prints what it did:
+the size, the scroll it reached, whether the state was held, and where the element is in the picture, in CSS pixels.
+A state that could not be held, because its element is no longer on the page, is said plainly (`NOT held`). Look at
+the picture before you change anything, and take another the same way after your change.
+
+- A dev server is enough, because the page's own copy of the studio's code holds the state: a running one of this
+  site, `--url http://localhost:<port>/`, or one started for the picture. The studio need not be open.
+- A comment on a spot of the canvas gives a picture of that canvas page through the running studio, fitted, not at
+  the zoom Tim had. It needs the studio running, and says so when it is not.
+- Edit and live mode look the same in a picture (edit mode only changes what takes the pointer), and the picture is
+  at the page's own size, whatever the canvas's zoom was. A comment with no recorded frame is taken at the widest of
+  the site's screens up to 1440, with its element scrolled into the middle.
 
 ### 3. Say you are on it (optional, for a long change)
 
@@ -118,4 +156,4 @@ npx site-kit studio comment <page> "<text>" [--selector '<css>'] [--claude]
 ```
 
 For example, a question for Tim on the element it is about: `npx site-kit studio comment catalog/ "Two prices here:
-which one stays?" --selector '.card__price'`. It appears on the board, pinned to that element.
+which one stays?" --selector '.card__price'`. It appears on the canvas, pinned to that element.

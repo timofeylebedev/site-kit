@@ -37,7 +37,8 @@ code.
 ## Start here (a fresh agent)
 
 1. `npx site-kit studio comments --open --claude`: what is waiting for you. `npx site-kit studio comments <id>` for
-   one, with what the person saw when they wrote it (the frame, its size, its scroll, a held hover).
+   one, with what the person saw when they wrote it (the frame, its size, its scroll, a held hover), and
+   `npx site-kit studio shoot --comment <id>` for a picture of exactly that.
 2. `npx site-kit studio canvas pages`: the canvas as it is (its last line says whether it went through the running
    studio; if the person's studio is on a port outside 5173–5178, `export SITE_KIT_STUDIO_URL=http://localhost:<port>/`
    first); `canvas ls <page>` for what is on a page.
