@@ -138,6 +138,42 @@ test("the canvas: objects of every type, sections, arrows tied to objects, pages
   assert.ok(readdirSync(join(root, "design/studio/canvas/objects")).every((f) => !f.endsWith(".tmp")), "no temporary files left");
 });
 
+test("the canvas: an op's ids never reach outside its folders; ids made in one go never collide (independent review)", async () => {
+  const { root, cfg } = await site();
+  const S = settingsOf(cfg), c = createCanvas(S);
+  writeFileSync(join(root, "package.json"), "{}\n");
+  mkdirSync(join(root, S.canvas, "pages"), { recursive: true });
+  writeFileSync(join(root, S.canvas, "other.json"), "{}\n");
+  for (const ops of [
+    [{ remove: "../../../../package" }], [{ remove: "../../../package" }],
+    [{ set: { id: "../../../../package", x: 1 } }],
+    [{ removePage: "../../../../other" }], [{ removePage: "../other" }],
+    [{ page: { id: "../escaped", name: "x" } }],
+    [{ duplicatePage: "site-home", as: { id: "p-/../../../../escaped" } }],
+    [{ put: { id: "../../x", page: "site-home", type: "rect", x: 0, y: 0, w: 1, h: 1 } }],
+  ]) {
+    const r = c.apply(ops, { by: "Claude" });
+    assert.equal(r.ok, false, JSON.stringify(ops));
+    assert.match(r.error, /bad/);
+  }
+  assert.ok(existsSync(join(root, "package.json")), "the site's package.json is still there");
+  assert.ok(existsSync(join(root, S.canvas, "other.json")));
+  assert.ok(!existsSync(join(root, "design/escaped.json")) && !existsSync(join(root, S.canvas, "escaped.json")));
+  // 300 objects, copied 20 times in one process: every copy whole
+  const put = [];
+  for (let i = 0; i < 300; i++) put.push({ page: "site-home", type: "rect", x: i, y: 0, w: 1, h: 1 });
+  assert.equal(c.apply(put, { by: "Claude" }).ok, true);
+  const n0 = c.page("site-home").objects.length;
+  for (let k = 0; k < 20; k++) {
+    const r = c.apply([{ duplicatePage: "site-home" }], { by: "Tim" });
+    assert.equal(r.ok, true, r.error);
+    const copy = c.pages().pages.find((p) => p.id === r.pages.find((id) => id !== "site-home"));
+    assert.equal(c.page(copy.id).objects.length, n0, `copy ${k} has every object`);
+  }
+  const ids = Array.from({ length: 5000 }, () => c.newId("rect"));
+  assert.equal(new Set(ids).size, ids.length, "5,000 ids made at once are all different");
+});
+
 test("the canvas routes: pages, ops as one undo step each, the studio hears, a file on disk reaches it, free objects isolated", async () => {
   const { root, cfg } = await site();
   const s = await serve(cfg);

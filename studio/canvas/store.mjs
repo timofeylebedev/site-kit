@@ -26,8 +26,10 @@ const BY = new Set(["Tim", "Claude", "studio", "disk"]);
 
 /** a site page's path → the slug of its default canvas page: "" → home, "coffee/ethiopia/" → coffee-ethiopia */
 export const slugOf = (path) => (String(path || "").replace(/^\/+|\/+$/g, "").replace(/[^a-z0-9]+/gi, "-").toLowerCase() || "home");
-/** a new id: the type's letter (o for shapes), time base-36, four random hex */
-export const newId = (type) => `${type === "page" ? "p" : LETTER[type] || "o"}-${Date.now().toString(36)}${randomBytes(2).toString("hex")}`;
+/** a new id: the type's letter (o for shapes), time base-36, a counter (ids made in one millisecond differ), eight
+ *  random hex (two processes in one millisecond differ) */
+let seq = 0;
+export const newId = (type) => `${type === "page" ? "p" : LETTER[type] || "o"}-${Date.now().toString(36)}${(seq = (seq + 1) % 1296).toString(36).padStart(2, "0")}${randomBytes(4).toString("hex")}`;
 
 const num = (v) => typeof v === "number" && Number.isFinite(v);
 const str = (v, n = 2000) => typeof v === "string" && v.length <= n;
@@ -74,7 +76,9 @@ export function createCanvas(S, { boardSizes = null } = {}) {
   const dir = S.canvas;
   const abs = (rel) => resolve(S.root, rel);
   const pagesDir = join(dir, "pages"), objectsDir = join(dir, "objects"), assetsDir = join(dir, "assets"), freeDir = join(objectsDir, "free");
-  const pageFile = (id) => join(pagesDir, id + ".json"), objFile = (id) => join(objectsDir, id + ".json");
+  // a file is only ever named by a checked id: nothing an op says can reach outside the canvas's folders
+  const pageFile = (id) => { if (!PAGE_ID.test(String(id))) throw new Error(`a bad page id ${id}`); return join(pagesDir, id + ".json"); };
+  const objFile = (id) => { if (!OBJ_ID.test(String(id))) throw new Error(`a bad id ${id}`); return join(objectsDir, id + ".json"); };
   const readText = (rel) => (existsSync(abs(rel)) ? readFileSync(abs(rel), "utf8") : null);
   const ensure = () => { for (const d of [pagesDir, objectsDir, assetsDir, freeDir]) mkdirSync(abs(d), { recursive: true }); };
   const writeAtomic = (rel, text) => {
@@ -142,10 +146,10 @@ export function createCanvas(S, { boardSizes = null } = {}) {
     // the working set: file → new text (null: removed); read lazily from disk
     const next = new Map();
     const cur = (rel) => (next.has(rel) ? next.get(rel) : readText(rel));
-    const getObj = (id) => { const t = cur(objFile(id)); return t ? JSON.parse(t) : null; };
-    const getPage = (id) => { const t = cur(pageFile(id)); return t ? JSON.parse(t) : null; };
+    const getObj = (id) => { if (!OBJ_ID.test(String(id))) return null; const t = cur(objFile(id)); return t ? JSON.parse(t) : null; };
+    const getPage = (id) => { if (!PAGE_ID.test(String(id))) return null; const t = cur(pageFile(id)); return t ? JSON.parse(t) : null; };
     const objsOf = (pid) => {
-      const ids = new Set(list(objectsDir).map((f) => f.slice(0, -5)));
+      const ids = new Set(list(objectsDir).map((f) => f.slice(0, -5)).filter((id) => OBJ_ID.test(id)));   // (a stray file is not an object)
       for (const rel of next.keys()) if (rel.startsWith(objectsDir + "/") && rel.endsWith(".json")) ids.add(basename(rel, ".json"));
       return [...ids].map(getObj).filter((o) => o && o.page === pid);
     };
@@ -167,11 +171,23 @@ export function createCanvas(S, { boardSizes = null } = {}) {
     };
     const pageExists = (pid) => { const p = getPage(pid); return (p && !p.removed) || (!p && defaults().some((x) => x.page.id === pid)); };
     const fail = (error) => ({ ok: false, error, changed: [], pages: [], ids: [] });
+    // an id no object and no earlier op of this step has (a copy of many objects never lands two on one file)
+    const freshId = (type) => { let id; do id = newId(type); while (next.has(objFile(id)) || existsSync(abs(objFile(id)))); return id; };
+    const freshPage = () => { let id; do id = newId("page"); while (next.has(pageFile(id)) || existsSync(abs(pageFile(id)))); return id; };
     for (const op of [].concat(ops || [])) {
       if (!op || typeof op !== "object") return fail("an op is an object");
+      // every id an op names is checked before anything is read or written with it
+      const badId = (v, re, what) => v != null && !re.test(String(v)) ? `a bad ${what} ${v}` : null;
+      const idErr = (op.set && (badId(op.set.id, OBJ_ID, "id") || (op.set.id == null ? "a set names its id" : null)))
+        || (op.remove != null && badId(op.remove, OBJ_ID, "id"))
+        || (op.page && badId(op.page.id, PAGE_ID, "page id"))
+        || (op.removePage != null && badId(op.removePage, PAGE_ID, "page id"))
+        || (op.duplicatePage != null && (badId(op.duplicatePage, PAGE_ID, "page id") || badId(op.as?.id, PAGE_ID, "page id")))
+        || (op.put && op.put.id != null && badId(op.put.id, OBJ_ID, "id"));
+      if (idErr) return fail(idErr);
       if (op.put) {
         const o = { ...op.put, by: op.put.by && BY.has(op.put.by) ? op.put.by : by, at };
-        if (!o.id) o.id = newId(o.type);
+        if (!o.id) o.id = freshId(o.type);
         const bad = invalidObj(o); if (bad) return fail(bad);
         if (!pageExists(o.page)) return fail(`no canvas page ${o.page}`);
         materialise(o.page);
@@ -205,7 +221,7 @@ export function createCanvas(S, { boardSizes = null } = {}) {
         const p0 = getPage(op.page.id);
         const isDefault = defaults().some((x) => x.page.id === op.page.id);
         if (!p0 && isDefault) materialise(op.page.id);
-        const base = getPage(op.page.id) || { id: op.page.id || newId("page"), name: "Page", order: pages().pages.length, site: null, created: at, by };
+        const base = getPage(op.page.id) || { id: op.page.id || freshPage(), name: "Page", order: pages().pages.length, site: null, created: at, by };
         if (base.removed) { delete base.removed; }
         const n = { ...base, ...op.page, id: base.id };
         if (!n.id.startsWith("site-")) n.site = n.site ?? null;
@@ -222,13 +238,14 @@ export function createCanvas(S, { boardSizes = null } = {}) {
       } else if (op.duplicatePage) {
         const src = page(op.duplicatePage);
         if (!src) return fail(`no canvas page ${op.duplicatePage}`);
-        const pid = op.as?.id || newId("page");
+        const pid = op.as?.id || freshPage();
         if (!/^p-/.test(pid) || getPage(pid)) return fail(`a bad new page id ${pid}`);
         const all = pages().pages, i = all.findIndex((p) => p.id === src.page.id), after = all[i + 1];
         const order = after ? ((src.page.order ?? i) + (after.order ?? i + 1)) / 2 : (src.page.order ?? i) + 1;
         const np = { id: pid, name: String(op.as?.name || `${src.page.name} copy`).slice(0, 200), order, site: null, created: at, by, ...(src.page.view ? { view: src.page.view } : {}) };
         next.set(pageFile(pid), fmt(np)); pagesTouched.add(pid);
-        const map = new Map(src.objects.map((o) => [o.id, newId(o.type)]));
+        const map = new Map();
+        for (const o of src.objects) { let id; do id = freshId(o.type); while ([...map.values()].includes(id)); map.set(o.id, id); }
         for (const o of src.objects) {
           const n = { ...o, id: map.get(o.id), page: pid, by, at };
           if (n.parent) n.parent = map.get(n.parent) || undefined;
