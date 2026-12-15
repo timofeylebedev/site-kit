@@ -589,10 +589,11 @@ function stateRow(p) {
   try { states = statesOf(p.el.ownerDocument, p.el); } catch {}
   if (held && !states.includes(held.state)) states.push(held.state);
   if (!states.length) return "";
-  const opts = [{ value: "", label: "Default" }, ...states.map((s) => ({ value: s, label: STATE_WORD[s] || s }))];
+  const opts = stateOpts = [{ value: "", label: "Default" }, ...states.map((s) => ({ value: s, label: STATE_WORD[s] || s }))];
   return `<div class="dz-f dz-enum dz-staterow${held ? " is-held" : ""}" data-f="state"><span class="dz-l">State</span>${selectHTML({ value: held?.state || "", options: opts, aria: "State to show and edit" })}</div>
     ${held ? `<p class="dz-held">The frame holds <b>${esc(STATE_WORD[held.state] || held.state)}</b>: edits land in that state.</p>` : ""}`;
 }
+let stateOpts = [];
 const STATE_WORD = { hover: "Hover", "focus-visible": "Focus (keyboard)", focus: "Focus", active: "Pressed", "focus-within": "Focus within", checked: "Checked", open: "Open" };
 
 /** the element's component: name, part, its variants and states as the real thing, what differs from it */
@@ -639,7 +640,7 @@ async function resetProps(diffs) {
 
 function wireMore() {
   const st = root.querySelector('[data-f="state"] .ctl-select');
-  if (st) wireSelect(st, { options: [{ value: "" }, ...statesOf(T.items[0].el.ownerDocument, T.items[0].el).map((s) => ({ value: s })), ...(held ? [{ value: held.state }] : [])], onChange: (v) => setState(v || null) });
+  if (st) wireSelect(st, { options: stateOpts, onChange: (v) => setState(v || null) });
   const main = root.querySelector('[data-act="main"]');
   if (main) main.addEventListener("click", () => goToMain());
   const spec = root.querySelector("[data-spec]");
@@ -678,7 +679,9 @@ function wireMore() {
       const v = val.value.trim(); if (!v) return;
       const ok = (() => { try { return CSS.supports(prop(), v) || prop().startsWith("--"); } catch { return false; } })();
       if (!ok) { val.classList.add("bad"); return; }
-      commit({ [prop()]: { value: v } }, prop(), v);
+      const p = prop();
+      name.value = ""; val.value = ""; np.hidden = true;               // not typing any more: the redraw shows the new row
+      commit({ [p]: { value: v } }, p, v);
     });
   }
 }

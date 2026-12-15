@@ -1,0 +1,132 @@
+// Round 3's panels in a real Chromium, on the test site: the custom controls (11), the Design tab's element kind (7),
+// gap and size tokens (8, 9), no separators (26), a custom property (6), a held state and an op in it (35), the
+// component's set and what differs from it, with reset (23, 39), and a data op that every card follows (47).
+//   SITE_KIT_BROWSER=1 node --test test/studio-panels-r3.browser.test.mjs   (PLAYWRIGHT_CHROMIUM names the binary)
+import { test, describe, before, after } from "node:test";
+import assert from "node:assert/strict";
+import { on, openStudio } from "./studio-harness.mjs";
+
+const skip = !on && "set SITE_KIT_BROWSER=1";
+const HOME = { page: "", w: 1440 };
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+describe("round 3's panels on the test site", { skip }, () => {
+  let s;
+  before(async () => { s = await openStudio(); }, { timeout: 120000 });
+  after(async () => { await s?.close(); });
+
+  const ops = () => s.page.evaluate(() => window.__studio.proto.ops.map((o) => ({ id: o.id, kind: o.kind, scope: o.scope, state: o.state, label: o.label, props: o.props })));
+  const waitOps = async (n) => {
+    try { await s.page.waitForFunction((n) => window.__studio.proto.ops.length === n, n, { timeout: 10000 }); }
+    catch { assert.fail(`waited for ${n} op(s) of the prototype, found: ${JSON.stringify((await ops()).map((o) => o.label))}`); }
+  };
+  const undoAll = async () => {
+    await s.page.evaluate(async () => { const ids = window.__studio.proto.ops.map((o) => o.id); if (ids.length) await window.__studio.proto.remove(ids); });
+    await waitOps(0);
+  };
+
+  test("no native select or colour picker in the panels (11); no separators in the Design tab (26); the element's kind (7)", async () => {
+    await s.clickIn(HOME, ".btn", { index: 0 });
+    await s.waitPanel(/btn/, { tab: "design" });
+    const r = await s.page.evaluate(() => ({
+      selects: document.querySelectorAll("#side select, #left select, .ctl-pop select, .dz-pop select").length,
+      colours: document.querySelectorAll('input[type="color"]').length,
+      borders: [...document.querySelectorAll(".dz .sect")].map((x) => getComputedStyle(x).borderBottomWidth).filter((w) => w !== "0px").length,
+      kind: document.querySelector(".dz-kindrow")?.textContent.trim(),
+    }));
+    assert.equal(r.selects, 0, "no <select> in the panels");
+    assert.equal(r.borders, 0, "no lines between the Design tab's sections");
+    assert.match(r.kind, /^Link\s*<a>/, "a link says it is a link, with its tag");
+    // the palette's «any colour» is the studio's own picker
+    await s.page.click('.dz [data-f="color"] .dz-cbtn');
+    await s.page.click(".dz-anyc");
+    await s.page.waitForSelector(".ctl-colour .ctl-sv");
+    assert.equal(await s.page.evaluate(() => document.querySelectorAll('input[type="color"]').length), 0, "no native colour input, open or closed");
+    await s.press("Escape");
+    assert.equal((await ops()).length, 0, "looking is not editing");
+  });
+
+  test("width and height list the scale's tokens (9): sizes first, then spaces", async () => {
+    await s.page.click('.dz [data-f="width"] .dz-dd');
+    await s.page.waitForSelector(".dz-pop [role=option]");
+    const list = await s.page.evaluate(() => ({ heads: [...document.querySelectorAll(".dz-pop .dz-lh")].map((h) => h.textContent), roles: [...document.querySelectorAll(".dz-pop [role=option]")].map((b) => b.dataset.v) }));
+    assert.ok(list.roles.length >= 3, "the roles are listed: " + list.roles.join(", "));
+    assert.ok(list.heads.some((h) => /Spaces/.test(h)), "grouped");
+    await s.press("Escape");
+  });
+
+  test("a custom CSS property on the selected element (6): written as an element op, shown in every frame", async () => {
+    await s.page.click('.dz [data-act="add-prop"]');
+    await s.page.fill(".dz-np-name", "outline");
+    await s.press("Tab");
+    await s.page.fill(".dz-np-val", "3px solid rgb(255, 0, 0)");
+    await s.press("Enter");
+    await waitOps(1);
+    const [op] = await ops();
+    assert.deepEqual(op.props, { outline: { value: "3px solid rgb(255, 0, 0)" } });
+    const out = await s.inFrame(HOME, (doc) => doc.defaultView.getComputedStyle(doc.querySelector(".btn")).outlineColor);
+    assert.equal(out, "rgb(255, 0, 0)");
+    await s.page.waitForSelector('.dz-cprop[data-prop="outline"]');
+    await s.page.click('.dz-cprop[data-prop="outline"] .dz-x');
+    await waitOps(0);
+  });
+
+  test("a held hover (35): the frame holds it, the panel reads it, an edit lands in that state only", async () => {
+    await s.clickIn(HOME, ".btn", { index: 0 });
+    await s.page.waitForSelector('.dz [data-f="state"] .ctl-select');
+    await s.page.click('.dz [data-f="state"] .ctl-select');
+    await s.page.click('.ctl-pop [role=option]:has-text("Hover")');
+    await s.page.waitForSelector(".dz-staterow.is-held");
+    const bg = () => s.inFrame(HOME, (doc) => doc.defaultView.getComputedStyle(doc.querySelector(".btn")).backgroundColor);
+    const held = await bg();
+    assert.notEqual(held, "rgba(0, 0, 0, 0)", "the hover's ink background shows while held");
+    // an edit now is an op in the hover state
+    await s.page.click('.dz [data-f="background-color"] .dz-cbtn');
+    await s.page.click('.dz-sw[data-name="lavender"]');
+    await waitOps(1);
+    const [op] = await ops();
+    assert.equal(op.state, "hover");
+    assert.match(op.label, /\(hover\)$/);
+    await s.page.waitForFunction(() => { const f = window.__studio.board.live().find((x) => x.page === "" && x.w === 1440); const b = f.doc().querySelector(".btn"); return f.win().getComputedStyle(b).backgroundColor === "rgb(177, 144, 236)"; }, null, { timeout: 8000 });
+    // let go: the default state does not have it
+    await s.page.click('.dz [data-f="state"] .ctl-select');
+    await s.page.click('.ctl-pop [role=option]:has-text("Default")');
+    await s.page.waitForFunction(() => !document.querySelector(".dz-staterow.is-held"));
+    // (the site's own transition takes the colour back over its --t-out)
+    let now; for (let t = 0; t < 40 && (now = await bg()) !== "rgba(0, 0, 0, 0)"; t++) await sleep(50);
+    assert.equal(now, "rgba(0, 0, 0, 0)", "not held: the default state is as it was");
+    await undoAll();
+  });
+
+  test("the component of the selection (23, 39): its set drawn by the site, what differs from it, reset", async () => {
+    await s.clickIn(HOME, ".btn", { index: 0 });
+    await s.page.waitForSelector(".dz-comp [data-spec] iframe", { timeout: 15000 });
+    const cells = await s.page.waitForFunction(() => { const f = document.querySelector(".dz-comp [data-spec] iframe"); const d = f?.contentDocument; const n = d?.querySelectorAll("[data-sk-cell]").length; return n > 1 && n; }, null, { timeout: 10000 });
+    assert.ok(await cells.jsonValue() >= 2, "variants × states as cells");
+    const held = await s.page.evaluate(() => { const d = document.querySelector(".dz-comp [data-spec] iframe").contentDocument; const c = [...d.querySelectorAll("[data-sk-cell]")].find((x) => /\|hover$/.test(x.dataset.skCell)); return c && d.defaultView.getComputedStyle(c.querySelector(".btn")).backgroundColor; });
+    assert.notEqual(held, "rgba(0, 0, 0, 0)", "the hover cell shows the hover, by the site's own rules");
+    // a change on the element: it differs from the component, and reset takes it back
+    await s.page.evaluate(async () => { const it = window.__studio.app.sel.primary; await window.__studio.proto.edit({ kind: "style", scope: "element", targets: [it.anchor], props: { "text-transform": { value: "none" }, "letter-spacing": { value: "0.2em", off: true } } }, { label: "btn: two changes" }); });
+    await waitOps(1);
+    await s.page.waitForFunction(() => document.querySelectorAll(".dz-difflist li").length === 2, null, { timeout: 8000 });
+    await s.page.click('.dz-difflist li:has-text("text-transform") [data-reset]');
+    await s.page.waitForFunction(() => window.__studio.proto.ops.length === 1 && Object.keys(window.__studio.proto.ops[0].props).join() === "letter-spacing", null, { timeout: 8000 });
+    assert.equal(await s.inFrame(HOME, (doc) => doc.defaultView.getComputedStyle(doc.querySelector(".btn")).textTransform), "uppercase", "the component's own value again");
+    await undoAll();
+  });
+
+  test("a data op (47): every card with the item follows at once, and taking it away puts the name back", async () => {
+    const names = () => s.page.evaluate(() => window.__studio.board.live().filter((f) => f.page === "").map((f) => [...f.doc().querySelectorAll(".card__link")].map((a) => a.textContent.trim())));
+    const before = await names();
+    assert.ok(before.flat().includes("Kenya Kisii"));
+    await s.page.evaluate(async () => { await window.__studio.proto.edit({ kind: "data", table: "src/data/items.json", file: "src/data/items.json", ik: "slug=kenya-kisii", field: "name", from: "Kenya Kisii", value: "Kenya Kisii AA" }, { label: "items: Kenya Kisii → Kenya Kisii AA" }); });
+    await waitOps(1);
+    await s.page.waitForFunction(() => window.__studio.board.live().filter((f) => f.page === "").every((f) => [...f.doc().querySelectorAll(".card__link")].some((a) => a.textContent.trim() === "Kenya Kisii AA")), null, { timeout: 8000 });
+    const now = await names();
+    for (const f of now) { assert.ok(f.includes("Kenya Kisii AA")); assert.ok(!f.includes("Kenya Kisii")); }
+    await undoAll();
+    await s.page.waitForFunction((b) => JSON.stringify(window.__studio.board.live().filter((f) => f.page === "").map((f) => [...f.doc().querySelectorAll(".card__link")].map((a) => a.textContent.trim()))) === JSON.stringify(b), before, { timeout: 8000 });
+    assert.deepEqual(s.changed(), [], "the site's code is untouched");
+    assert.deepEqual(s.errors, []);
+  });
+});
