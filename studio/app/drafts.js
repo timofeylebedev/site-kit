@@ -1,4 +1,4 @@
-// Claude's work on the board (CONTRACTS.md §7, §8): every draft, option and new page in design/prototype/drafts/ is a
+// Claude's work on the board (CONTRACTS.md §7, §8): every draft, option and new page in design/studio/drafts/ is a
 // row of live frames. An option or a draft sits right under its page's row, at the same screens, so its frames stand
 // column by column under the original's (an aligned group; one row with the original and its options side by side
 // would need the board's layout to place frames within a row by screen, which it does not). A new page has its own row

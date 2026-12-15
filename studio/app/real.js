@@ -77,7 +77,7 @@ function closeMenu() {
 function drawMenu() {
   if (!menu) return;
   const { el, btn } = menu, list = ops(), sent = sentIds();
-  const dir = (app.proto?.file || "design/prototype/prototype.json").replace(/\/[^/]*$/, "/");
+  const dir = (app.proto?.file || "design/studio/prototype.json").replace(/\/[^/]*$/, "/");
   el.innerHTML = `<h4>The prototype · ${plural(list.length, "change")}</h4>
     ${list.length ? `<ul class="rops">${list.map((o) => `<li class="rop${sent.has(o.id) ? " is-sent" : ""}">
       <span class="rop__dot by-${byName(o.by) === "Claude" ? "claude" : "tim"}" aria-hidden="true"></span>
