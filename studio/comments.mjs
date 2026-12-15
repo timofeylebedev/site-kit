@@ -3,6 +3,7 @@
 // the same thing and git keeps it. The studio's server and the CLI write them only through this module.
 //
 //   { id, created, updated, by, page, anchor: Anchor | null, point: { x, y, dx?, dy? } | null, frame: { w, h } | null,
+//     where?: { canvas, x, y } | { object, dx, dy }, context?: { frame, page, path, w, h, mode, scroll, state?, zoom },
 //     forClaude, status: "open" | "resolved" | "done", kind?, request?, ops?, thread: [{ id, at, by, text, ops? }] }
 //
 // The point is where the comment was pinned, in the page's own coordinates (scrolled to the top) in the frame it was
@@ -49,6 +50,7 @@ export function pageOf(S, page) {
   if (page == null) throw new CommentError("a comment needs a page");
   const p = String(page).trim();
   if (/^draft:[a-z0-9][a-z0-9-]{0,60}$/.test(p)) return p;                 // a draft, an option or a new page (§7)
+  if (/^(canvas|set):[\w.@-]{1,120}$/.test(p)) return p;                   // a spot on a canvas page, a component set (§16)
   const bare = p.replace(/^\/+/, "").replace(/\/+$/, "");
   const path = bare === "" || bare === "home" ? "" : bare + "/";
   const pages = S.pages || [];
@@ -80,6 +82,32 @@ const cleanPoint = (p) => {
   if (num(p.dx) != null && num(p.dy) != null) { out.dx = num(p.dx); out.dy = num(p.dy); }
   return out;
 };
+/** where a comment sits off a page (CONTRACTS.md §16): a spot on a canvas page, or a point on an object of it */
+const OBJ = /^[\w:.@-]{1,120}$/;
+export const cleanWhere = (w) => {
+  if (!w || typeof w !== "object") return null;
+  if (typeof w.canvas === "string" && OBJ.test(w.canvas) && num(w.x) != null && num(w.y) != null) return { canvas: w.canvas, x: num(w.x), y: num(w.y) };
+  if (typeof w.object === "string" && OBJ.test(w.object) && num(w.dx) != null && num(w.dy) != null) return { object: w.object, dx: num(w.dx), dy: num(w.dy) };
+  throw new CommentError("where is { canvas, x, y } or { object, dx, dy }");
+};
+/** what the person saw when they wrote it (comment 37): the frame, its page and address, its size, the mode, the
+ *  scroll, a held state, the zoom; an agent's `comments <id>` opens exactly that */
+export const cleanContext = (x, page) => {
+  if (!x || typeof x !== "object") return null;
+  const out = {};
+  if (typeof x.frame === "string" && OBJ.test(x.frame)) out.frame = x.frame;
+  if (typeof x.page === "string") out.page = x.page.slice(0, 200);
+  if (typeof x.path === "string") out.path = x.path.slice(0, 400);
+  if (num(x.w) > 0 && num(x.h) > 0) { out.w = Math.round(x.w); out.h = Math.round(x.h); }
+  if (x.mode === "edit" || x.mode === "live") out.mode = x.mode;
+  if (x.scroll && num(x.scroll.x) != null && num(x.scroll.y) != null) out.scroll = { x: Math.round(x.scroll.x), y: Math.round(x.scroll.y) };
+  if (x.state && typeof x.state.state === "string" && /^[\w:.[\]="~ -]{1,60}$/.test(x.state.state)) {
+    let anchor = null; try { anchor = cleanAnchor(x.state.anchor, page); } catch {}
+    if (anchor) out.state = { anchor, state: x.state.state.replace(/^:/, "") };
+  }
+  if (num(x.zoom) > 0) out.zoom = Math.round(x.zoom * 1000) / 1000;
+  return Object.keys(out).length ? out : null;
+};
 const cleanOps = (ops) => {
   if (ops == null) return undefined;
   const list = (Array.isArray(ops) ? ops : String(ops).split(",")).map((o) => String(o).trim()).filter(Boolean);
@@ -102,6 +130,8 @@ const cleanText = (text) => {
 /** the element a comment is on, in words: «hero › link «Контакты»», «card (slug=keniya…)», a CSS path, or the spot */
 export function placeOf(c) {
   const a = c.anchor;
+  if (!a && c.where?.object) return `on ${c.where.object}`;
+  if (!a && c.where?.canvas) return `a spot on the canvas at ${Math.round(c.where.x)}, ${Math.round(c.where.y)}`;
   if (!a) return c.point ? `a spot at ${Math.round(c.point.x)}, ${Math.round(c.point.y)}${c.frame ? ` (${c.frame.w}×${c.frame.h})` : ""}` : "the page";
   const cls = a.classes || [];
   // a BEM name: the block, then the element without its block («hero__link» → «hero › link»), modifiers left out
@@ -187,7 +217,7 @@ export function commentsStore(S, { now = () => new Date() } = {}) {
 
     get: (id) => read(id),
 
-    create({ page, anchor = null, point = null, frame = null, text: t, by, forClaude = false, kind, ops, request } = {}) {
+    create({ page, anchor = null, point = null, frame = null, where = null, context = null, text: t, by, forClaude = false, kind, ops, request } = {}) {
       const body = cleanText(t);
       const p = pageOf(S, page);
       const date = now();
@@ -199,6 +229,8 @@ export function commentsStore(S, { now = () => new Date() } = {}) {
         frame: frame && frame.w > 0 && frame.h > 0 ? { w: Math.round(frame.w), h: Math.round(frame.h) } : null,
         forClaude: !!forClaude, status: "open",
       };
+      const wh = cleanWhere(where); if (wh) c.where = wh;
+      const cx = cleanContext(context, p); if (cx) c.context = cx;
       if (kind != null) { if (!/^[a-z][a-z-]{0,30}$/.test(kind)) throw new CommentError(`«${kind}» is not a comment's kind`); c.kind = kind; }
       // the request folder is only ever the one writeRequest wrote (the route passes it), never a path from outside
       if (request != null) { if (!/^[\w./-]{1,200}$/.test(request) || request.includes("..")) throw new CommentError("not a request folder"); c.request = request; }
@@ -235,8 +267,9 @@ export function commentsStore(S, { now = () => new Date() } = {}) {
 
     /** what the page may change on a comment besides its thread: for Claude or not, and its anchor (a CSS path the
      *  studio found the element by becomes the element's full anchor) */
-    update(id, { forClaude, anchor, point } = {}) {
+    update(id, { forClaude, anchor, point, where } = {}) {
       const c = must(id);
+      if (where !== undefined) { const w = cleanWhere(where); if (w) c.where = w; else delete c.where; }
       if (forClaude != null) c.forClaude = !!forClaude;
       if (anchor !== undefined) c.anchor = cleanAnchor(anchor, c.page);
       if (point !== undefined) c.point = cleanPoint(point);
