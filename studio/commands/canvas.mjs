@@ -23,9 +23,10 @@ site-kit ${SLUG} canvas arrow <page id> --from <id> --to <id> [--label "…"] [-
 site-kit ${SLUG} canvas note <page id> "<text>" [--near <id> --side below]
 site-kit ${SLUG} canvas set <id> field=value …                 a value that reads as JSON is JSON (w=400, hidden=true)
 site-kit ${SLUG} canvas rm <id> …
+  --comment <id> on add, note, frame: made for that comment (it says so, and sits by the comment's pin on the canvas)
   options: --url <dev server> (else a running one of this site, else the folder), --by Claude|Tim (default Claude), --json`;
 
-const VALUED = ["x", "y", "w", "h", "near", "side", "gap", "text", "html", "src", "name", "fill", "stroke", "color", "size", "weight", "after", "preset", "draft", "from", "to", "label", "head", "url", "by", "page", "z", "parent", "strokeWidth", "sides"];
+const VALUED = ["x", "y", "w", "h", "near", "side", "gap", "text", "html", "src", "name", "fill", "stroke", "color", "size", "weight", "after", "preset", "draft", "from", "to", "label", "head", "url", "by", "page", "z", "parent", "strokeWidth", "sides", "comment"];
 
 export function parseArgs(args) {
   const pos = [], flags = {};
@@ -139,10 +140,22 @@ export async function run(sub, args, cfg) {
   const objectsOf = async (pid) => { const p = await cv.page(pid); if (!p) throw new Error(`no canvas page ${pid} (see: site-kit ${SLUG} canvas pages)`); return p.objects; };
   const num = (k, d) => (flags[k] != null && flags[k] !== true && Number.isFinite(+flags[k]) ? +flags[k] : d);
 
-  /** a new object's place and size: --x/--y, else beside --near, else under everything */
+  // --comment: the comment it answers; on the canvas its pin is the place to be beside (CONTRACTS.md §16)
+  let comment = null;
+  if (flags.comment) {
+    try { comment = JSON.parse(readFileSync(resolve(S.root, S.comments, `${flags.comment}.json`), "utf8")); }
+    catch { return fail(`no comment ${flags.comment} (see: site-kit ${SLUG} comments --open --claude)`); }
+  }
+  /** a new object's place and size: --x/--y, else beside --near, else by its comment's pin, else under everything */
   const placed = async (pid, type, w, h) => {
     const objs = await objectsOf(pid);
     if (flags.x != null || flags.y != null) return { x: num("x", 0), y: num("y", 0), w, h };
+    const wh = comment?.where;
+    if (!flags.near && wh) {
+      const pin = wh.canvas === pid && Number.isFinite(wh.x) ? { id: "pin", x: wh.x, y: wh.y, w: 24, h: 24 }
+        : wh.object ? objs.find((o) => o.id === wh.object) : null;
+      if (pin) return { ...placeNear(objs, pin, { w, h }, { side: flags.side || "right", gap: num("gap", 40) }), w, h };
+    }
     if (flags.near) {
       const t = objs.find((o) => o.id === flags.near);
       if (!t) throw new Error(`no object ${flags.near} on ${pid}`);
@@ -203,6 +216,7 @@ export async function run(sub, args, cfg) {
       const o = { id: newId(type), page: pid, type, ...box, z: await zTop(pid) };
       if (flags.name) o.name = flags.name;
       if (flags.parent) o.parent = flags.parent;
+      if (comment) o.comment = comment.id;
       if (type === "note") { o.text = text || ""; if (flags.color) o.color = flags.color; }
       if (type === "text") Object.assign(o, { text: text || "", size: num("size", 24), weight: num("weight", 400), color: flags.color || "#111111" });
       if (["rect", "ellipse", "polygon", "star"].includes(type)) Object.assign(o, { fill: flags.fill || "#d9d9d9", stroke: flags.stroke || "none", strokeWidth: num("strokeWidth", 1) }, type === "polygon" || type === "star" ? { sides: num("sides", type === "star" ? 5 : 6) } : {});
@@ -229,6 +243,7 @@ export async function run(sub, args, cfg) {
       const o = { id: newId("frame"), page: pid, type: "frame", ...box, z: 0, src: flags.draft ? { draft: flags.draft } : { page: path.replace(/\?.*$/, "") }, preset: `${w}x${h}` };
       if (/\?/.test(path)) o.path = path;
       if (flags.name) o.name = flags.name;
+      if (comment) o.comment = comment.id;
       const r = await cv.apply([{ put: o }], `Frame ${sitePage ?? flags.draft} ${w}×${h}`);
       return done(r, "", () => say(flags, { id: o.id, ...box }, o.id));
     }
