@@ -164,7 +164,7 @@ export function createEngine(canvas, world, labels) {
     f.el.insertBefore(box, f.hit); f.setBox = box;
     const render = app.components?.renderSet;
     if (!render) { box.innerHTML = `<p class="setempty">${esc(f.obj?.name || f.obj?.src?.set || "Component")}</p>`; f.state = "live"; drawLabel(f); return; }
-    try { f.set = render(box, f.obj?.src?.set, { w: f.w }); f.state = "live"; } catch (e) { console.error(e); box.textContent = String(e.message); }
+    try { f.set = render(box, f.obj?.src?.set, { w: f.w, h: Math.max(900, f.h) }); f.state = "live"; } catch (e) { console.error(e); box.textContent = String(e.message); }
     drawLabel(f);
   }
   const dist = (f, mx, my) => { const s = toScreen(f); return Math.hypot(s.x + s.w / 2 - mx, s.y + s.h / 2 - my); };

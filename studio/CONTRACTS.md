@@ -307,7 +307,7 @@ Obj = { id: "f-…" | "s-…" | "e-…" | "o-…" …, page: "<canvas page id>",
 
 | `type` | its own fields | what it is |
 |---|---|---|
-| `frame` | `src: { page: "catalog/" } \| { draft: "<id>" } \| { set: "<component id>" }`, `path?: "catalog/?x=1"` (where it was navigated), `preset?: "390x844"` | a live page at w × h (§13); `set` is a component's states and variants (§13) |
+| `frame` | `src: { page: "catalog/" } \| { draft: "<id>" } \| { set: "<component id>" }`, `path?: "catalog/?x=1"` (where it was navigated), `preset?: "390x844"` | a live page at w × h (§13); `set` is a component's states and variants (§13): laid out at 1440 wide on a 900-tall screen (as the page frames), its frame put as tall as the set (it hugs it, as a component set in Figma) |
 | `element` | `src: { page, anchor: Anchor \| null, html: "<…>" \| null, from?: "component:<id>" \| "asset:<name>", vw?, vh?: <the size of the frame it came from> }`, `h` measured | a loose element (§15): drawn by `page`'s CSS, its page loaded `vw` × `vh` (the screen its fluid sizes, which count the height too, and its container queries saw), the element moved to the top left corner of its shell, the object clipping the frame to its own `w` × `h` (so it looks as it did there) |
 | `section` | `fill?` | a region that holds objects (their `parent`) |
 | `rect`, `ellipse` | `fill`, `stroke`, `strokeWidth`, `radius?` | |

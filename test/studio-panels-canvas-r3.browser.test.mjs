@@ -69,6 +69,12 @@ describe("the panels on the canvas", { skip }, () => {
       return { page: page && Math.round(page.getBoundingClientRect().width), cells: [...d.querySelectorAll("[data-sk-cell] > .card, [data-sk-cell] .card")].map((c) => Math.round(c.getBoundingClientRect().width)) };
     }, card);
     assert.ok(widths.page > 0 && widths.cells.length && widths.cells.every((w) => Math.abs(w - widths.page) <= 1), `the card's cells as wide as on the page: ${JSON.stringify(widths)}`);
+    // the set's frame hugs its set (Figma): nothing of the set below the frame's foot, and no tall empty band under it
+    const fit = await s.page.evaluate((id) => {
+      const st = window.__studio, o = st.canvas.byId(id), d = st.board.byId(id).setBox.querySelector("iframe").contentDocument;
+      return { h: o.h, bottom: Math.ceil(d.querySelector("[data-sk-set]").getBoundingClientRect().bottom) };
+    }, card);
+    assert.ok(fit.bottom <= fit.h && fit.h - fit.bottom < 200, `the card's set ends inside its frame: ${JSON.stringify(fit)}`);
     await s.page.keyboard.press("Meta+z").catch(() => {});
   });
 

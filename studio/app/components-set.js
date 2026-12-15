@@ -178,6 +178,7 @@ export function renderSet(container, setId, { w = 1440, h = 900 } = {}) {
     const grid = specimenInto(d, copy, { variants: variantsOf(comp), states: statesOfComp(comp), block: comp.name, width: instW });
     anchorEl.remove();
     out.height = Math.ceil(grid.getBoundingClientRect().height);
+    out.bottom = Math.ceil(grid.getBoundingClientRect().bottom);          // where the set ends in the frame (its frame hugs it)
     out.width = Math.ceil(grid.getBoundingClientRect().width);
     return out;
   })();
