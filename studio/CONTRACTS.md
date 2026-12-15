@@ -133,6 +133,15 @@ A token op is checked by the site's own tokens build run on a copy (`studio/prot
 (`patch.mjs` `diffDecls`) become `tokensCss`. If the build refuses, the op is refused with the build's own message.
 The site's own `scale.json`, `colors.json` and `tokens.gen.css` are not written until «make it real».
 
+**The rest of the system (round 3, comments 50 and 51).** What is not a size role, a colour or the range lives where
+the site keeps it; the adapter's reader `studio.system(files)` names it, as groups of tokens with each token's file and
+the path of its value there (`studio/tokens/system.mjs` has the shape and the kinds the studio draws). Two op kinds
+change them, checked on the copy like any token op and written by «Make it real» at the same path:
+`{ kind: "value", name: "--z-nav", value: "60" }` and a layout step `{ kind: "step", name: "M", value: "44rem" }`.
+`check()` also returns `media`: the `@custom-media` the ops moved, `{ "--M": { from, to } }`, which reaches every page
+as `tokensMedia` in the payload (§4) and in `GET proto` (`tokens.media`); the applier moves the frames' container
+queries that name that step (`moveSteps()`), so a step is seen on the board before it is real.
+
 ## 6. The flow of an edit
 
 ```
