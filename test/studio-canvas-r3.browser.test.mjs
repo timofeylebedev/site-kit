@@ -3,7 +3,8 @@
 // objects that move and resize, pages are listed and arranged, the tools draw, the menus act.
 import { test, describe, before, after } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, readdirSync } from "node:fs";
+import { existsSync, readdirSync, mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { on } from "./studio-harness.mjs";
 import { openCanvas } from "./studio-canvas-harness.mjs";
@@ -356,16 +357,58 @@ describe("the canvas", { skip: !on && "set SITE_KIT_BROWSER=1" }, () => {
     assert.deepEqual(s.changed(), [], "the site's own files untouched");
   });
 
-  test("the project menu: this site, and «Add a site…» in the studio's own dialog (11)", async () => {
-    await s.page.click("#project-btn");
-    await s.page.waitForSelector("#ctx-menu:not([hidden]) button");
-    const items = await s.menu();
-    assert.ok(items.some((x) => x[0] === "Add a site…"), JSON.stringify(items));
-    await s.page.evaluate(() => [...document.querySelectorAll("#ctx-menu button")].find((b) => /Add a site/.test(b.textContent)).click());
-    await s.page.waitForSelector("#pj-root");
-    assert.equal(await s.page.evaluate(() => document.activeElement.id), "pj-root");
-    await s.press("Escape");
-    assert.equal(await s.page.locator("#pj-root").count(), 0);
+  test("the project menu (11, 19): this site checked; «Add a site…» in the studio's own dialog; another site listed, opened and removed (§20)", async () => {
+    // a second site: an adapter, node_modules/vite, and a `studio` script standing in for its studio
+    const other = mkdtempSync(join(tmpdir(), "kit-other-site-"));
+    mkdirSync(join(other, "node_modules/vite"), { recursive: true });
+    writeFileSync(join(other, "site-kit.config.mjs"), `export default { name: "Other", checks: { pages: [{ path: "" }], sizes: [{ w: 390, h: 844 }] } };\n`);
+    writeFileSync(join(other, "studio.mjs"), `import http from "node:http";\nconst s = http.createServer((q, r) => { r.setHeader("content-type", "text/html"); r.end("<!doctype html><title>Other studio</title><p>the other site's studio"); });\ns.listen(0, "127.0.0.1", () => console.log("The studio: http://127.0.0.1:" + s.address().port + "/__studio/"));\n`);
+    writeFileSync(join(other, "package.json"), JSON.stringify({ name: "other", private: true, scripts: { studio: "node studio.mjs" } }));
+    const runs = () => { try { return JSON.parse(readFileSync(join(process.env.SITE_KIT_HOME, "studio/running.json"), "utf8")); } catch { return {}; } };
+    try {
+      await s.page.click("#project-btn");
+      await s.page.waitForSelector("#ctx-menu:not([hidden]) button");
+      let items = await s.page.evaluate(() => [...document.querySelectorAll("#ctx-menu button")].map((b) => ({ label: b.querySelector(".lbl").textContent, checked: b.querySelector(".check")?.textContent || "", aside: !!b.querySelector(".aside") })));
+      const site = await s.page.evaluate(() => window.__studio.app.state.site);
+      assert.deepEqual(items.find((x) => x.checked === "✓")?.label, site, JSON.stringify(items));
+      assert.equal(items.find((x) => x.checked === "✓").aside, false, "the site open now cannot be removed");
+      // «Add a site…»: a folder that is not a site is refused in the dialog; the other site is added
+      await s.page.evaluate(() => [...document.querySelectorAll("#ctx-menu button")].find((b) => /Add a site/.test(b.textContent)).click());
+      await s.page.waitForSelector("#pj-root");
+      assert.equal(await s.page.evaluate(() => document.activeElement.id), "pj-root", "the field has the focus");
+      await s.page.fill("#pj-root", tmpdir());
+      await s.press("Enter");
+      await s.page.waitForFunction(() => /site-kit\.config|not a site|no /i.test(document.getElementById("pj-msg")?.textContent || ""));
+      await s.page.fill("#pj-root", other);
+      await s.page.fill("#pj-name", "Other");
+      await s.press("Enter");
+      await s.page.waitForSelector("#pj-root", { state: "detached" });
+      await s.page.click("#project-btn");
+      await s.page.waitForSelector("#ctx-menu:not([hidden]) button");
+      items = await s.page.evaluate(() => [...document.querySelectorAll("#ctx-menu button")].map((b) => ({ label: b.querySelector(".lbl").textContent, hint: b.querySelector("i")?.textContent || "", aside: !!b.querySelector(".aside") })));
+      const it = items.find((x) => x.label === "Other");
+      assert.ok(it, JSON.stringify(items));
+      assert.deepEqual([it.hint, it.aside], ["starts its studio", true]);
+      // its × (shown on hover) takes it off the list
+      const row = s.page.locator("#ctx-menu button", { hasText: "Other" });
+      await row.hover();
+      assert.equal(await row.locator(".aside").evaluate((n) => getComputedStyle(n).visibility), "visible");
+      await row.locator(".aside").click();
+      await s.until(async () => !(await s.page.evaluate(async () => (await (await fetch(window.__studio.app.route + "api/projects")).json()).projects.some((p) => p.name === "Other"))), { what: "removed" });
+      // added again and opened: its studio is started, the page goes there
+      await s.page.evaluate(async (root) => fetch(window.__studio.app.route + "api/projects/add", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ root, name: "Other" }) }), other);
+      await s.page.click("#project-btn");
+      await s.page.waitForSelector("#ctx-menu:not([hidden]) button");
+      await s.page.locator("#ctx-menu button", { hasText: "Other" }).click();
+      await s.page.waitForURL(/\/__studio\/$/, { timeout: 60000, waitUntil: "load" }).catch(() => {});
+      await s.page.waitForFunction(() => document.title === "Other studio", null, { timeout: 60000 });
+      assert.match(s.page.url(), /^http:\/\/127\.0\.0\.1:\d+\/__studio\/$/);
+    } finally {
+      for (const [root, r] of Object.entries(runs())) if (root.includes("kit-other-site-") && r.pid) { try { process.kill(-r.pid, "SIGKILL"); } catch {} try { process.kill(r.pid, "SIGKILL"); } catch {} }
+      rmSync(other, { recursive: true, force: true });
+      await s.open("");
+      await s.until(async () => (await s.state()).page?.id === "site-home", { what: "back on the canvas" });
+    }
   });
 
   test("the temporary board (?board=default) is never saved: moving round it writes no canvas file", async () => {
@@ -381,5 +424,65 @@ describe("the canvas", { skip: !on && "set SITE_KIT_BROWSER=1" }, () => {
     await s.press("Escape");
     await sleep(400);
     assert.deepEqual(files(), before);
+  });
+
+  test("an arrow's label (§10, comment 48): small mono type at its middle, on the canvas's ground, moving with it", async () => {
+    await s.open("");
+    await s.until(async () => (await s.state()).page?.id === "site-home", { what: "the canvas again" });
+    const all = (await s.state()).objects, left = Math.min(...all.map((o) => o.x)) - 600, top = Math.min(...all.map((o) => o.y));
+    const r = { id: "o-labtest1", type: "rect", x: left, y: top, w: 100, h: 60, fill: "#d9d9d9", z: 50 };
+    const a = { id: "o-labtest2", type: "arrow", x: 0, y: 0, w: 1, h: 1, points: [[0, 0], [1, 1]], from: { id: r.id }, to: { id: "site-home--390x844" }, label: "opens", z: 51 };
+    await s.page.evaluate(([r, a]) => window.__studio.canvas.commit([{ put: r }, { put: a }], "Arrow with a label"), [r, a]);
+    await s.zoomTo([r.id, "site-home--390x844"], 80);
+    await sleep(200);
+    const look = () => s.page.evaluate((id) => {
+      const t = document.querySelector(`[data-obj="${id}"] text.a-label`), line = document.querySelector(`[data-obj="${id}"] path`);
+      const tb = t.getBoundingClientRect(), d = line.getAttribute("d").match(/-?[\d.]+/g).map(Number), m = line.getScreenCTM();
+      const mid = new DOMPoint((d[0] + d[2]) / 2, (d[1] + d[3]) / 2).matrixTransform(m);
+      const cs = getComputedStyle(t);
+      return { text: t.textContent, cx: tb.left + tb.width / 2, cy: tb.top + tb.height / 2, mx: mid.x, my: mid.y, font: cs.fontFamily, size: parseFloat(cs.fontSize), stroke: cs.stroke, ground: getComputedStyle(document.querySelector("#canvas")).backgroundColor, order: cs.paintOrder };
+    }, a.id);
+    const l0 = await look();
+    assert.equal(l0.text, "opens");
+    assert.ok(Math.abs(l0.cx - l0.mx) < 2 && Math.abs(l0.cy - l0.my) < 3, `centred on the arrow: ${JSON.stringify(l0)}`);
+    assert.match(l0.font, /mono|Menlo|Consolas/i);
+    assert.ok(l0.size <= 13);
+    assert.equal(l0.stroke, l0.ground, "on the canvas's ground");
+    assert.match(l0.order, /^stroke/);
+    // the rectangle moves: the arrow's end and its label go with it
+    await s.page.evaluate((id) => window.__studio.canvas.set(id, { y: window.__studio.canvas.byId(id).y + 300 }), r.id);
+    await sleep(150);
+    const l1 = await look();
+    assert.ok(Math.abs(l1.cx - l1.mx) < 2 && Math.abs(l1.cy - l1.my) < 3 && Math.abs(l1.cy - l0.cy) > 10, JSON.stringify({ l0, l1 }));
+    await s.page.evaluate((ids) => window.__studio.canvas.remove(ids), [r.id, a.id]);
+  });
+
+  test("an asset dragged from the panels (application/x-sk-asset): on the empty canvas a loose element, on a frame an insert (§13)", async () => {
+    const all = (await s.state()).objects, left = Math.min(...all.map((o) => o.x)), top = Math.min(...all.map((o) => o.y));
+    await s.zoomTo(["site-home--390x844"], 200);
+    await sleep(200);
+    const asset = { kind: "component", id: "button", name: "Button", html: '<a class="btn">Каталог</a>', page: "" };
+    const drop = (x, y) => s.page.evaluate(([x, y, asset]) => {
+      const dt = new DataTransfer(); dt.setData("application/x-sk-asset", JSON.stringify(asset));
+      const cv = document.getElementById("canvas"), at = { clientX: x, clientY: y, bubbles: true, cancelable: true, dataTransfer: dt };
+      cv.dispatchEvent(new DragEvent("dragenter", at)); const over = !cv.dispatchEvent(new DragEvent("dragover", at)); cv.dispatchEvent(new DragEvent("drop", at));
+      return over;
+    }, [x, y, asset]);
+    const e = await s.emptyNear(left - 150, top + 100);
+    assert.equal(await drop(e.x, e.y), true, "the canvas takes the drag");
+    const st = await s.waitObjects((o) => o.some((x) => x.type === "element" && x.src?.from === "component:button"), "a loose element");
+    const el = st.objects.find((x) => x.src?.from === "component:button");
+    assert.equal(el.src.page, "");
+    assert.match(el.src.html, /class="btn"/);
+    const ops0 = s.prototype().ops.length;
+    const f = await s.pointOf({ page: "", w: 390, kind: "frame" }, "main, body", { inside: true, at: [0.5, 0.3] }).catch(async () => { const o = all.find((x) => x.id === "site-home--390x844"); return s.screenOf(o.x + 195, o.y + 250); });
+    await drop(f.x, f.y);
+    await s.until(() => s.prototype().ops.length === ops0 + 1, { what: "the insert" });
+    const op = s.prototype().ops.at(-1);
+    assert.equal(op.op, "insert");
+    assert.match(op.html, /class="btn"/);
+    await s.page.evaluate(() => window.__studio.app.undo("undo"));
+    await s.until(() => s.prototype().ops.length === ops0, { what: "undone" });
+    await s.page.evaluate((id) => window.__studio.canvas.remove([id]), el.id);
   });
 });

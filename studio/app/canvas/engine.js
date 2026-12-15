@@ -427,10 +427,16 @@ export function createEngine(canvas, world, labels) {
     const d = clamp(dy * (mode === 1 ? 16 : 1), -24, 24);
     zoomAt(view.k * Math.exp(-d * 0.0105), cx, cy);
   }
+  // what floats over the canvas at its bottom (the tool bar): a fit keeps clear of it, as Figma's does
+  function bottomInset(r, pad) {
+    const bar = canvas.querySelector(".toolbar");
+    const t = bar && bar.offsetParent && bar.getBoundingClientRect();
+    return t && t.height ? Math.max(pad, r.bottom - t.top + 12) : pad;
+  }
   function zoomToFrames(list, pad = 56) {
-    const b = bounds(list.filter((f) => !f.hidden)), r = canvas.getBoundingClientRect();
-    const k = clamp(Math.min((r.width - 2 * pad) / b.w, (r.height - 2 * pad) / b.h), 0.004, 4);
-    view.k = k; view.tx = (r.width - b.w * k) / 2 - b.x * k; view.ty = (r.height - b.h * k) / 2 - b.y * k;
+    const b = bounds(list.filter((f) => !f.hidden)), r = canvas.getBoundingClientRect(), bottom = bottomInset(r, pad);
+    const k = clamp(Math.min((r.width - 2 * pad) / b.w, (r.height - pad - bottom) / b.h), 0.004, 4);
+    view.k = k; view.tx = (r.width - b.w * k) / 2 - b.x * k; view.ty = pad + (r.height - pad - bottom - b.h * k) / 2 - b.y * k;
     apply();
   }
   const fit = () => zoomToFrames(frames);

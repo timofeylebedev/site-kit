@@ -24,14 +24,15 @@ export const keyLabel = (combo) => {
 let openMenu = null;
 /**
  * dropdown(at, items, { el, onClose, label }): at = a button (opens under it) or { x, y } (opens there).
- * items: [{ label, key?, run?, disabled?, checked?, hint? } | "-" | { heading }]
+ * items: [{ label, key?, run?, disabled?, checked?, hint?, aside? } | "-" | { heading }]; aside: { label, run }, a second
+ * action of the item (a × shown while the item is hovered or focused)
  */
 export function dropdown(at, items, { el = document.getElementById("ctx-menu"), onClose, label = "Menu" } = {}) {
   closeMenu();
   const list = items.filter((x, i, a) => !(x === "-" && (i === 0 || a[i - 1] === "-" || i === a.length - 1)));
   el.setAttribute("aria-label", label);
   el.innerHTML = list.map((x, i) => x === "-" ? `<hr>` : x.heading ? `<h4>${esc(x.heading)}</h4>`
-    : `<button type="button" role="menuitem" data-i="${i}"${x.disabled ? " disabled aria-disabled=\"true\"" : ""}>${x.checked != null ? `<span class="check">${x.checked ? "✓" : ""}</span>` : ""}<span class="lbl">${esc(x.label)}</span>${x.hint ? `<i>${esc(x.hint)}</i>` : ""}<span class="k">${esc(x.key ? keyLabel(x.key) : x.keyText || "")}</span></button>`).join("");
+    : `<button type="button" role="menuitem" data-i="${i}"${x.disabled ? " disabled aria-disabled=\"true\"" : ""}>${x.checked != null ? `<span class="check">${x.checked ? "✓" : ""}</span>` : ""}<span class="lbl">${esc(x.label)}</span>${x.hint ? `<i>${esc(x.hint)}</i>` : ""}<span class="k">${esc(x.key ? keyLabel(x.key) : x.keyText || "")}</span>${x.aside ? `<span class="aside" role="button" tabindex="-1" data-aside="${i}" title="${esc(x.aside.label)}" aria-label="${esc(x.aside.label)}">×</span>` : ""}</button>`).join("");
   el.hidden = false;
   const r = at instanceof Element ? at.getBoundingClientRect() : null;
   const x = r ? r.left : at.x, y = r ? r.bottom + 6 : at.y;
@@ -53,6 +54,8 @@ export function dropdown(at, items, { el = document.getElementById("ctx-menu"), 
     if (e.key === "Tab") { e.preventDefault(); close(); }
   };
   el.onclick = (e) => {
+    const a = e.target.closest("[data-aside]");
+    if (a) { e.stopPropagation(); const it = list[+a.dataset.aside]; close(); try { it.aside.run(); } catch (err) { console.error(err); toast(`${it.aside.label}: ${err.message}`, { kind: "err" }); } return; }
     const b = e.target.closest("button[data-i]"); if (!b || b.disabled) return;
     const it = list[+b.dataset.i]; close();
     try { it.run?.(); } catch (err) { console.error(err); toast(`${it.label}: ${err.message}`, { kind: "err" }); }

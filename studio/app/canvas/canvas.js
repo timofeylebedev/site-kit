@@ -88,6 +88,13 @@ export function createCanvas(board) {
     drawSel();
     emit("canvas-objects", { page: C.page.id, ids: C.objects.map((o) => o.id) });
   }
+  // the temporary board (?board=, the hover check) shows round 2's frames only: the canvas page's drawings leave the
+  // world while it is open, and come back with the page
+  on("board-mode", (m) => {
+    if (m === "canvas") return;
+    for (const el of els.values()) el.remove();
+    els.clear(); C.selected = []; drawSel();
+  });
   function drawArrowsTied() { for (const o of C.objects) if ((o.from || o.to) && els.get(o.id)) drawObject(els.get(o.id), o, drawCtx); }
   function markFrames() { for (const f of E.frames()) { const on = C.selected.includes(f.id); if (f.sel !== on) { f.sel = on; E.drawLabel(f); } } }
 
