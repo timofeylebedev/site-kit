@@ -12,7 +12,7 @@
 //
 // window.__skProto = { apply(payload), preview(spec), endPreview(), applied(), payload() } — the studio calls these in
 // its frames for instant feedback while a value is scrubbed, before the server has written anything.
-/* global ATTR, find, anchorOf, stampPlaces */
+/* global ATTR, find, anchorOf, stampPlaces, looseStart */
 (function () {
   if (window.__skProto) return;
   const doc = document;
@@ -223,6 +223,9 @@
   window.__skProto = { apply, preview, endPreview: () => endPreview(false), applied: () => applied.map((a) => ({ id: a.id, ok: !!a.undo })), payload: () => payload, anchorOf, find, hold };
   const result = apply();
   if (result.missed && result.missed.length) console.warn(`studio: ${result.missed.length} change(s) of the prototype found no element here`, result.missed);
+  // a loose element (§15): the page as it is, then its one element alone in the frame (applier-loose.js)
+  const looseId = params.get("sk-loose");
+  if (looseId && typeof looseStart === "function") looseStart(doc, window, looseId, ROUTE).catch((e) => console.warn("studio: the loose element could not be shown", e));
 
   // ── live: Vite's socket says the prototype changed, or a stylesheet was swapped (component patches go again) ──
   let fetching = 0;

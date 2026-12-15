@@ -453,8 +453,9 @@ and moves it into a **shell**: a copy of each of its ancestors (the same tag, cl
 `lang`, `dir`) with their box neutralised (`display: block; margin: 0; padding: 0; border: 0; width: auto; height:
 auto; min-height: 0; max-width: none; position: static; grid and flex reset`), so the grounds' colours and the
 container queries of its `.col` still apply, at the frame's width. Everything else in `<body>` is removed. The frame's
-height follows the shell's (`postMessage({ type: "sk-loose-size", h })` to the studio). The payload says
-`loose: { id, anchor, html }`.
+height follows the shell's (`postMessage({ type: "sk-loose-size", id, h })` to the studio). The frame reads its object
+from `GET canvas/object?id=` (§11). An anchor that finds nothing falls back to `src.html` (put in the page's column);
+an object that is gone says so in the frame. (`studio/app/applier-loose.js`.)
 
 Dragging a loose element into a frame is a `structure` `insert` op (§3) with its `html` and `from: anchor`, on the
 frame's page at the drop's place (the insertion line of round 2's structure part). The object is removed in the same
