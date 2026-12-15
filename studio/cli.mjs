@@ -9,18 +9,29 @@
 // The dev server: --url, else a running one found at the usual addresses (it answers the studio's api/state), else
 // one started here for the run (the site's own Vite, with its own vite.config; run the site's predev step first if
 // its pages are generated, as qq's are: `npm run predev`).
-import { mkdirSync, writeFileSync, rmSync, existsSync, readFileSync } from "node:fs";
+import { mkdirSync, writeFileSync, rmSync, existsSync, readFileSync, realpathSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { join, resolve } from "node:path";
 import { createRequire } from "node:module";
 import { options, NeedError } from "../lib/config.mjs";
 import { settingsOf, boardsOf, boardOf, ROUTE, SLUG } from "./settings.mjs";
 import { createShooter } from "./shooter.mjs";
+import { homeDir } from "./projects.mjs";
 
 const USAGE = `site-kit ${SLUG} shoot [board] [--selector <css>] [--page <path|draft:id>] [--url <dev server>] [--out <dir>] [--dpr <n>] [--full]
   every frame of a board (design/boards/<board>.json; default: the adapter's studio.board) as PNGs`;
 
 const slugOf = (page) => (page.replace(/\/$/, "").replace(/[^a-z0-9]+/gi, "-") || "home").toLowerCase();
+
+/** where this site's studio may be answering: the address it recorded when it started (~/.site-kit/studio/running.json),
+ *  then every port the start may take (5173 and the nine after it) */
+export function studioUrls(root) {
+  const out = [];
+  try { const all = JSON.parse(readFileSync(join(homeDir(), "running.json"), "utf8")); let r = resolve(root); try { r = realpathSync(r); } catch {} if (all[r]?.url) out.push(all[r].url.replace(/__studio\/?$/, "")); } catch {}
+  for (let p = 5173; p < 5183; p++) out.push(`http://localhost:${p}/`);
+  out.push("http://127.0.0.1:5173/");
+  return [...new Set(out)];
+}
 
 export async function findServer(urls) {
   for (const u of urls) {

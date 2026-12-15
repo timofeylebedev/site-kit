@@ -332,7 +332,7 @@ writes its page file and all its frames (with their fixed ids), then the change.
 longer in the adapter stays and says so.
 
 The store (`studio/canvas/store.mjs`, Node only; the server and the CLI): `pages()`, `page(id) → { page, objects }`,
-`apply(ops, { by, label }) → { ok, changed: [files], objects }`, `newId(type)`. Each object and page is its own file,
+`apply(ops, { by, label }) → { ok, error?, changed: [{ file, before, after }] (the step), written: [files], made: [files], pages: [ids], ids: [object ids] }`, `newId(type)`. Each object and page is its own file,
 written atomically (a temporary name that does not end in `.json`, then a rename). A file that does not parse is
 listed with its error and left alone.
 
@@ -344,8 +344,8 @@ Routes (`studio/routes/canvas.mjs`):
 |---|---|
 | `GET canvas` | `{ pages: [CanvasPage + { count, virtual }], gen }` |
 | `GET canvas/page?id=` | `{ page, objects: [Obj] }` (a virtual page: its default frames) |
-| `POST canvas/ops` `{ ops: [CanvasOp], label, by? }` | one undo step; `{ ok, objects, pages, gen }` |
-| `POST canvas/asset` `{ name, type, data: "<base64>" }` | an image or a video into `canvas/assets/`; `{ src }` (10 MB at most) |
+| `POST canvas/ops` `{ ops: [CanvasOp], label, by? }` | one undo step; `{ ok, pages, ids, gen, history }` (the pages and objects it touched) |
+| `POST canvas/asset` `{ name, data: "<base64>" }` | an image or a video into `canvas/assets/` (its kind from the name's extension); `{ src }` (10 MB at most; a larger body is answered 413) |
 | `GET canvas/free/<id>` | a free object's page, for its sandboxed iframe (CSP: no network but the site's origin) |
 
 ```js
@@ -366,8 +366,9 @@ Every step is `{ label, by, files: [{ file, before, after }] }` (per-object file
 the prototype also keeps what it did as ops (`added`, `removed`), so it is undone by doing the opposite to the file
 as it is now, not by putting back an old text: an agent's op written after Tim's never makes his step «changed on
 disk». ⌘Z in the studio undoes the latest step by `studio` (Tim's) that can still be undone, and leaves Claude's alone
-(Figma's rule: you undo your own). A step whose other files changed since is skipped with a note, never written
-over. When git's HEAD moves (a checkout, a pull), the server drops the steps of files the move changed, silently, and
+(Figma's rule: you undo your own). A step whose files changed on disk since is dropped from the journal, never written over: that ⌘Z answers
+«<file> changed on disk since «<label>»; that step is dropped (git has the rest)», and the next ⌘Z undoes the step
+before it. When git's HEAD moves (a checkout, a pull), the server drops the steps of files the move changed, silently, and
 the next ⌘Z says so once.
 
 ## 13. The canvas on the page (changes §8's board)
@@ -528,8 +529,9 @@ A builder who needs a change in a file another owns asks the lead, who changes t
 
 The studio lives in each site's own dev server. The person's sites are listed in `~/.site-kit/studio/projects.json`
 (`{ projects: [{ id, name, root }] }`, added by hand in the studio or with `site-kit studio projects add <folder>`), and
-the dev servers the studio started or found in `~/.site-kit/studio/running.json` (`{ <root>: { pid, port, url, kit,
-started } }`, each checked alive before use).
+the dev servers the studio started or found in `~/.site-kit/studio/running.json` (`{ <root>: { pid, port, url,
+started } }`, each checked alive before use). The CLI's commands find this site's studio at the `url` recorded there,
+then on ports 5173–5182 (the start's range), unless `--url` or `SITE_KIT_STUDIO_URL` names it.
 
 ```
 GET  projects            { current: id, projects: [{ id, name, root, running: url | null, ok, why? }] }

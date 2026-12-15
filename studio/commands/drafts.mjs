@@ -12,6 +12,7 @@
 // Flags: --name <name>, --section <selector>, --by <who> (default claude), --url <dev server>, --json.
 import { settingsOf, ROUTE, SLUG } from "../settings.mjs";
 import { draftsStore, viteRootOf, normPage, looksLikeSelector } from "../drafts.mjs";
+import { studioUrls } from "../cli.mjs";
 
 const USAGE = `site-kit ${SLUG} option <page> [section] [name]   an option of a page or of one section (a CSS selector)
 site-kit ${SLUG} draft <page> [name]               a draft of a whole page
@@ -34,8 +35,8 @@ function parseArgs(args) {
 }
 
 /** the running dev server, if there is one (the studio answers at its address): for the address to print */
-async function serverOf(url) {
-  const urls = url ? [url] : ["http://localhost:5173/", "http://localhost:5174/", "http://localhost:5175/", "http://127.0.0.1:5173/"];
+async function serverOf(url, root) {
+  const urls = url ? [url] : studioUrls(root);
   for (const u of urls) {
     try { const r = await fetch(new URL(ROUTE + "api/state", u.replace(/\/?$/, "/")), { signal: AbortSignal.timeout(1200) }); if (r.ok) return u.replace(/\/?$/, "/"); } catch {}
   }
@@ -59,7 +60,7 @@ export async function run(sub, args, cfg) {
     if (flags.json) { console.log(JSON.stringify(d, null, 2)); return 0; }
     const folder = rel(`${store.dir}/${d.id}`);
     const main = d.files.includes("section.html") ? "section.html" : "index.html";
-    const at = await serverOf(typeof flags.url === "string" ? flags.url : null);
+    const at = await serverOf(typeof flags.url === "string" ? flags.url : null, cfg.root);
     console.log(d.kind === "page" ? `${SLUG} ${sub}: a new page «${d.name}» at ${d.page} (the layout of ${label(d.from || "")})` : `${SLUG} ${sub}: ${d.kind} «${d.name}» of ${label(d.page)}${d.section ? ` (the section ${d.section.path})` : ""}`);
     console.log(`  folder   ${folder}/`);
     console.log(`  edit     ${folder}/${main}${d.kind === "option" && d.section ? " (only this section; the rest of the page stays the site's own)" : ""}`);

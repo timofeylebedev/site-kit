@@ -8,6 +8,7 @@ import { readFileSync, existsSync, writeFileSync, mkdirSync } from "node:fs";
 import { resolve, basename, dirname } from "node:path";
 import { SLUG, settingsOf, ROUTE } from "../settings.mjs";
 import { createCanvas, newId, GAP } from "../canvas/store.mjs";
+import { studioUrls } from "../cli.mjs";
 
 const USAGE = `site-kit ${SLUG} canvas pages                                 the canvas pages (the site's own, virtual until changed, and Tim's)
 site-kit ${SLUG} canvas page new "<name>" [--after <page id>]  a page of one's own; prints its id
@@ -27,7 +28,7 @@ site-kit ${SLUG} canvas rm <id> …
 site-kit ${SLUG} canvas shot <page id> [--out <file.png>] [--w 1600 --h 1000]   a picture of the page as the studio draws it,
                  fitted, without panels (needs the studio running); prints the file (default .site-kit/${SLUG}/shots/)
   --comment <id> on add, note, frame: made for that comment (it says so, and sits by the comment's pin on the canvas)
-  options: --url <dev server> (else a running one of this site on 5173–5178, else the folder; \`pages\` says which),
+  options: --url <dev server> (else the running studio of this site (the address it recorded, or 5173–5182), else the folder; \`pages\` says which),
            --by Claude|Tim (default Claude), --json
   colours: text and arrows #e8e8ea, rect fill #d9d9d9, notes yellow (--color for another), on the canvas's dark ground`;
 
@@ -89,7 +90,7 @@ const read = (f) => (f === "-" ? readFileSync(0, "utf8") : readFileSync(resolve(
 
 /** a running dev server of this site (its studio answers and names this root), or null */
 async function serverOf(S, url) {
-  const urls = url ? [url] : (process.env.SITE_KIT_STUDIO_URL ? [process.env.SITE_KIT_STUDIO_URL] : [5173, 5174, 5175, 5176, 5177, 5178].map((p) => `http://localhost:${p}/`));
+  const urls = url ? [url] : (process.env.SITE_KIT_STUDIO_URL ? [process.env.SITE_KIT_STUDIO_URL] : studioUrls(S.root));
   for (const u0 of urls) {
     const u = u0.replace(/\/?$/, "/");
     try {

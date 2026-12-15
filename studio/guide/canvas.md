@@ -20,7 +20,7 @@ to explain or to show. All of it is **beside** the site, never in it.
 
 Run them in the site's folder. With the site's dev server running (the person's `npm run studio`), they go through it
 and the open canvas shows each change at once; without it, they write the folder and the canvas picks it up when it
-starts. They find a running studio of this site on ports 5173–5178 by themselves; on another port, name it with
+starts. They find a running studio of this site by themselves (the address it recorded, or ports 5173–5182); on another port, name it with
 `--url http://localhost:<port>/` (on every command, or once as `SITE_KIT_STUDIO_URL`). `canvas pages` ends with which
 it used: «(through the studio at …)» or «(no dev server … read from …)». `npx site-kit studio canvas --help` lists
 every option.

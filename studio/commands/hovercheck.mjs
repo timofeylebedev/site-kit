@@ -4,7 +4,7 @@
 // scrolling: the outline must land on it (studio/hovercheck.mjs says how it is judged). Exit 1 on any failure.
 import { options } from "../../lib/config.mjs";
 import { SLUG } from "../settings.mjs";
-import { findServer, startVite } from "../cli.mjs";
+import { findServer, startVite, studioUrls } from "../cli.mjs";
 import { hovercheck, parsePages, parseSizes, outDir } from "../hovercheck.mjs";
 
 const USAGE = `site-kit ${SLUG} hovercheck [--url <dev server>] [--pages home,catalog/] [--sizes 390x844,1440x900] [--out <dir>] [--steps <n>] [--no-click] [--no-deep]
@@ -14,7 +14,7 @@ export async function run(sub, args, cfg) {
   if (args.includes("--help")) { console.log(USAGE); return 0; }
   const opt = options(args, ["url", "pages", "sizes", "out", "steps", "wheel"]);
   let url = typeof opt("url") === "string" ? opt("url").replace(/\/?$/, "/") : null, own = null;
-  if (!url) url = await findServer(["http://localhost:5173/", "http://localhost:5174/", "http://127.0.0.1:5173/"]);
+  if (!url) url = await findServer(studioUrls(cfg.root));
   if (!url) { own = await startVite(cfg.root); url = own.url; console.log(`${SLUG} hovercheck: started the dev server at ${url}`); }
   else console.log(`${SLUG} hovercheck: the dev server at ${url}`);
   const out = outDir(cfg, opt("out"));

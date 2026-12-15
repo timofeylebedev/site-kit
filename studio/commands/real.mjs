@@ -13,7 +13,7 @@ import { readFileSync, existsSync } from "node:fs";
 import { resolve } from "node:path";
 import { options, NeedError } from "../../lib/config.mjs";
 import { settingsOf, ROUTE, SLUG } from "../settings.mjs";
-import { findServer, startVite } from "../cli.mjs";
+import { findServer, startVite, studioUrls } from "../cli.mjs";
 import { plan, keptOptions } from "../proto/real.mjs";
 
 const USAGE = `site-kit ${SLUG} real [--plan] [ids…] [--url <dev server>] [--json]
@@ -26,7 +26,7 @@ const URLS = ["http://localhost:5173/", "http://localhost:5174/", "http://127.0.
 async function server(cfg, opt) {
   const given = typeof opt("url") === "string" ? opt("url") : process.env.SITE_KIT_STUDIO_URL || null;
   if (given) return { url: given.replace(/\/?$/, "/"), close: async () => {} };
-  const url = await findServer(URLS);
+  const url = await findServer([...studioUrls(cfg.root), ...URLS]);
   if (url) return { url, close: async () => {} };
   const own = await startVite(cfg.root);
   console.error(`${SLUG} real: started the dev server at ${own.url}`);

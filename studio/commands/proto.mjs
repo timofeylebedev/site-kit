@@ -17,7 +17,7 @@ import { join } from "node:path";
 import { settingsOf, SLUG } from "../settings.mjs";
 import { indexCss, locate } from "../cssindex.mjs";
 import { rolesOf, cssVarOf, ladderOf } from "../../scale/scale.js";
-import { findServer, startVite } from "../cli.mjs";
+import { findServer, startVite, studioUrls } from "../cli.mjs";
 
 const USAGE = `site-kit ${SLUG} proto [--json]                     the prototype's ops
 site-kit ${SLUG} proto remove <o-id> …              take ops out          site-kit ${SLUG} proto clear   all of it
@@ -84,7 +84,7 @@ function cssFiles(S) {
 
 async function server(cfg, opt) {
   let url = typeof opt.url === "string" ? opt.url.replace(/\/?$/, "/") : null, own = null;
-  if (!url) url = await findServer(["http://localhost:5173/", "http://localhost:5174/", "http://127.0.0.1:5173/"]);
+  if (!url) url = await findServer(studioUrls(cfg.root));
   if (!url) { own = await startVite(cfg.root); url = own.url; }
   return { url, close: async () => own && own.close() };
 }
