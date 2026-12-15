@@ -129,4 +129,32 @@ describe("round 3's panels on the test site", { skip }, () => {
     assert.deepEqual(s.changed(), [], "the site's code is untouched");
     assert.deepEqual(s.errors, []);
   });
+
+  test("Inspect says where each value comes from (41): a token through a component, this page's change; no native colour picker", async () => {
+    await s.clickIn(HOME, ".btn", { index: 0 });
+    await s.page.click('#side-tabs [data-id="inspect"]');
+    await s.waitPanel(/btn/);
+    const vals = () => s.page.evaluate(() => Object.fromEntries([...document.querySelectorAll(".ix-val")].map((v) => [v.dataset.prop, { kind: v.dataset.kind, text: v.querySelector(".ix-vs").innerText.replace(/\s+/g, " ").trim(), title: v.querySelector(".ix-chip").title }])));
+    await s.page.waitForFunction(() => document.querySelector('.ix-val[data-prop="padding"] a.src'), null, { timeout: 8000 });
+    let v = await vals();
+    assert.equal(v.padding.kind, "token");
+    assert.match(v.padding.text, /token block\/pad/);
+    assert.match(v.padding.title, /component btn/);
+    assert.match(v.padding.text, /btn\.css:\d+/, "with the rule's file and line");
+    assert.equal(v["font-size"].kind, "token", "a type role, in the font shorthand of the component");
+    assert.match(v["font-size"].text, /token type\/control/);
+    assert.equal(v["text-transform"], undefined);
+    assert.equal(await s.page.locator('#side input[type="color"]').count(), 0, "the colour tokens' picker is the studio's own");
+    // a change on this page: the background is the prototype's
+    await s.page.click('#side-tabs [data-id="design"]');
+    await s.page.click('.dz [data-f="background-color"] .dz-cbtn');
+    await s.page.click('.dz-sw[data-name="lavender"]');
+    await waitOps(1);
+    await s.page.click('#side-tabs [data-id="inspect"]');
+    await s.page.waitForFunction(() => document.querySelector('.ix-val[data-prop="background"]')?.dataset.kind === "change", null, { timeout: 8000 });
+    v = await vals();
+    assert.match(v.background.text, /this page's change/);
+    await undoAll();
+    await s.page.click('#side-tabs [data-id="design"]');
+  });
 });
