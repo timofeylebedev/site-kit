@@ -24,7 +24,7 @@
 //     in the future, or one an install that hangs keeps touching, stops every install until it is removed.
 import { createRequire } from "node:module";
 import { execFileSync } from "node:child_process";
-import { accessSync, constants, existsSync, readFileSync, readdirSync, statSync } from "node:fs";
+import { accessSync, constants, existsSync, readFileSync, readdirSync, readlinkSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, isAbsolute, join, resolve } from "node:path";
 
@@ -84,6 +84,40 @@ function installers() {
       .map(([, pid, command]) => ({ pid: +pid, command }))
       .filter((p) => p.pid !== process.pid && INSTALLER.test(p.command));
   } catch { return []; }
+}
+
+// An install belongs to a lock only if it installs into that lock's folder: its own environment (PLAYWRIGHT_BROWSERS_PATH
+// and the rest registryDir reads) and its own folder say where. Another site's install, into another folder, is never
+// stopped (round 3: a test of the start stopped installs it did not start). An install whose environment cannot be
+// read (another user's) belongs only when it runs inside the site's folder.
+function envOf(pid) {
+  if (process.platform === "linux") {
+    try { return Object.fromEntries(readFileSync(`/proc/${pid}/environ`, "utf8").split("\0").filter(Boolean).map((x) => { const i = x.indexOf("="); return [x.slice(0, i), x.slice(i + 1)]; })); } catch { return null; }
+  }
+  if (process.platform === "darwin") {
+    try {
+      // ps -E prints the environment after the command, for one's own processes only (PATH is always in it)
+      const out = execFileSync("ps", ["-wwE", "-o", "command=", "-p", String(pid)], { encoding: "utf8", timeout: 2000, stdio: ["ignore", "pipe", "ignore"] });
+      if (!/(?:^|\s)PATH=/.test(out)) return null;
+      const env = {};
+      for (const m of out.matchAll(/(?:^|\s)([A-Za-z_][A-Za-z0-9_]*)=(\S*)/g)) env[m[1]] = m[2];
+      return env;
+    } catch { return null; }
+  }
+  return null;
+}
+function cwdOf(pid) {
+  if (process.platform === "linux") { try { return readlinkSync(`/proc/${pid}/cwd`); } catch { return null; } }
+  try { return execFileSync("lsof", ["-a", "-p", String(pid), "-d", "cwd", "-Fn"], { encoding: "utf8", timeout: 2000, stdio: ["ignore", "pipe", "ignore"] }).split("\n").find((l) => l.startsWith("n"))?.slice(1) || null; } catch { return null; }
+}
+/** the installs running now that install into `dir` (the lock's folder) for the site at `root` */
+export function installersInto(dir, { root, platform = process.platform, home = homedir(), core = null, list = installers, env = envOf, cwd = cwdOf } = {}) {
+  return list().filter((p) => {
+    const e = env(p.pid), c = cwd(p.pid);
+    if (!e) return !!(c && root && (resolve(c) + "/").startsWith(resolve(root) + "/"));
+    const d = registryDir({ env: e, platform, home: e.HOME || home, core, cwd: c || "/" }).dir;
+    return !!d && resolve(d) === resolve(dir);
+  });
 }
 
 /** the lock an install holds, and whether it is stale */
@@ -173,7 +207,7 @@ export function diagnose(cfg, opts = {}) {
   if (hangs) msg += ` On Node ${node}, Playwright ${version} hangs while it unpacks a browser (every Playwright before 1.60 does on Node 24.16 and later), so the install below runs with Node 22; a Playwright of 1.60 or later in the site ends it.`;
 
   // 4. the install's lock: one running now, or one left behind
-  const lock = lockOf(dir.dir, { now, processes });
+  const lock = lockOf(dir.dir, { now, processes: opts.processes || (() => installersInto(dir.dir, { root, platform, home, core })) });
   const pids = lock?.processes.map((p) => p.pid) || [];
   const extra = { version, wanted, others, lock, install: install(dir) };
   const missing = `Chromium build ${rev} for this site's Playwright ${version} is not installed in ${where}`;
