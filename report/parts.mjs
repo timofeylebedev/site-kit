@@ -94,13 +94,16 @@ export function groupShadows(now, then, describe = () => ({})) {
 /** every @container query: [{ container, cond, file, line, inside, first }] */
 export function stepsOf(files, get, stylesDir = "src/styles") {
   const out = [];
+  // a step named by an @custom-media (`@container col (--M)`) is read through the site's own: `resolved` holds its width
+  const named = Object.fromEntries(files.flatMap((f) => [...(get(f) || "").replace(/\/\*[\s\S]*?\*\//g, "").matchAll(/@custom-media\s+(--[\w-]+)\s+([^;]+);/g)].map((m) => [m[1], m[2].trim()])));
   for (const f of files) {
     const text = get(f);
     if (!text) continue;
     walk(f, text, () => {}, (at) => {
       if (!at.head.startsWith("@container")) return;
       const m = at.head.match(/^@container\s+([\w-]+\s+)?(.+)$/);
-      const rec = { container: (m[1] || "").trim() || "(nearest)", cond: m[2].trim(), file: short(f, stylesDir), line: at.line, inside: at.inside, first: "" };
+      const cond = m[2].trim(), resolved = cond.replace(/\((--[\w-]+)\)/g, (all, n) => (named[n] ? `(${named[n]})` : all));
+      const rec = { container: (m[1] || "").trim() || "(nearest)", cond, ...(resolved !== cond ? { resolved } : {}), file: short(f, stylesDir), line: at.line, inside: at.inside, first: "" };
       out.push(rec);
       return rec;
     });
@@ -112,11 +115,13 @@ export function stepsOf(files, get, stylesDir = "src/styles") {
 export function containerSteps(stepsNow, stepsThen, shared = {}) {
   const taken = new Set();                                                  // a step it replaced is named once
   return stepsNow.map((s) => {
-    const v = (s.cond.match(/([\d.]+(?:rem|em|px))/) || [])[1] || "";
-    const isNew = !stepsThen.some((t) => t.cond === s.cond && t.container === s.container);
+    const v = ((s.resolved || s.cond).match(/([\d.]+(?:rem|em|px))/) || [])[1] || "";
+    // a step is the same whether written by width or by name: compared by its width written out
+    const key = (x) => (x.resolved || x.cond).replace(/\(\(([^()]*)\)\)/g, "($1)");
+    const isNew = !stepsThen.some((t) => key(t) === key(s) && t.container === s.container);
     // a step that replaced one: the baseline had another condition for the same container there, gone now
     const was = isNew ? stepsThen.find((t) => t.file === s.file && t.container === s.container && t.first === s.first &&
-      !taken.has(t) && !stepsNow.some((n) => n.cond === t.cond && n.container === t.container)) : null;
+      !taken.has(t) && !stepsNow.some((n) => key(n) === key(t) && n.container === t.container)) : null;
     if (was) taken.add(was);
     return { ...s, value: v, px: /rem$/.test(v) ? parseFloat(v) * 16 : /px$/.test(v) ? parseFloat(v) : null, em: /\dem$/.test(v), step: shared[v] || "own",
       isNew, was: was ? was.cond : null };

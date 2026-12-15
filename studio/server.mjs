@@ -109,7 +109,7 @@ export function createServer(cfg, options = {}) {
     if (!changed.length) return { ok: true, ms: 0, unchanged: true };
     for (const c of changed) write(c.file, c.text);
     // a step of the prototype only (undo, redo): no tokens build; the pages hear of it
-    if (!changed.some((c) => c.file === S.scale || c.file === S.colours)) {
+    if (!changed.some((c) => isTokenFile(c.file))) {
       gen++;
       if (record) journal.record({ label, by, files: changed.map((c) => ({ file: c.file, before: before.find((x) => x.file === c.file).text, after: c.text })) });
       if (changed.some((c) => c.file === store.file)) protoChanged();
@@ -159,6 +159,10 @@ export function createServer(cfg, options = {}) {
   let pgen = 1;                                                             // the prototype's generation
   let tokens = null;                                                        // studio/proto/tokens.mjs, when there
   const tokensReady = import("./proto/tokens.mjs").then((m) => { tokens = m.createTokens(S, { log }); }).catch((e) => { if (e.code !== "ERR_MODULE_NOT_FOUND") log(`${S.slug}: tokens check: ${e.message}`); });
+  // the files the tokens build reads: the scale, the colours and the rest of the system (studio/tokens/system.mjs)
+  let systemFilesOf = () => [];
+  import("./tokens/system.mjs").then((m) => { systemFilesOf = () => { try { return m.systemFiles(S); } catch { return []; } }; }).catch(() => {});
+  const isTokenFile = (f) => f === S.scale || f === S.colours || systemFilesOf().includes(f);
   const tokensCss = async () => { await tokensReady; if (!tokens) return { ok: true, css: "" }; const ops = store.tokenOps(); if (!ops.length) return { ok: true, css: "" }; return tokens.check(ops.map((o) => o.token)); };
   /** the prototype changed (an edit, an undo, an agent's CLI): the studio's page by SSE, every served page by Vite's socket */
   const protoChanged = () => { pgen++; gen++; send({ type: "proto", gen: pgen }); try { options.hot?.({ gen: pgen }); } catch {} };
@@ -169,8 +173,8 @@ export function createServer(cfg, options = {}) {
   const customMediaNow = () => (customMedia ??= customMediaOf(cssFiles()));
   // a draft's page (draft:<id>) also takes its base page's ops: studio/drafts.mjs draftOps (CONTRACTS.md §8)
   const opsOf = async (page) => (page.startsWith("draft:") ? (await import("./drafts.mjs")).draftOps(cfg, page, store.read().ops) : { ops: store.forPage(page) });
-  const payload = async (page) => ({ gen: pgen, page, ...(await opsOf(page)), tokensCss: (await tokensCss()).css || "", customMedia: customMediaNow() });
-  const touchesTokens = (e) => !!e && e.files.some((f) => f.file === S.scale || f.file === S.colours);
+  const payload = async (page) => ({ gen: pgen, page, ...(await opsOf(page)), ...(await tokensCss().then((t) => ({ tokensCss: t.css || "", tokensMedia: t.media || {} }))), customMedia: customMediaNow() });
+  const touchesTokens = (e) => !!e && e.files.some((f) => isTokenFile(f.file));
   const mine = (list) => [...list].reverse().find((e) => !isClaude(e.by));          // a person's latest step
   const history = () => { const u = mine(journal.done), r = mine(journal.undone); return { undo: u?.label || null, redo: r?.label || null, done: journal.done.filter((e) => !isClaude(e.by)).length, undone: journal.undone.filter((e) => !isClaude(e.by)).length,
     undoTokens: touchesTokens(u), redoTokens: touchesTokens(r) }; };

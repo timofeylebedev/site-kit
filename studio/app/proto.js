@@ -20,7 +20,7 @@ function applyFrames(frames = live()) {
     const page = pageOf(f), was = sk.payload();
     // a draft's frame (its payload names a base page) takes its ops from the drafts part (drafts.js: CONTRACTS.md §8)
     const ops = was.base != null && proto.draftOps ? proto.draftOps(f, sk, page, was) : forPage(proto.ops, page);
-    try { sk.apply({ ...was, gen: proto.gen, ops, tokensCss: proto.tokens.css ?? was.tokensCss }); } catch (e) { console.error("studio: applying the prototype in a frame", e); }
+    try { sk.apply({ ...was, gen: proto.gen, ops, tokensCss: proto.tokens.css ?? was.tokensCss, tokensMedia: proto.tokens.media ?? was.tokensMedia }); } catch (e) { console.error("studio: applying the prototype in a frame", e); }
   }
 }
 

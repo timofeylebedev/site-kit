@@ -550,7 +550,7 @@ function syncFrame(c, { measure = true } = {}) {
   const sk = skOf(c);
   if (sk) {
     const was = sk.payload();
-    try { sk.apply({ ...was, gen: app.proto.gen, ops: forPage(app.proto.ops, c.page ?? was.page), tokensCss: app.proto.tokens?.css ?? was.tokensCss }); } catch (e) { console.error("studio: the prototype in an instance", e); }
+    try { sk.apply({ ...was, gen: app.proto.gen, ops: forPage(app.proto.ops, c.page ?? was.page), tokensCss: app.proto.tokens?.css ?? was.tokensCss, tokensMedia: app.proto.tokens?.media ?? was.tokensMedia }); } catch (e) { console.error("studio: the prototype in an instance", e); }
   }
   forceState(c);
   if (measure) schedule();

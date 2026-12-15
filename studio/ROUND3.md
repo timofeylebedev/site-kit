@@ -87,19 +87,28 @@ The contract is `CONTRACTS.md` §9 onwards (written before anyone builds on it).
 - The canvas CLI (§17, comment 48; `test/studio-canvas-cli.test.mjs`), projects (§20, comment 19;
   `test/studio-projects.test.mjs`), loose elements' frame side (§15; `test/studio-loose.browser.test.mjs`), the guide
   (`guide/canvas.md`, `guide/README.md` «Start here»).
-- `npm test` 233 pass / 0 fail / 13 skipped (51b9cca).
+- Loose elements keep the look of the frame they came from: the page loaded at the source frame's `vw` × `vh` (qq's
+  sizes count the height too: at 1024 × 600 the column was 965 px, at 1024 × 800 952 px), the element held at its
+  page's width in the shell's top left corner (7a06ff9); the canvas records vw/vh and clips (r3-canvas 74b6aa1; a
+  `.btn` from a 1440 frame as tall loose as in its frame).
+- Sharpness (18), `round3/evidence/sharpness/`: 100 % of Chromium's own drawing in both rounds, also on the stepped
+  Retina path from the fitted board, moving and still: the cloud cannot reproduce Tim's pixelation. The likely cause,
+  round 2's permanent `will-change`, is gone; tests that `.moving` always comes off (every way of zooming) and that a
+  frame drawn as a picture goes live when large (r3-canvas tests 17, 18). On Tim's Mac: his to see.
+- Integrated: r3-tokens c1bdcb4 (hooks done there: `isTokenFile` with `systemFiles(S)`, `tokensMedia` in the payload,
+  the applier's `moveSteps()`; test «a step op moves the board's frames», red without the call) and r3-canvas d2c2989
+  → 50ea850. `npm test` 249 pass / 0 fail / 16 skipped.
+- qq pinned to 50ea850 (eb2ad3d); the build check `round3/evidence/builds/identical.sh` (four builds against main).
 
 ## Waiting for integration
 
-- r3-tokens: server.mjs `touchesTokens` and `commit`'s tokens build must also count `systemFiles(S)`; the payload
-  carries the moved steps (`tokensMedia`) and the applier rewrites frames' container and media rules with the tokens
-  builder's helper (steps then show on the canvas, not only in the Tokens strip).
-- r3-canvas: free objects drawn through `GET canvas/free/<id>` only (no `srcdoc`, which skips the no-network policy);
-  arrow labels; the project menu.
+- r3-panels: 47 (Data tab, writeData), 41, 10/40 and its fixes (d9cfa9c, c60b090); the asset drop onto the canvas
+  test at integration.
+- The qq hover check: 21 pages × 9 screens; home had 9 failures (390 × 844, 844 × 390, 768 × 1024), being fixed.
 
 ## Next
 
-1. Merge the three builder branches; full unit and browser suites; the hover check on every qq page at every screen.
-2. Sharpness at 400 % (18), measured in pixels.
-3. The 12 demos with pictures, then undo them; the four byte-identical builds; the tokens PR; the release branch.
-4. The independent review; the advisor; the report.
+1. Merge r3-panels; full unit and browser suites; the hover check green on every qq page at every screen.
+2. The 12 demos with pictures, then undo them; the four byte-identical builds on the final pin; the tokens PR; the
+   release branch (steps ready).
+3. The independent review; the advisor; the report.

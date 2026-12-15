@@ -1,0 +1,7 @@
+studio hovercheck: the dev server at http://127.0.0.1:5311/
+✓ // 390×844: 54 elements on 2 screens; hover 54/54, click 54/54, outline after a scroll 9/9, ⌘-click 1/1, Esc 11/11, real mouse 16/16; 9 with no point of their own (7 filled by children, 1 under another, 2 unreachable) (3.1 s)
+✓ // 1440×900: 54 elements on 2 screens; hover 54/54, click 54/54, outline after a scroll 9/9, ⌘-click 1/1, Esc 9/9, real mouse 16/16; 9 with no point of their own (6 filled by children, 1 under another, 2 unreachable) (2.7 s)
+✓ /about/ 390×844: 23 elements on 1 screens; hover 23/23, click 23/23, outline after a scroll 0/0, ⌘-click 0/0, Esc 6/6, real mouse 8/8; 6 with no point of their own (6 filled by children, 0 under another, 0 unreachable) (1.1 s)
+✓ /about/ 1440×900: 23 elements on 2 screens; hover 23/23, click 23/23, outline after a scroll 0/0, ⌘-click 0/0, Esc 6/6, real mouse 8/8; 6 with no point of their own (6 filled by children, 0 under another, 0 unreachable) (1.5 s)
+
+✓ 4 frames, 154 elements: hover 154/154, click 154/154, outline after a scroll 18/18, ⌘-click 2/2, Esc 32/32, real mouse 48/48; 30 with no point of their own (25 filled by children, 2 under another, 4 unreachable); 0 failures in 9 s → /tmp/claude-0/s/288889322930/scratchpad/hc1/hovercheck.json
