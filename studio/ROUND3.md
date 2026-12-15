@@ -138,8 +138,10 @@ The contract is `CONTRACTS.md` §9 onwards (written before anyone builds on it).
 - qq pinned to 723051e (03ba3e0): rules, build and check pass; all four builds identical to main
   (`round3/evidence/builds/result-723051e.txt`). `round3/COMMENTS.md`: every comment with where it is done.
 
-- A second independent review of the code changed after the first (10 findings), fixed in 5ec8c52 and 4a81e00, each
-  with a test that fails without it: a typed text's undo kept the typed words, an emptied text was left empty and Esc
+- A second independent review of the code changed after the first (10 findings), fixed in 5ec8c52 and 4a81e00. Eight
+  have a test that fails without the fix; two are fixed by reading, without a test of their own: a loose element
+  directly under `<body>` or narrower than the canvas's 40 px resized, and the width sent again once a loose page
+  starts listening (also the guard for Enter while a Japanese or Chinese input method is composing). The findings: a typed text's undo kept the typed words, an emptied text was left empty and Esc
   selected its parent; a loose element widened past its screen was cut; its width could be lost before its page
   listened; the command line could talk to another site's studio (a worktree's main checkout); `--state` was dropped
   with `--component`, unchecked and taken bare; «Make it real» passed a hover op with no code written; a restore took
@@ -148,13 +150,16 @@ The contract is `CONTRACTS.md` §9 onwards (written before anyone builds on it).
   (`round3/evidence/canvas/hovercheck-qq.txt`, kit 085fa5e); the check names what no pointer reaches; the stretched
   link's red and green on the test site; the review items.
 
+- Comment 30 for elements (78564cd): an element's size label sits under it with a gap, as a frame's does; it sat above
+  it, 2 px away, since round 2. Found while checking each comment's evidence before the report.
+- The held-hover test waits for the frame's colour (873d727): CI, which runs two test files at a time, read it a
+  moment early three times.
+
 ## Waiting for integration
 
 - Nothing: every builder's branch is merged.
 
 ## Next
 
-1. The full browser suite on the merged branch; part of the hover check again on the final kit.
-2. Re-pin qq to the final kit commit; the four byte-identical builds; qq's rules, build and check; the PR bodies;
-   the tokens PR stacked on the pin PR.
-3. The advisor; the report.
+Done: the full suites on the final commit, the qq pin and its four builds, the tokens branch, the release branch, the
+PR descriptions, the report. What waits for Tim is in the kit PR's description.

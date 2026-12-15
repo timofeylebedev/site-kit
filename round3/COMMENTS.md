@@ -117,8 +117,12 @@ selected instance does too». Demo 4.
 **42. One key hides every panel.** ⌘\. Tests: «keys: … ⌘\ hides every panel…» and «hiding the panels (⌘\) closes a
 list open in them». Demo 12.
 
-**30. No gap between the size label and the selection.** Checked in «a frame is selected and dragged…», where the
-label sits below the outline with a gap.
+**30. The size label under a selection has a gap between it and the outline.** A frame's size sits under it, centred,
+8 px below its outline; an element's size («184 × 53») does the same, centred under it with a gap of about 6 px, and
+goes above the element only where the frame's foot leaves no room (`studio/app/app.css`, `studio/app/canvas/engine.js`).
+In round 2 an element's size sat above it, 2 px from its outline. Test: «a frame is selected and dragged…» measures
+both labels; with round 2's placement it fails (the element's label 36 px above its outline instead of under it). I
+read the comment as asking for a gap, as in Figma; if you meant the opposite, it is one value in each of those files.
 
 **4. No dots on the canvas.** Test: «it opens on the home page's canvas page: … no dots…».
 
