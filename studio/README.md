@@ -127,7 +127,7 @@ others.
 |---|---|---|
 | Move | V | select and move objects; click into frames to select elements |
 | Hand | H | pan |
-| Scale | K | resize with the contents scaled (a text's size too), as Figma's |
+| Scale | K | resize objects, a text's type size scaling with its box |
 | Frame | F | a frame of the canvas page's site page, at the first screen 1280 wide or more |
 | Section | ⇧S | a region that groups objects |
 | Pen, Pencil | P, ⇧P | paths |
@@ -150,8 +150,9 @@ others.
   child, ⇥ and ⇧⇥ the next and the previous sibling.
 - On elements: ⌘C, ⌘X, ⌘V (also onto another page; the HTML goes to the system clipboard), ⌘D duplicates, ⌥-drag
   duplicates where it is dropped, a drag moves (a line shows where, following the parent's flow), ⌥⌘G wraps in a
-  container, Delete removes. On objects: the same, and ⌘] / ⌘[ (with ⌥: to the front or the back), ⇧⌘L locks, ⇧⌘H
-  hides, the arrows nudge (⇧: by 10), ⌘A selects every object of the page.
+  container, Delete removes. On canvas objects: ⌘C, ⌘V, ⌘D duplicates, Delete, ⌘] and ⌘[ bring forward and send
+  backward (with ⌥: to the front and to the back), ⇧⌘L locks, ⇧⌘H hides, the arrows nudge (⇧: by 10), ⌘A selects
+  every object of the page.
 - Holding ⌥ with an element selected and pointing at another shows the distances between them, each named by the
   space token it equals at the frame's screen («grid/gap · 24»), or marked off the system.
 - **The right-click menu** has every action for what is under the pointer (an element of a frame, objects, or the

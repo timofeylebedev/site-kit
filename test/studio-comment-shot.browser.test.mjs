@@ -50,7 +50,8 @@ describe("a picture of what a comment's writer saw", { skip: !on && "set SITE_KI
   }
   const near = (a, b, d = 12) => a.every((v, i) => Math.abs(v - b[i]) <= d);
 
-  before(async () => { s = await openStudio({ port: 5451 }); cfg = await loadConfig(s.root); }, { timeout: 120000 });
+  // a free port, unless SK_TEST_PORT names one (a machine where each agent keeps to its own ports)
+  before(async () => { s = await openStudio({ port: process.env.SK_TEST_PORT ? +process.env.SK_TEST_PORT : undefined }); cfg = await loadConfig(s.root); }, { timeout: 120000 });
   after(async () => { await s?.close(); });
 
   test("a comment on a button held in its hover, the frame scrolled: the page at that size and scroll, the hover shown", { timeout: 120000 }, async () => {
@@ -69,6 +70,7 @@ describe("a picture of what a comment's writer saw", { skip: !on && "set SITE_KI
 
     const file = join(s.root, "held.png");
     const r = await cli("--comment", c.id, "--url", s.url, "--out", file, "--json");
+    assert.ok(r.json, `one JSON result: ${r.lines.join("\n")}`);
     assert.equal(r.code, 0, r.lines.join("\n"));
     assert.equal(r.json.file, file);
     assert.ok(existsSync(file));
