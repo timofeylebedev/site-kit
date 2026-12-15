@@ -399,6 +399,17 @@ Two selections, as in Figma: **objects** on the canvas (frames, sections, shapes
 Design tab shows their properties: position, size, presets for a frame, fill and stroke for a shape) and **elements**
 inside a live frame (`app.sel`, §8; the Design tab as in round 2). Selecting one clears the other.
 
+**The Design tab and objects.** The Design tab is the panels' (`app/design.js`). When objects are selected and no
+element is, it gives its body to the canvas: `app.canvas.props.render(el, objects)` (`app/canvas/props.js`, the
+canvas's: position, size, the frame's presets and its site page, a section's name and fill, a shape's fill and stroke,
+a text's type), with the same controls (`app/controls.js`, the panels': fields, scrubbable labels, custom dropdowns,
+colour chips) so both read as one panel.
+
+**Dragging onto the canvas** (Assets, Components): an HTML5 drag whose `dataTransfer` has the type
+`application/x-sk-asset`, a JSON `{ kind: "component" | "icon" | "image", id, name, html, page }` (`page`: the site page
+whose CSS draws it). The canvas takes the drop: on the empty canvas an `element` object (§15) with `src.from:
+"<kind>:<id>"`; on a live frame an `insert` op at the insertion line.
+
 **What a drawn object becomes** (Tim's default, kept): a rectangle, an ellipse, an image or a text drawn *inside a
 live frame* becomes a real element of that page: a `structure` `insert` op (a `<div>`, a `<div>` rounded to an
 ellipse, an `<img>`, a `<p>`) into the element under the point where the drag started, at the insertion place round
@@ -495,9 +506,35 @@ code it becomes: the element's modifier's `:hover` rule, `guide/real.md`).
 
 | part | files | comments |
 |---|---|---|
-| lead | `server.mjs`, `settings.mjs`, `vite.js`, `proto/store.mjs`, `canvas/*.mjs`, `routes/canvas.mjs`, `commands/canvas.mjs`, `history.mjs`, `migrate.mjs`, `start.mjs`, `projects.mjs`, `app/pick.js`, `app/applier.js` (§15, §18 with the panels' builder), `hovercheck.mjs`, `state.js`, `CONTRACTS.md`, `guide/` | 46, 43, 31, 32, 34, 18, 19, 48 (CLI), the undo and git fixes, toasts |
+| lead | `projects.mjs`, `routes/projects.mjs`, `server.mjs`, `settings.mjs`, `vite.js`, `proto/store.mjs`, `canvas/*.mjs`, `routes/canvas.mjs`, `commands/canvas.mjs`, `history.mjs`, `migrate.mjs`, `start.mjs`, `projects.mjs`, `app/pick.js`, `app/applier.js` (§15, §18 with the panels' builder), `hovercheck.mjs`, `state.js`, `CONTRACTS.md`, `guide/` | 46, 43, 31, 32, 34, 18, 19, 48 (CLI), the undo and git fixes, toasts |
 | canvas | `app/canvas/*` (new), `app/board.js` (becomes the facade), `app/main.js`, `app/index.html`, `app/app.css`, `app/structure*.js` | 17, 33, 20, 36, 15, 49, 21, 45, 25, 42, 30, 4, 2, 5, 28, 29, 11 (top bar and menus) |
 | panels | `app/design*.js`, `app/inspect.js`, `app/panel.js`, `app/layers*`, `app/components*`, `app/comments*`, `app/drafts*`, `app/real*`, `app/assets.js`, `app/data.js` (new), `components.mjs`, `comments.mjs`, `drafts.mjs`, `proto/real.mjs`, `request.mjs`, `routes/{components,comments,drafts,real}.mjs` | 1, 3 (pins anywhere), 12, 24, 47, 11 (panels), 26, 27, 6, 7, 8, 9, 10, 40, 41, 35, 23, 39, 13, 38, 14, 22 (its menu item), 37, the comment, menu, check, discard, request and Layers fixes |
 | tokens | `app/tokens*`, `app/dock.js`, `scale/chart.js`, `proto/tokens.mjs`, `routes/tokens.mjs`, qq's tokens PR | 16, 44, 50, 51, the Tokens page's three fixes |
 
 A builder who needs a change in a file another owns asks the lead, who changes the contract first.
+
+## 20. Projects (comment 19) and the start (comment 46)
+
+The studio lives in each site's own dev server. The person's sites are listed in `~/.site-kit/studio/projects.json`
+(`{ projects: [{ id, name, root }] }`, added by hand in the studio or with `site-kit studio projects add <folder>`), and
+the dev servers the studio started or found in `~/.site-kit/studio/running.json` (`{ <root>: { pid, port, url, kit,
+started } }`, each checked alive before use).
+
+```
+GET  projects            { current: id, projects: [{ id, name, root, running: url | null, ok, why? }] }
+POST projects/add        { root, name? }  → { ok, project } (a folder with site-kit.config.mjs and Vite; never a path outside it)
+POST projects/open       { id } → { ok, url }   the site's dev server, started for it if none runs (detached, its own
+                                                Vite, a free port from 5173 up), then the page goes there
+POST projects/remove     { id }
+```
+
+Switching keeps each site's server running until the start command of that site stops it or the computer restarts;
+the top bar's project menu (the canvas's UI) lists them, with «Add a site…».
+
+`site-kit studio start` (`studio/start.mjs`, the lead's; a site's `npm run studio` runs it through a small bootstrap of
+the site's own) clears what a used computer leaves behind, says what it did in one line each, and opens the studio:
+an older studio or a dev server of this same site on its ports (stopped: it is ours), a foreign server (another port
+is used), Playwright's lock left by a dead or hung install (removed, the hung install stopped), a kit in
+`node_modules` that is not the one the lock names (reinstalled, by the site's bootstrap before the kit runs), a
+Playwright that hangs on this Node (the browser installed with Node 22 in the background while the frames already
+work).
