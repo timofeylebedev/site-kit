@@ -99,9 +99,12 @@ export function studio(options = {}) {
         }
         // the applier, as one classic script: anchor.js (its exports dropped) and app/applier.js, in one scope
         if (path === "applier.js") {
-          const [anchor, applier] = await Promise.all([readFile(resolve(DIRS.kit, "anchor.js"), "utf8"), readFile(resolve(DIRS.app, "applier.js"), "utf8")]);
+          // with the panels' parts (CONTRACTS.md §18, comment 47): a state held in a frame, a data cell changed
+          const opt = (f) => readFile(resolve(DIRS.app, f), "utf8").catch(() => "");
+          const [anchor, applier, hold, data] = await Promise.all([readFile(resolve(DIRS.kit, "anchor.js"), "utf8"), readFile(resolve(DIRS.app, "applier.js"), "utf8"), opt("applier-hold.js"), opt("applier-data.js")]);
+          const plain = (t) => t.replace(/^export\s+(?=(const|function|let)\b)/gm, "");
           res.writeHead(200, { "content-type": "text/javascript; charset=utf-8", "cache-control": "no-store" });
-          res.end(`(function () {\n${anchor.replace(/^export\s+(?=(const|function|let)\b)/gm, "")}\n${applier}\n})();\n`);
+          res.end(`(function () {\n${plain(anchor)}\n${plain(hold)}\n${plain(data)}\n${applier}\n})();\n`);
           return;
         }
         // the page and its modules: only files inside studio/app/ and scale/, and the kit's browser modules
