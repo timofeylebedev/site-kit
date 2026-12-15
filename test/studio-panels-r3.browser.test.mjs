@@ -112,6 +112,24 @@ describe("round 3's panels on the test site", { skip }, () => {
     await undoAll();
   });
 
+  test("a hover written on a block for its insides (`.card:hover .x`) is the block's hover: offered and held on the block", async () => {
+    await s.inFrame(HOME, (doc) => { const st = doc.createElement("style"); st.id = "zz-hover"; st.textContent = ".card:hover .card__link { color: rgb(255, 0, 0); }"; doc.head.appendChild(st); });
+    await s.page.evaluate(() => { const st = window.__studio, f = st.board.live().find((x) => x.page === "" && x.w === 1440); st.app.sel.set([[f, f.doc().querySelector(".card")]]); });
+    await s.page.waitForSelector('.dz [data-f="state"] .ctl-select');
+    await s.page.click('.dz [data-f="state"] .ctl-select');
+    const opts = await s.page.evaluate(() => [...document.querySelectorAll(".ctl-pop [role=option]")].map((o) => o.textContent.trim()));
+    assert.ok(opts.includes("Hover"), `the card's states: ${opts.join(", ")}`);
+    await s.page.click('.ctl-pop [role=option]:has-text("Hover")');
+    await s.page.waitForSelector(".dz-staterow.is-held");
+    const col = () => s.inFrame(HOME, (doc) => doc.defaultView.getComputedStyle(doc.querySelector(".card .card__link")).color);
+    assert.equal(await col(), "rgb(255, 0, 0)", "held on the card, its link takes the hover's colour");
+    await s.page.click('.dz [data-f="state"] .ctl-select');
+    await s.page.click('.ctl-pop [role=option]:has-text("Default")');
+    await s.page.waitForFunction(() => !document.querySelector(".dz-staterow.is-held"));
+    await s.inFrame(HOME, (doc) => doc.getElementById("zz-hover")?.remove());
+    await s.page.keyboard.press("Escape");
+  });
+
   test("the component of the selection (23, 39): its set drawn by the site, what differs from it, reset", async () => {
     await s.clickIn(HOME, ".btn", { index: 0 });
     await s.page.waitForSelector(".dz-comp [data-spec] iframe", { timeout: 15000 });
