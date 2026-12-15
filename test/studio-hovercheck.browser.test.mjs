@@ -43,8 +43,9 @@ describe("the hover check on a page that moves by itself", { skip: !on && "set S
       assert.equal(x.hover, x.tested, `${x.w}×${x.h}: hover`);
       assert.ok(x.tested >= 3 * parts.cards, `${x.w}×${x.h}: the cards' parts are among the tested (${x.tested} for ${parts.cards} cards)`);
       // the stretched link hides nothing: the only parts of a card set aside are the special card's, under its row
-      // (.card__top, a sibling as deep as they are, laid over them on purpose: Esc from the link reaches them), and the
-      // list names each with its key and what lies over it
+      // (.card__top, a sibling as deep as they are, laid over them on purpose: no pointer reaches them in edit mode; the
+      // name is reached by Esc from its link, the note only from the layers), and the list names each with its key and
+      // what lies over it
       const aside = (x.unreachable || []).filter((u) => /card/.test(u.el));
       assert.ok(aside.every((u) => u.key && u.why && u.over === "div.card__top" && /Ethiopia Bekele|Jasmine/.test(u.el)), `${x.w}×${x.h}: ${JSON.stringify(aside)}`);
       assert.ok(!(x.unreachable || []).some((u) => /card__link/.test(u.over)) && !(x.underOnly || []).some((u) => /card__link/.test(u.over)), `${x.w}×${x.h}: nothing under the stretched link`);
