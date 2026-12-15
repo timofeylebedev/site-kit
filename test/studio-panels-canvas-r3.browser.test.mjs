@@ -59,6 +59,16 @@ describe("the panels on the canvas", { skip }, () => {
       return kids.slice(i + 1).filter((k) => !k.classList.contains("hit") && !k.classList.contains("hls") && getComputedStyle(k).display !== "none").map((k) => k.className);
     }, btn);
     assert.deepEqual(cover, [], "nothing painted over the live set");
+    // the card's set: each cell is the card at its width on the page at that screen (not the width of the page's column)
+    const card = await s.page.evaluate(() => window.__studio.app.canvas.objects().find((o) => o.src?.set === "card").id);
+    await s.page.evaluate((id) => { const C = window.__studio.canvas; window.__studio.board.zoomToFrames([C.boxOf(C.byId(id))], 40); }, card);
+    await s.page.waitForFunction((id) => { const f = window.__studio.board.byId(id); return f?.state === "live" && f.setBox?.querySelector("iframe")?.contentDocument?.querySelector("[data-sk-set] [data-sk-cell] .card"); }, card, { timeout: 20000 });
+    const widths = await s.page.evaluate((id) => {
+      const st = window.__studio, page = st.board.live().find((x) => x.page === "" && x.w === 1440)?.doc().querySelector(".card");
+      const d = st.board.byId(id).setBox.querySelector("iframe").contentDocument;
+      return { page: page && Math.round(page.getBoundingClientRect().width), cells: [...d.querySelectorAll("[data-sk-cell] > .card, [data-sk-cell] .card")].map((c) => Math.round(c.getBoundingClientRect().width)) };
+    }, card);
+    assert.ok(widths.page > 0 && widths.cells.length && widths.cells.every((w) => Math.abs(w - widths.page) <= 1), `the card's cells as wide as on the page: ${JSON.stringify(widths)}`);
     await s.page.keyboard.press("Meta+z").catch(() => {});
   });
 

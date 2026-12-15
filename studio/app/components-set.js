@@ -158,6 +158,7 @@ export function renderSet(container, setId, { w = 1440, h = 900 } = {}) {
     await new Promise((ok) => setTimeout(ok, 120));                     // the site's scripts start
     const inst = find(d, ex.anchor);
     if (!inst) { d.body.innerHTML = `<p style="padding:16px;font:12px system-ui">${esc(setId)}: its example is not on /${esc(ex.page)} now.</p>`; return out; }
+    const instW = Math.ceil(inst.getBoundingClientRect().width) || null;  // its width on the page, before the page goes
     const copy = inst.cloneNode(true);
     const keepShell = shellOf(d, inst);                                  // before the page goes
     const host = d.createElement("div");
@@ -169,7 +170,7 @@ export function renderSet(container, setId, { w = 1440, h = 900 } = {}) {
     for (const n of [...d.body.children]) if (n.tagName !== "SCRIPT" && n.tagName !== "STYLE") n.remove();
     d.body.appendChild(anchorEl);
     d.body.style.cssText += ";margin:0;min-height:0;overflow:hidden;";
-    const grid = specimenInto(d, copy, { variants: variantsOf(comp), states: statesOfComp(comp), block: comp.name, width: Math.ceil(inst.getBoundingClientRect().width) || null });
+    const grid = specimenInto(d, copy, { variants: variantsOf(comp), states: statesOfComp(comp), block: comp.name, width: instW });
     anchorEl.remove();
     out.height = Math.ceil(grid.getBoundingClientRect().height);
     out.width = Math.ceil(grid.getBoundingClientRect().width);
