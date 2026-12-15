@@ -12,3 +12,5 @@
 .card__note { color: var(--g-soft); }
 .card__price { font-weight: 600; }
 .card--special { background: var(--c-ink); color: var(--c-paper); --g-soft: var(--c-white-60); }
+.card__top { position: absolute; z-index: 2; inset: 0 0 auto 0; height: calc(var(--block-pad) * 3); pointer-events: none; }
+.card__badge { position: absolute; z-index: 3; left: var(--block-pad); top: var(--block-pad); padding: 2px 6px; background: var(--c-lavender); color: var(--c-ink); font-size: var(--type-control); text-transform: uppercase; }

@@ -2,7 +2,7 @@
 // through the studio's own canvas, before and after scrolling; the outline must land on the element each time.
 //
 //   site-kit studio hovercheck [--url <dev server>] [--pages "",catalog/] [--sizes 390x844,1440x900] [--out <dir>]
-//                              [--steps <n>] [--no-click] [--deep]
+//                              [--steps <n>] [--no-click] [--no-deep]
 //
 // It runs in a headless Chromium against the site's dev server, with the studio open as a person has it, and drives
 // the canvas the way a pointer does: pointer events on the frame's overlay at screen coordinates, so the zoom, the
@@ -16,7 +16,7 @@
 //   - click: the studio's selection is that element, and its outline is on it;
 //   - scroll: with an element hovered, the frame's page is scrolled by a wheel over it; the outline must then be on what
 //     is under the pointer now, never left where the old element was (comment 31);
-//   - deep (--deep, comment 34): ⌘-click at a point where something is laid over a deeper element selects the deepest.
+//   - deep (comment 34; --no-deep skips it): ⌘-click at a point where something is laid over a deeper element selects the deepest.
 // An element with no such point (wholly covered by its children, or by something over it) is counted, not failed: it is
 // reached with Esc from a child, or with ⌘-click. The page is walked a screen at a time, so elements below the fold are
 // tested where a person would see them; each element once where it is first in view, and some of them again after
@@ -103,7 +103,8 @@ async function screen(p, id, { y, seen, again, click, deep, wheel }) {
     const rects = new Map(els.map((el) => [el, el.getBoundingClientRect()]));
     const inside = (r, x, y) => x >= r.left && x <= r.right && y >= r.top && y <= r.bottom;
     const seen = new Set(seenList);
-    const todo = [], covered = [];
+    const todo = [], covered = [], deeps = [], filled = [];
+    const why = { filled: [], under: [], unreachable: [] }, under = {};
     withOracle(() => {
       for (const el of els) {
         const r = rects.get(el);
@@ -116,10 +117,31 @@ async function screen(p, id, { y, seen, again, click, deep, wheel }) {
         const kids = el.tagName.toLowerCase() === "svg" ? [] : [...el.querySelectorAll("*")].filter((k) => !k.ownerSVGElement || k.tagName.toLowerCase() === "svg").map((k) => rects.get(k) || k.getBoundingClientRect()).filter((k) => k.width > 0 && k.height > 0);
         const N = 5, pts = [[(x0 + x1) / 2, (y0 + y1) / 2]];
         for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) pts.push([x0 + ((x1 - x0) * (i + 0.5)) / N, y0 + ((y1 - y0) * (j + 0.5)) / N]);
-        let at = null;
-        for (const [x, y] of pts) { if (kids.some((k) => inside(k, x, y))) continue; if (top(x, y) === el) { at = [x, y]; break; } }
-        if (at) todo.push({ el, key, x: at[0], y: at[1], first, deep: null });
-        else if (first) covered.push(key);
+        let at = null, own = null, over = null;
+        for (const [x, y] of pts) {
+          if (kids.some((k) => inside(k, x, y))) continue;
+          own = own || [x, y];
+          const t = top(x, y);
+          if (t === el) { at = [x, y]; break; }
+          over = over || t;
+        }
+        if (at) {
+          todo.push({ el, key, x: at[0], y: at[1], first });
+          // something laid over a deeper element: at any of its points where it is on top, ⌘-click must see through
+          if (deep) for (const [x, y] of pts) {
+            if (kids.some((k) => inside(k, x, y)) || top(x, y) !== el) continue;
+            const d = deepest(x, y);
+            if (d && d !== el && !el.contains(d)) { deeps.push({ el: d, key: keyOf(d), x, y, over: el }); break; }
+          }
+        } else if (first) {
+          covered.push(key);
+          if (!own) { why.filled.push(key); filled.push({ el, key }); continue; }
+          // under something else: ⌘-click must still reach it where it is the deepest element under the pointer
+          const n = over ? name(over).replace(/ «.*/, "") : "?"; under[n] = (under[n] || 0) + 1;
+          const p = pts.find(([x, y]) => !kids.some((k) => inside(k, x, y)) && deepest(x, y) === el);
+          if (p) { why.under.push(key); if (deep) deeps.push({ el, key, x: p[0], y: p[1], over }); }
+          else why.unreachable.push(key);
+        }
       }
     });
 
@@ -152,8 +174,39 @@ async function screen(p, id, { y, seen, again, click, deep, wheel }) {
         clear();
       }
     }
+    // ── ⌘-click (34): the deepest element under the pointer, through what is laid over it ──
+    out.deep = { tried: 0, ok: 0 };
+    const deepSeen = new Set();
+    for (const t of deeps) {
+      if (deepSeen.has(t.key) || deepSeen.size >= 40) continue; deepSeen.add(t.key);
+      if (!inside(t.el.getBoundingClientRect(), t.x, t.y)) continue;
+      out.deep.tried++;
+      fire("pointerdown", t.x, t.y, { metaKey: true, ctrlKey: true }); fire("pointerup", t.x, t.y, { metaKey: true, ctrlKey: true });
+      const s = selected();
+      if (s === t.el) out.deep.ok++;
+      else out.fails.push({ kind: "deep", el: name(t.el), key: t.key, under: t.over ? name(t.over) : null, at: [Math.round(t.x), Math.round(t.y)], got: s ? name(s) : null, scrollY });
+      clear();
+    }
+    // ── an element its children fill: reached with Esc from a child (a sample) ──
+    out.esc = { tried: 0, ok: 0 };
+    const tested = new Map(todo.map((t) => [t.el, t]));
+    for (const c of filled.slice(0, 8)) {
+      const child = [...tested.values()].find((t) => c.el.contains(t.el) && t.el !== c.el);
+      if (!child) continue;
+      let steps = 0; for (let n = child.el; n && n !== c.el; n = n.parentElement) steps++;
+      out.esc.tried++;
+      fire("pointerdown", child.x, child.y); fire("pointerup", child.x, child.y);
+      for (let i = 0; i < steps; i++) window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", code: "Escape", bubbles: true, cancelable: true }));
+      const s = selected();
+      if (s === c.el) out.esc.ok++;
+      else out.fails.push({ kind: "esc", el: name(c.el), key: c.key, from: name(child.el), got: s ? name(s) : null, scrollY });
+      clear();
+    }
     fire("pointerleave", 0, 0);
     hit.dispatchEvent(new PointerEvent("pointerleave", { bubbles: false }));
+    // a few points for a real mouse (the Node side moves it): nothing of the studio may lie over the frame there
+    out.mouse = todo.filter((t, i) => i % Math.max(1, Math.floor(todo.length / 8)) === 0).slice(0, 8).map((t) => ({ key: t.key, el: name(t.el), ...pt(t.x, t.y) }));
+    out.why = why; out.under = under;
 
     // ── the outline after a scroll (31): hover, scroll by a wheel over it, the outline follows the pointer ──
     const max = doc.documentElement.scrollHeight - vh;
@@ -183,11 +236,25 @@ async function screen(p, id, { y, seen, again, click, deep, wheel }) {
   }, { id, y, seenList: [...seen], again, click, deep, wheel });
 }
 
+// in the studio's page: the element of a key (a path of child indexes) in a frame
+const findKey = `(doc, key) => { let n = doc.documentElement; for (const i of key.split(".").filter(Boolean).map(Number)) n = n && n.children[i]; return n; }`;
+const mouseHover = new Function("a", `const S = window.__studio, f = S.board.frames().find((x) => x.id === a.id), qa = S.qa || {};
+  const el = (${findKey})(f.doc(), a.key); const box = qa.hoverBox ? qa.hoverBox(f) : f.hl.querySelector(".hl.hover");
+  const r = el.getBoundingClientRect(), fr = f.el.getBoundingClientRect(), k = S.board.view.k;
+  const want = { left: fr.left + r.left * k, top: fr.top + r.top * k, width: r.width * k, height: r.height * k }, got = box && box.getBoundingClientRect();
+  const ok = !!got && ["left", "top", "width", "height"].every((p) => Math.abs(got[p] - want[p]) <= 1.5);
+  const c = { x: want.left + 1, y: want.top + 1 }; const over = document.elementFromPoint(c.x, c.y);
+  return { ok, got: got ? [got.left, got.top, got.width, got.height].map(Math.round).join(",") : null, under: over ? over.tagName.toLowerCase() + "." + [...over.classList].join(".") : null };`);
+const mouseSelected = new Function("a", `const S = window.__studio, f = S.board.frames().find((x) => x.id === a.id), qa = S.qa || {};
+  const el = (${findKey})(f.doc(), a.key); const s = qa.selected ? qa.selected() : S.sel?.primary?.el;
+  const ok = s === el; if (qa.clear) qa.clear(); else S.sel?.clear?.();
+  return { ok, got: s ? s.tagName.toLowerCase() + "." + [...s.classList].join(".") : null };`);
+
 /**
  * run the check: { url, pages, sizes, out, steps, click, deep, log } → { ok, pages: [...], summary }
  * pages: page paths (""); sizes: [{ w, h }]
  */
-export async function hovercheck(cfg, { url, pages, sizes, out = null, steps = 40, click = true, deep = false, wheel = 6, log = console.log, browser = null } = {}) {
+export async function hovercheck(cfg, { url, pages, sizes, out = null, steps = 40, click = true, deep = true, wheel = 6, log = console.log, browser = null } = {}) {
   const S = settingsOf(cfg);
   pages = pages || S.pages.map((x) => x.path);
   sizes = sizes || S.sizes;
@@ -205,12 +272,28 @@ export async function hovercheck(cfg, { url, pages, sizes, out = null, steps = 4
     for (const page of pages) for (const z of sizes) {
       const t1 = Date.now();
       const id = await show(p, page, z.w, z.h);
-      const seen = new Set(), rec = { page, w: z.w, h: z.h, screens: [], tested: 0, hover: 0, click: 0, covered: 0, moving: 0, wheel: { tried: 0, ok: 0 }, fails: [] };
+      const seen = new Set(), rec = { page, w: z.w, h: z.h, screens: [], tested: 0, hover: 0, click: 0, covered: 0, moving: 0, wheel: { tried: 0, ok: 0 }, deep: { tried: 0, ok: 0 }, esc: { tried: 0, ok: 0 }, mouse: { tried: 0, ok: 0 }, why: {}, whyKeys: {}, under: {}, fails: [] };
       let y = 0, last = -1, coveredKeys = new Set(), allKeys = [];
       for (let i = 0; i < steps; i++) {
         // after the first screen, some elements already tested are tested again (fixed and sticky ones move with it)
         const again = i === 0 ? [] : allKeys.filter((_, j) => j % 23 === i % 23).slice(0, 30);
         const r = await screen(p, id, { y, seen, again, click, deep, wheel: i === 0 ? wheel : Math.ceil(wheel / 2) });
+        // the real mouse on a few of them: what the studio lays over its frames (pins, handles, bars) must not be there
+        for (const m of r.mouse) {
+          await p.mouse.move(m.clientX, m.clientY);
+          const hv = await p.evaluate(mouseHover, { id, key: m.key });
+          rec.mouse.tried++;
+          if (hv.ok) rec.mouse.ok++; else rec.fails.push({ kind: "mouse", el: m.el, key: m.key, got: hv.got, under: hv.under });
+          if (click) {
+            await p.mouse.down(); await p.mouse.up();
+            const ck = await p.evaluate(mouseSelected, { id, key: m.key });
+            if (!ck.ok) rec.fails.push({ kind: "mouse-click", el: m.el, key: m.key, got: ck.got });
+          }
+        }
+        await p.mouse.move(2, 2);
+        for (const [k, keys] of Object.entries(r.why)) { rec.whyKeys[k] = rec.whyKeys[k] || new Set(); keys.forEach((x) => rec.whyKeys[k].add(x)); }
+        for (const [k, n] of Object.entries(r.under)) rec.under[k] = (rec.under[k] || 0) + n;
+        rec.deep.tried += r.deep.tried; rec.deep.ok += r.deep.ok; rec.esc.tried += r.esc.tried; rec.esc.ok += r.esc.ok;
         r.seen.forEach((k) => { seen.add(k); allKeys.push(k); });
         r.coveredKeys.forEach((k) => coveredKeys.add(k));
         rec.screens.push({ scrollY: r.scrollY, tested: r.tested, ms: r.ms });
@@ -222,12 +305,14 @@ export async function hovercheck(cfg, { url, pages, sizes, out = null, steps = 4
         y = r.scrollY + Math.round(r.vh * 0.85);
       }
       for (const k of seen) coveredKeys.delete(k);
+      for (const [k, set] of Object.entries(rec.whyKeys)) { for (const x of seen) set.delete(x); rec.why[k] = set.size; }
+      delete rec.whyKeys;
       rec.covered = coveredKeys.size;
       rec.elements = seen.size;
       rec.ms = Date.now() - t1;
       results.push(rec);
       const bad = rec.fails.length;
-      log(`${bad ? "✗" : "✓"} /${page} ${z.w}×${z.h}: ${rec.elements} elements on ${rec.screens.length} screens; hover ${rec.hover}/${rec.tested}${click ? `, click ${rec.click}/${rec.tested}` : ""}, outline after a scroll ${rec.wheel.ok}/${rec.wheel.tried}; ${rec.covered} with no point of their own${rec.moving ? `, ${rec.moving} moving` : ""} (${(rec.ms / 1000).toFixed(1)} s)`);
+      log(`${bad ? "✗" : "✓"} /${page} ${z.w}×${z.h}: ${rec.elements} elements on ${rec.screens.length} screens; hover ${rec.hover}/${rec.tested}${click ? `, click ${rec.click}/${rec.tested}` : ""}, outline after a scroll ${rec.wheel.ok}/${rec.wheel.tried}${deep ? `, ⌘-click ${rec.deep.ok}/${rec.deep.tried}` : ""}, Esc ${rec.esc.ok}/${rec.esc.tried}, real mouse ${rec.mouse.ok}/${rec.mouse.tried}; ${rec.covered} with no point of their own (${rec.why.filled || 0} filled by children, ${rec.why.under || 0} under another, ${rec.why.unreachable || 0} unreachable)${rec.moving ? `, ${rec.moving} moving` : ""} (${(rec.ms / 1000).toFixed(1)} s)`);
       for (const f of rec.fails.slice(0, 6)) log(`    ${f.kind}: ${f.el}${f.got !== undefined && typeof f.got === "string" ? ` → picked ${f.got}` : f.got === null && f.kind === "click" ? " → nothing picked" : ""}${f.kind === "scroll" ? ` → after a scroll of ${f.scrolled}px the outline ${f.stale ? "stayed where it was" : "is elsewhere"}, over ${f.now || "nothing"}` : ""}${f.kind === "hover" ? ` → outline ${f.got ? `${f.got.width}×${f.got.height} at ${f.got.left},${f.got.top}` : "missing"}, want ${f.want.width}×${f.want.height} at ${f.want.left},${f.want.top}` : ""}`);
       if (rec.fails.length > 6) log(`    … and ${rec.fails.length - 6} more`);
     }
@@ -239,7 +324,9 @@ export async function hovercheck(cfg, { url, pages, sizes, out = null, steps = 4
   const fails = results.reduce((a, r) => a + r.fails.length, 0);
   const byKind = {};
   for (const r of results) for (const f of r.fails) byKind[f.kind] = (byKind[f.kind] || 0) + 1;
-  const summary = { frames: results.length, elements: sum("elements"), tested: sum("tested"), hover: sum("hover"), click: sum("click"), covered: sum("covered"), fails, byKind, wheel: { tried: results.reduce((a, r) => a + r.wheel.tried, 0), ok: results.reduce((a, r) => a + r.wheel.ok, 0) }, ms: Date.now() - t0, errors: errors.slice(0, 10) };
+  const tot = (k) => results.reduce((a, r) => ({ tried: a.tried + r[k].tried, ok: a.ok + r[k].ok }), { tried: 0, ok: 0 });
+  const whyAll = {}; for (const r of results) for (const [k, n] of Object.entries(r.why)) whyAll[k] = (whyAll[k] || 0) + n;
+  const summary = { deep: tot("deep"), esc: tot("esc"), mouse: tot("mouse"), why: whyAll, frames: results.length, elements: sum("elements"), tested: sum("tested"), hover: sum("hover"), click: sum("click"), covered: sum("covered"), fails, byKind, wheel: { tried: results.reduce((a, r) => a + r.wheel.tried, 0), ok: results.reduce((a, r) => a + r.wheel.ok, 0) }, ms: Date.now() - t0, errors: errors.slice(0, 10) };
   if (out) {
     mkdirSync(out, { recursive: true });
     writeFileSync(join(out, "hovercheck.json"), JSON.stringify({ at: new Date().toISOString(), url, summary, results }, null, 1) + "\n");
