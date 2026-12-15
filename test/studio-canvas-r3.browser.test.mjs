@@ -1,0 +1,301 @@
+// The canvas of round 3 (CONTRACTS.md §10–§15; Tim's comments 17, 33, 20, 36, 15, 49, 21, 45, 25, 42, 30, 4, 2, 5,
+// 28, 29, 11, 18) on the test site, driven as a person does: the studio opens on a canvas page, its frames are
+// objects that move and resize, pages are listed and arranged, the tools draw, the menus act.
+import { test, describe, before, after } from "node:test";
+import assert from "node:assert/strict";
+import { existsSync, readdirSync } from "node:fs";
+import { join } from "node:path";
+import { on } from "./studio-harness.mjs";
+import { openCanvas } from "./studio-canvas-harness.mjs";
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+describe("the canvas", { skip: !on && "set SITE_KIT_BROWSER=1" }, () => {
+  let s;
+  before(async () => { s = await openCanvas(); }, { timeout: 90000 });
+  after(async () => { await s?.close(); });
+
+  test("it opens on the home page's canvas page: its frames are objects; no dots, logo, separators or board status; Pages is a tab (4, 5, 28, 29, 2)", async () => {
+    const st = await s.state();
+    assert.equal(st.page.id, "site-home");
+    const frames = st.objects.filter((o) => o.type === "frame");
+    assert.deepEqual(frames.map((o) => o.id).sort(), ["site-home--1440x900", "site-home--390x844", "site-home--768x1024"]);
+    const fr = await s.frames();
+    assert.ok(fr.every((f) => f.kind === "frame" && f.page === ""), JSON.stringify(fr));
+    const chrome = await s.page.evaluate(() => ({
+      bg: getComputedStyle(document.querySelector("#canvas")).backgroundImage,
+      brand: !!document.querySelector(".brand, .brand__mark"), seps: document.querySelectorAll(".top .sep").length,
+      meta: !!document.querySelector("#board-meta, #board-btn"), pages: !!document.querySelector('#left-tabs [data-id="pages"]'),
+      selects: document.querySelectorAll(".top select, #toolbar select").length,
+    }));
+    assert.deepEqual(chrome, { bg: "none", brand: false, seps: 0, meta: false, pages: true, selects: 0 });
+    // the temporary board of round 2 is never written; nothing is written by opening either
+    assert.ok(!existsSync(join(s.root, "design/studio/canvas/pages")) || readdirSync(join(s.root, "design/studio/canvas/pages")).length === 0);
+    assert.deepEqual(s.errors, []);
+  });
+
+  test("a frame is selected and dragged by its name; it lands where it was dropped, on the server too (17)", async () => {
+    await s.zoomTo(["site-home--390x844"], 200);
+    await sleep(200);
+    const l = await s.labelOf("site-home--390x844");
+    assert.ok(l.shown, "the frame's name is shown");
+    const before = (await s.state()).objects.find((o) => o.id === "site-home--390x844");
+    await s.drag(l, { x: l.x + 120, y: l.y + 60 }, { steps: 10 });
+    const st = await s.waitObjects((objs) => objs.find((o) => o.id === "site-home--390x844").x !== before.x, "the frame moved");
+    const moved = st.objects.find((o) => o.id === "site-home--390x844");
+    assert.deepEqual(st.selected, ["site-home--390x844"], "the frame is selected");
+    const k = await s.page.evaluate(() => window.__studio.board.view.k);
+    assert.ok(Math.abs(moved.x - before.x - 120 / k) < 8 / k && Math.abs(moved.y - before.y - 60 / k) < 8 / k, JSON.stringify({ before, moved, k }));
+    const srv = await s.until(async () => { const r = await s.server("site-home"); const o = r.objects.find((x) => x.id === "site-home--390x844"); return o && o.x === moved.x ? r : null; }, { what: "the server keeps it" });
+    assert.ok(!srv.page.virtual, "the first change made the default page real");
+    // the size under the selection sits below its outline with a gap (30)
+    const gap = await s.page.evaluate(() => { const o = document.querySelector(".cv-out.main").getBoundingClientRect(), z = document.querySelector(".cv-size").getBoundingClientRect(); return { gap: z.top - o.bottom, text: document.querySelector(".cv-size").textContent }; });
+    assert.ok(gap.gap >= 6, JSON.stringify(gap));
+    assert.equal(gap.text, "390 × 844");
+    // ⌘Z puts it back (one step)
+    await s.press("Mod+z");
+    await s.waitObjects((objs) => objs.find((o) => o.id === "site-home--390x844").x === before.x, "undone");
+  });
+
+  test("a frame resized by its edge lays its page out at every step: width and height live, fluid sizes follow; presets (33)", async () => {
+    const id = "site-home--390x844";
+    await s.page.evaluate((id) => window.__studio.canvas.select([id]), id);
+    await s.zoomTo([id], 260);
+    await sleep(200);
+    const e = await s.handle("e");
+    const fluid = () => s.page.evaluate((id) => { const f = window.__studio.board.byId(id), d = f.doc(); return { w: d.documentElement.clientWidth, font: parseFloat(getComputedStyle(d.querySelector("h1, h2")).fontSize), label: document.querySelector(".cv-size")?.textContent }; }, id);
+    const f0 = await fluid();
+    await s.page.mouse.move(e.x, e.y); await s.page.mouse.down();
+    await s.page.mouse.move(e.x + 60, e.y, { steps: 6 });
+    await sleep(150);
+    const mid = await fluid();
+    await s.page.mouse.move(e.x + 140, e.y, { steps: 6 });
+    await sleep(150);
+    const mid2 = await fluid();
+    await s.page.mouse.up();
+    assert.ok(mid.w > f0.w && mid2.w > mid.w, `the page's width follows the drag: ${f0.w} → ${mid.w} → ${mid2.w}`);
+    assert.match(mid2.label, new RegExp(`^${mid2.w} × 844$`), "the size label is live");
+    assert.ok(mid2.font >= f0.font, `a fluid size follows (${f0.font} → ${mid2.font})`);
+    const st = await s.waitObjects((objs) => objs.find((o) => o.id === id).w === mid2.w, "kept at its new width");
+    assert.equal(st.objects.find((o) => o.id === id).preset, undefined, "off the presets");
+    // a preset from the properties (the Design tab's body: props.render)
+    await s.page.evaluate((id) => { const d = document.createElement("div"); d.id = "sk-props-test"; document.body.appendChild(d); window.__studio.canvas.props.render(d, [window.__studio.canvas.byId(id)]); }, id);
+    await s.page.click('#sk-props-test [data-sel="preset"]');
+    const items = await s.page.evaluate(() => [...document.querySelectorAll("#ctx-menu button, .ctl-list [role=option]")].map((b) => b.textContent.trim()));
+    assert.ok(items.some((t) => /1440 × 900/.test(t)) && items.some((t) => /390 × 844/.test(t)), items.join(" | "));
+    await s.page.evaluate(() => [...document.querySelectorAll("#ctx-menu button, .ctl-list [role=option]")].find((b) => /768 × 1024/.test(b.textContent)).click());
+    const st2 = await s.waitObjects((objs) => { const o = objs.find((x) => x.id === id); return o.w === 768 && o.h === 1024; }, "the preset applied");
+    assert.equal(st2.objects.find((o) => o.id === id).preset, "768x1024");
+    assert.equal(await s.page.evaluate((id) => window.__studio.board.byId(id).iframe.width, id), "768");
+    await s.page.evaluate(() => document.getElementById("sk-props-test").remove());
+    await s.press("Mod+z"); await s.press("Mod+z");
+    await s.waitObjects((objs) => objs.find((o) => o.id === id).w === 390, "both undone");
+  });
+
+  test("Pages: every site page and one's own; add, rename, duplicate, reorder; the site's pages untouched (20, 2)", async () => {
+    await s.page.click('#left-tabs [data-id="pages"]');
+    const names = () => s.page.evaluate(() => [...document.querySelectorAll(".pg-list li[data-id]")].map((li) => li.dataset.id));
+    const ids = await names();
+    assert.deepEqual(ids.slice(0, 2), ["site-home", "site-about"], ids.join(","));
+    await s.page.click("#pg-add");
+    await s.page.waitForSelector(".pg-list .pn-edit");
+    await s.page.keyboard.press("ControlOrMeta+a");
+    await s.page.keyboard.type("Ideas");
+    await s.page.keyboard.press("Enter");
+    const mine = await s.until(async () => { const r = await s.pagesOnServer(); return r.pages.find((p) => p.name === "Ideas"); }, { what: "the new page on the server" });
+    assert.equal(mine.site, null);
+    assert.equal((await s.state()).page.id, mine.id, "the new page is open");
+    // duplicate «About» from its menu
+    await s.page.click('.pg-list li[data-id="site-about"]', { button: "right" });
+    await s.page.evaluate(() => [...document.querySelectorAll("#ctx-menu button")].find((b) => /Duplicate/.test(b.textContent)).click());
+    const dup = await s.until(async () => (await s.pagesOnServer()).pages.find((p) => p.name === "About copy"), { what: "the copy" });
+    const dupObjs = (await s.server(dup.id)).objects;
+    assert.equal(dupObjs.filter((o) => o.type === "frame").length, 3, "the copy has the page's frames");
+    assert.ok(dupObjs.every((o) => !o.id.startsWith("site-")), "with new ids");
+    // drag «Ideas» to the top
+    const from = await s.page.evaluate((id) => { const r = document.querySelector(`.pg-list li[data-id="${id}"]`).getBoundingClientRect(); return { x: r.left + 30, y: r.top + r.height / 2 }; }, mine.id);
+    const to = await s.page.evaluate(() => { const r = document.querySelector(".pg-list li[data-id]").getBoundingClientRect(); return { x: r.left + 30, y: r.top + 3 }; });
+    await s.drag(from, to, { steps: 8 });
+    await s.until(async () => (await names())[0] === mine.id, { what: "Ideas first" });
+    assert.deepEqual(s.changed(), [], "the site's own pages and code are untouched");
+    await s.page.click('.pg-list li[data-id="site-home"]');
+    await s.until(async () => (await s.state()).page.id === "site-home", { what: "back home" });
+  });
+
+  test("the floating bar has every tool with its key; drawn on the canvas a shape stays a canvas object, inside a frame it becomes an element (49)", async () => {
+    const tools = await s.page.evaluate(() => [...document.querySelectorAll("#toolbar .tl")].map((b) => b.getAttribute("title")));
+    assert.ok(tools.length >= 6, tools.join(" | "));
+    for (const [key, tool] of [["v", "move"], ["h", "hand"], ["k", "scale"], ["f", "frame"], ["Shift+s", "section"], ["p", "pen"], ["Shift+p", "pencil"], ["r", "rect"], ["l", "line"], ["Shift+l", "arrow"], ["o", "ellipse"], ["t", "text"]]) {
+      await s.page.locator("#canvas").focus();
+      await s.press(key);
+      assert.equal((await s.state()).tool, tool, `${key} → ${tool}`);
+    }
+    const shown = await s.page.evaluate(() => document.querySelector("#toolbar .tl.on").getAttribute("title"));
+    assert.equal(shown, "Text (T)");
+    await s.press("Escape");
+    // a rectangle on the empty canvas, left of the frames
+    const all = (await s.state()).objects, fr = all.find((o) => o.id === "site-home--1440x900");
+    const left = Math.min(...all.map((o) => o.x)) - 60;   // the canvas left of every frame: empty
+    await s.zoomTo(["site-home--390x844", "site-home--1440x900"], 160);
+    await sleep(150);
+    const k = await s.page.evaluate(() => window.__studio.board.view.k);
+    await s.page.evaluate(([x, y]) => { const b = window.__studio.board, r = b.canvas.getBoundingClientRect(); b.view.tx = r.width / 2 - x * b.view.k; b.view.ty = r.height / 2 - y * b.view.k; b.apply(); }, [left - 200, fr.y + 300]);
+    await sleep(100);
+    const a = await s.emptyNear(left - 300, fr.y + 100);
+    await s.press("r");
+    await s.drag(a, { x: a.x + 160 * k, y: a.y + 100 * k }, { steps: 6 });
+    let st = await s.waitObjects((objs) => objs.some((o) => o.type === "rect"), "a rectangle");
+    const rect = st.objects.find((o) => o.type === "rect");
+    assert.ok(Math.abs(rect.w - 160) < 4 && Math.abs(rect.h - 100) < 4, JSON.stringify(rect));
+    assert.equal(st.tool, "move", "back to Move after drawing");
+    // an arrow from the rectangle to the frame: tied to both
+    const r0 = await s.screenOf(rect.x + rect.w / 2, rect.y + rect.h / 2), f390 = all.find((o) => o.id === "site-home--390x844"), r1 = await s.screenOf(f390.x + 100, f390.y + 100);
+    await s.press("Shift+l");
+    await s.drag(r0, r1, { steps: 8 });
+    st = await s.waitObjects((objs) => objs.some((o) => o.type === "arrow"), "an arrow");
+    const arrow = st.objects.find((o) => o.type === "arrow");
+    assert.deepEqual([arrow.from?.id, arrow.to?.id], [rect.id, "site-home--390x844"]);
+    // a pencil line on the empty canvas
+    const b = await s.emptyNear(left - 300, fr.y + 400);
+    await s.press("Shift+p");
+    await s.page.mouse.move(b.x, b.y); await s.page.mouse.down();
+    for (let i = 1; i <= 12; i++) await s.page.mouse.move(b.x + i * 8, b.y + Math.sin(i / 2) * 20);
+    await s.page.mouse.up();
+    st = await s.waitObjects((objs) => objs.some((o) => o.type === "path"), "a pencil path");
+    assert.match(st.objects.find((o) => o.type === "path").d, /^M[\d.\s-]+ Q/);
+    // a rectangle drawn inside the 1440 frame: an insert and a style op of the prototype, not a canvas object
+    const ops0 = s.prototype().ops.length;
+    await s.zoomTo(["site-home--1440x900"], 80);
+    await sleep(200);
+    const k2 = await s.page.evaluate(() => window.__studio.board.view.k);
+    const p = await s.pointOf({ page: "", w: 1440, kind: "frame" }, "main, body", { inside: true, at: [0.3, 0.1] }).catch(() => null) || await s.screenOf(fr.x + 300, fr.y + 200);
+    const rects = st.objects.filter((o) => o.type === "rect").length;
+    await s.press("r");
+    await s.drag(p, { x: p.x + 80 * k2, y: p.y + 40 * k2 }, { steps: 5 });
+    await s.until(() => s.prototype().ops.length >= ops0 + 2, { what: "the drawn rectangle in the prototype" });
+    const ops = s.prototype().ops.slice(ops0);
+    assert.deepEqual(ops.map((o) => [o.kind, o.op || o.scope]), [["structure", "insert"], ["style", "element"]]);
+    assert.equal(ops[0].html, "<div></div>");
+    assert.ok(ops[1].props.width && ops[1].props.height && ops[1].props["background-color"], JSON.stringify(ops[1].props));
+    assert.equal((await s.state()).objects.filter((o) => o.type === "rect").length, rects, "no canvas object for it");
+    assert.equal((await s.selection())[0]?.tag, "div", "the new element is selected");
+    await s.press("Escape");
+    await s.press("Escape");
+    // undo all of it: the element (two ops, one step), the pencil, the arrow, the rectangle
+    for (let i = 0; i < 4; i++) { await s.page.evaluate(() => window.__studio.app.undo("undo")); await sleep(250); }
+    await s.waitObjects((objs) => !objs.some((o) => ["rect", "arrow", "path"].includes(o.type)), "every drawing undone");
+    assert.equal(s.prototype().ops.length, ops0);
+  });
+
+  test("right-click on an element: one menu with every action and its key; Go to main component comes from the registry; wrap (45, 22)", async () => {
+    await s.page.evaluate(() => window.__studio.canvas.menu.add("component", (ctx) => (ctx.kind === "element" ? [{ label: "Go to main component", key: "alt+mod+k", run: () => { window.__skWent = ctx.el.className; } }] : [])));
+    const p = await s.pointOf({ page: "", w: 1440, kind: "frame" }, ".list__more .btn");
+    await s.page.mouse.click(p.x, p.y, { button: "right" });
+    await s.page.waitForSelector("#ctx-menu:not([hidden]) button");
+    const items = await s.menu();
+    const labels = items.map((x) => x[0]);
+    for (const l of ["Copy", "Paste", "Duplicate", "Wrap in a container", "Go to main component", "Comment here", "Copy to the canvas", "Delete"]) assert.ok(labels.includes(l), `${l} in ${labels.join(", ")}`);
+    assert.deepEqual(items.find((x) => x[0] === "Copy")[1], "⌘C");
+    assert.deepEqual(items.find((x) => x[0] === "Wrap in a container")[1], "⌥⌘G");
+    assert.equal((await s.selection())[0]?.classes.includes("btn"), true, "the right-clicked element is selected");
+    await s.page.evaluate(() => [...document.querySelectorAll("#ctx-menu button")].find((b) => /Go to main component/.test(b.textContent)).click());
+    assert.match(await s.page.evaluate(() => window.__skWent), /btn/);
+    // wrap: an insert and a move, one step; the new box selected around the button
+    const ops0 = s.prototype().ops.length;
+    await s.page.mouse.click(p.x, p.y, { button: "right" });
+    await s.page.evaluate(() => [...document.querySelectorAll("#ctx-menu button")].find((b) => /Wrap in a container/.test(b.textContent)).click());
+    await s.until(() => s.prototype().ops.length === ops0 + 2, { what: "the wrap ops" });
+    const sel = await s.selection();
+    assert.equal(sel[0].tag, "div");
+    const wrapped = await s.inFrame({ page: "", w: 1440, kind: "frame" }, (d) => { const b = d.querySelector(".list__more .btn"); return b.parentElement.hasAttribute("data-sk-p") && b.parentElement.localName; });
+    assert.equal(wrapped, "div");
+    await s.page.evaluate(() => window.__studio.app.undo("undo"));
+    await s.until(() => s.prototype().ops.length === ops0, { what: "undone" });
+    await s.press("Escape");
+  });
+
+  test("an element copied out of its frame sits loose on the canvas, then goes back into a page (36, 15)", async () => {
+    await s.clickIn({ page: "", w: 1440, kind: "frame" }, ".list__more .btn");
+    await s.waitSelection((x) => x[0]?.classes.includes("btn"));
+    await s.press("Alt+Mod+c");
+    const st = await s.waitObjects((objs) => objs.some((o) => o.type === "element"), "a loose element");
+    const el = st.objects.find((o) => o.type === "element");
+    assert.equal(el.src.page, "");
+    assert.ok(el.src.anchor && /btn/.test(el.src.html), JSON.stringify(el.src).slice(0, 200));
+    const f = await s.page.evaluate((id) => { const f = window.__studio.board.byId(id); return { kind: f.kind, url: f.iframe?.src || null }; }, el.id);
+    assert.equal(f.kind, "element");
+    // into the 390 frame: dragged by its name onto it
+    await s.zoomTo([el.id, "site-home--390x844"], 120);
+    await sleep(300);
+    const lab = await s.labelOf(el.id);
+    const target = await s.pointOf({ page: "", w: 390, kind: "frame" }, ".band", { inside: true }).catch(async () => { const o = (await s.state()).objects.find((x) => x.id === "site-home--390x844"); return s.screenOf(o.x + 195, o.y + 300); });
+    const ops0 = s.prototype().ops.length;
+    await s.drag(lab, target, { steps: 14 });
+    await s.until(() => s.prototype().ops.length === ops0 + 1, { what: "the insert" });
+    const op = s.prototype().ops.at(-1);
+    assert.equal(op.op, "insert");
+    assert.match(op.html, /btn/);
+    assert.ok(op.from, "it keeps where it came from");
+    await s.waitObjects((objs) => !objs.some((o) => o.id === el.id), "the loose element left the canvas");
+    await s.page.evaluate(() => window.__studio.app.undo("undo")); await sleep(300);
+    await s.page.evaluate(() => window.__studio.app.undo("undo")); await sleep(300);
+    await s.page.evaluate(() => window.__studio.app.undo("undo"));
+    await s.until(() => s.prototype().ops.length === ops0, { what: "the insert undone" });
+  });
+
+  test("a frame has its own history: back and forward with straight arrows (21)", async () => {
+    const id = "site-home--1440x900";
+    await s.page.evaluate((id) => { window.__studio.canvas.select([id]); window.__studio.board.byId(id).win().location.href = "/about/"; }, id);
+    await s.until(() => s.page.evaluate((id) => { const f = window.__studio.board.byId(id); return f.state === "live" && f.path === "about/"; }, id), { what: "navigated" });
+    await s.zoomTo([id], 200);
+    const arrows = await s.page.evaluate((id) => { const f = window.__studio.board.byId(id); return [...f.lab.querySelectorAll("button[data-nav]")].map((b) => [b.dataset.nav, b.disabled, b.querySelector("path").getAttribute("d")]); }, id);
+    assert.deepEqual(arrows.map((a) => [a[0], a[1]]), [["back", false], ["fwd", true]]);
+    assert.ok(arrows.every((a) => !/[QCAqca]/.test(a[2])), "straight arrows (no curves)");
+    await s.page.evaluate((id) => window.__studio.board.byId(id).lab.querySelector('[data-nav="back"]').click(), id);
+    await s.until(() => s.page.evaluate((id) => window.__studio.board.byId(id).path === "", id), { what: "back home" });
+    await s.press("Mod+ArrowRight");
+    await s.until(() => s.page.evaluate((id) => window.__studio.board.byId(id).path === "about/", id), { what: "forward with ⌘→" });
+    await s.press("Mod+ArrowLeft");
+    await s.until(() => s.page.evaluate((id) => window.__studio.board.byId(id).path === "", id), { what: "back with ⌘←" });
+  });
+
+  test("keys: ⌥2 live, ⌥1 edit (25); ⌘\\ hides every panel and brings them back (42); still, the world is not on its own layer (18)", async () => {
+    await s.page.locator("#canvas").focus();
+    await s.press("Alt+2");
+    assert.equal(await s.page.evaluate(() => window.__studio.app.mode), "live");
+    await s.press("Alt+1");
+    assert.equal(await s.page.evaluate(() => window.__studio.app.mode), "edit");
+    const shown = () => s.page.evaluate(() => ["#left", "#side", ".top", "#toolbar"].map((q) => { const r = document.querySelector(q).getBoundingClientRect(); return r.width > 0 && r.height > 0 && getComputedStyle(document.querySelector(q)).visibility !== "hidden"; }));
+    assert.deepEqual(await shown(), [true, true, true, true]);
+    await s.press("Mod+Backslash");
+    assert.deepEqual(await shown(), [false, false, false, false]);
+    const cw = await s.page.evaluate(() => document.querySelector("#canvas").getBoundingClientRect().width);
+    assert.equal(cw, 1440, "the canvas takes the whole window");
+    await s.press("Mod+Backslash");
+    assert.deepEqual(await shown(), [true, true, true, true]);
+    await sleep(400);
+    assert.equal(await s.page.evaluate(() => getComputedStyle(document.querySelector("#world")).willChange), "auto");
+    await s.page.evaluate(() => window.__studio.board.zoomBy(1.1));
+    assert.equal(await s.page.evaluate(() => getComputedStyle(document.querySelector("#world")).willChange), "transform", "only while it moves");
+    await sleep(400);
+    assert.equal(await s.page.evaluate(() => getComputedStyle(document.querySelector("#world")).willChange), "auto");
+  });
+
+  test("a plain drag on the empty canvas selects the objects it touches; with ⌘, the elements inside the frame", async () => {
+    const o = (await s.state()).objects.find((x) => x.id === "site-home--390x844");
+    await s.zoomTo([o.id], 200);
+    await sleep(200);
+    const a = await s.emptyNear(o.x - 60, o.y - 60);
+    const b = await s.screenOf(o.x + 100, o.y + 100);
+    await s.drag(a, b, { steps: 6 });
+    assert.deepEqual((await s.state()).selected, [o.id]);
+    await s.page.mouse.click(a.x, a.y);
+    assert.deepEqual((await s.state()).selected, []);
+    await s.drag(a, await s.screenOf(o.x + o.w + 20, o.y + o.h + 20), { steps: 6, modifiers: [process.platform === "darwin" ? "Meta" : "Control"] });
+    const sel = await s.waitSelection((x) => x.length > 0);
+    assert.ok(sel.every((x) => x.frameId === o.id));
+    assert.deepEqual((await s.state()).selected, [], "elements and objects are never selected together");
+    await s.page.mouse.click(a.x, a.y);
+    assert.deepEqual(s.errors, []);
+  });
+});

@@ -132,7 +132,7 @@ body:not([data-view="board"]) .toolbar { display: none; }
 /* ── ⌘\: only the canvas (comment 42) ── */
 body.bare { grid-template-rows: 0 minmax(0, 1fr); }
 body.bare .top { visibility: hidden; overflow: hidden; border: 0; }
-body.bare .work { grid-template-columns: 0 minmax(0, 1fr) 0; }
+body.bare .work { grid-template-columns: minmax(0, 1fr); }
 body.bare .left, body.bare .side, body.bare .dock, body.bare .toolbar { display: none !important; }
 
 /* the «Add a site» dialog's fields */
