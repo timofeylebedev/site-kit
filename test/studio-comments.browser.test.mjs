@@ -19,8 +19,8 @@ describe("comments on the canvas", { skip }, () => {
   const comment = (cid) => JSON.parse(readFileSync(join(s.root, "design/comments", cid + ".json"), "utf8"));
   const cli = (...args) => spawnSync(process.execPath, [join(KIT, "bin/site-kit.mjs"), "studio", ...args], { cwd: s.root, encoding: "utf8", env: { ...process.env, SITE_KIT_ROOT: s.root } });
   const pins = (cid) => s.page.evaluate((cid) => window.__studio.board.frames().filter((f) => f.hl.querySelector(`.cpin[data-id="${cid}"]`)).map((f) => f.id).sort(), cid);
-  // Layers is the left panel shown first (the lowest order); these tests read the Comments panel, so they show it
-  before(async () => { s = await openStudio(); await s.page.click('#left-tabs [data-id="comments"]'); }, { timeout: 90000 });
+  // the Comments panel is a tab of the right panel (round 3, comment 1); these tests read it, so they show it
+  before(async () => { s = await openStudio(); await s.page.click('#side-tabs [data-id="comments"]'); }, { timeout: 90000 });
   after(async () => { await s?.close(); });
 
   test("C, a click on an element, a note: a comment for Claude pinned to that element in every frame of its page", async () => {
@@ -47,13 +47,15 @@ describe("comments on the canvas", { skip }, () => {
     assert.equal(await s.page.getAttribute("#comment-btn", "aria-pressed"), "false", "one comment, then the tool is put down");
     await s.page.waitForFunction((cid) => window.__studio.board.frames().filter((f) => f.page === "" && f.kind === "board" && f.hl.querySelector(`.cpin[data-id="${cid}"]`)).length === 3, id, { timeout: 5000 });
     assert.deepEqual(await pins(id), ["board::1440x900", "board::390x844", "board::768x1024", "scrub::any"].sort(), "a pin in every frame of the home page (the any-screen frame too), none on the about page");
-    // each pin sits on the Contacts label of its frame
-    const onLabel = await s.page.evaluate((cid) => window.__studio.board.frames().filter((f) => f.hl.querySelector(`.cpin[data-id="${cid}"]`)).map((f) => {
+    // each pin sits beside the Contacts label of its frame, touching it, never over it (round 3, comment 3)
+    const beside = await s.page.evaluate((cid) => window.__studio.board.frames().filter((f) => f.hl.querySelector(`.cpin[data-id="${cid}"]`)).map((f) => {
       const p = f.hl.querySelector(`.cpin[data-id="${cid}"]`), r = f.doc().querySelectorAll(".hero__label")[2].getBoundingClientRect();
-      const x = parseFloat(p.style.left), y = parseFloat(p.style.top);
-      return x >= r.left - 0.5 && x <= r.right + 0.5 && y >= r.top - 0.5 && y <= r.bottom + 0.5;
+      const x = parseFloat(p.style.left), y = parseFloat(p.style.top) - p.offsetHeight, w = p.offsetWidth, h = p.offsetHeight;
+      const over = x < r.right - 0.5 && x + w > r.left + 0.5 && y < r.bottom - 0.5 && y + h > r.top + 0.5;
+      const dx = Math.max(r.left - (x + w), x - r.right, 0), dy = Math.max(r.top - (y + h), y - r.bottom, 0);
+      return !over && Math.hypot(dx, dy) <= w / 2;
     }), id);
-    assert.deepEqual(onLabel, [true, true, true, true]);
+    assert.deepEqual(beside, [true, true, true, true]);
     assert.match(await s.page.innerText(".cpanel"), /Make this one lavender/, "the Comments panel lists it");
     assert.ok(ms < 8000, `comment placed and stored in ${ms} ms`);
   });
@@ -89,7 +91,7 @@ describe("comments on the canvas", { skip }, () => {
     assert.match(await s.page.innerText(".cpanel"), /Make this one lavender/);
   });
 
-  test("a reload keeps the comment, its thread and its place; Reopen brings the pin back on the label", async () => {
+  test("a reload keeps the comment, its thread and its place; Reopen brings the pin back beside the label", async () => {
     await s.open();
     await s.waitLive();
     await s.page.waitForFunction(() => document.querySelector(".cpanel .crow"), null, { timeout: 8000 });

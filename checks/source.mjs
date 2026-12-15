@@ -40,6 +40,10 @@ const notRun = (why) => lessons.map((l) => ({ id: l.id, area: "Code", title: l.t
 const AREA = { ladder: "Type", relations: "Type", "no-swallowed-css": "Code", "colour-tokens": "Colour", "type-from-scale": "Type", "fluid-from-scale": "Space", "tokens-wired": "Code", "layout-steps": "Layout", "media-steps": "Layout", curves: "Motion", decisions: "Decisions" };
 
 /** comments blanked, line numbers kept */
+/** the @custom-media of a stylesheet's text: { "--M": "(width >= 43rem)" } */
+export const customMediaOf = (text) => Object.fromEntries([...(text || "").matchAll(/@custom-media\s+(--[\w-]+)\s+([^;]+);/g)].map((m) => [m[1], m[2].trim()]));
+/** a condition with its named parts written out: `(--M)` → `((width >= 43rem))` (an unknown name stays as it is) */
+export const resolveMedia = (cond, named) => cond.replace(/\((--[\w-]+)\)/g, (all, n) => (named[n] ? `(${named[n]})` : all));
 export const strip = (s) => s.replace(/\/\*[\s\S]*?\*\//g, (m) => m.replace(/[^\n]/g, " "));
 export const stripJs = (t) => t.replace(/\/\*[\s\S]*?\*\//g, (m) => m.replace(/[^\n]/g, " ")).replace(/(^|[^:"'`])\/\/[^\n]*/g, (m, p) => p + " ".repeat(m.length - p.length));
 export const lineOf = (s, i) => s.slice(0, i).split("\n").length;
@@ -202,13 +206,17 @@ export function sourceRules(cfg) {
     const own_ = typeof R.steps.own === "function" ? R.steps.own(io) : R.steps.own || [];
     const ownSteps = new Set(own_), shared = new Set(R.steps.shared || []);
     const steps = [], strays = [];
+    // a step may be named (`@container col (--M)`, the width in an @custom-media the site's CSS build writes in):
+    // read through the site's own @custom-media, wherever a stylesheet defines them
+    const named = customMediaOf(Object.values(css).map(strip).join("\n"));
     for (const [f, s0] of Object.entries(css)) {
       const s = strip(s0);
-      for (const m of s.matchAll(/@container\s*([\w-]*)\s*\(([^)]*)\)/g)) {
-        const v = (m[2].match(/(\d+(?:\.\d+)?(?:rem|px|em))/) || [])[1];
-        if (!v) continue;   // a style or aspect query
-        steps.push({ f, at: lineOf(s, m.index), name: m[1], v });
-        if (!shared.has(v) && !ownSteps.has(v)) strays.push(`${f}:${lineOf(s, m.index)} @container ${m[1]} (${m[2].trim()})`);
+      for (const m of s.matchAll(/@container\s*([\w-]*)\s*((?:not\s*)?\([^{]*?)\s*\{/g)) {
+        const cond = resolveMedia(m[2], named);
+        const lengths = [...cond.matchAll(/(\d+(?:\.\d+)?(?:rem|px|em))/g)].map((x) => x[1]);
+        if (!lengths.length) continue;   // a style or aspect query
+        steps.push({ f, at: lineOf(s, m.index), name: m[1], v: lengths[0], ...(cond !== m[2] ? { as: m[2].trim() } : {}) });
+        if (lengths.some((v) => !shared.has(v) && !ownSteps.has(v))) strays.push(`${f}:${lineOf(s, m.index)} @container ${m[1]} ${m[2].trim()}${cond !== m[2] ? ` = ${cond.trim()}` : ""}`);
       }
     }
     rule("layout-steps", "Layouts change only at the shared steps or a declared own step", `${steps.length} width container queries against ${[...shared].join(", ")} and the declared own steps (${[...ownSteps].join(", ")})`, strays);

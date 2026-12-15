@@ -27,7 +27,9 @@ import { indexCss, locate, normSelector } from "../cssindex.mjs";
 import { instrument } from "../srcmap/transform.mjs";
 import { commentsStore } from "../comments.mjs";
 import { applyTokenOps } from "./tokens.mjs";
+import { systemEdits } from "../tokens/system.mjs";
 import { format } from "./store.mjs";
+import { writeCell, sourceOf } from "../data.mjs";
 
 const pad = (n) => String(n).padStart(2, "0");
 const stampOf = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}${pad(d.getSeconds())}`;
@@ -214,7 +216,8 @@ export function rolePath(scale, name) {
   return null;
 }
 
-/** a token op as edits of primitive values: [{ file, path, from, to }] (a role: its two ends; a colour: its value) */
+/** a token op as edits of primitive values: [{ file, path, from, to }] (a role: its two ends; a colour: its value);
+ *  a promise of them for a value or a step token (tokens/system.mjs) */
 export function tokenEdits(S, op, R) {
   const t = op.token || {};
   // an op already in a prototype that names a file or a path (store.mjs invalid() refuses them now) reads nothing
@@ -240,6 +243,7 @@ export function tokenEdits(S, op, R) {
     for (const k of ["from", "to"]) if (t.height?.[k] != null) out.push({ file: S.scale, path: ["range", "height", k], from: getIn(scale, ["range", "height", k]), to: t.height[k] });
     return out.filter((e) => e.from !== e.to);
   }
+  if (t.kind === "value" || t.kind === "step") return systemEdits(S, t, R);
   throw new Error(`a token of kind ${t.kind} is not one the studio can write`);
 }
 
@@ -363,6 +367,7 @@ const GROUPS = [
   ["elements", "Elements", "only these elements: a local change where the template writes them"],
   ["structure", "Structure", "elements added, moved or taken away"],
   ["text", "Text", ""],
+  ["data", "Data", "written by the studio into the data's true source, only that cell"],
   ["options", "Options", "a kept option becomes the original"],
 ];
 
@@ -377,7 +382,7 @@ export async function plan(S, ops = [], deps = {}) {
     const base = { id: op.id, label: op.label || null, by: op.by || null };
     try {
       if (isToken(op)) {
-        const edits = tokenEdits(S, op, R);
+        const edits = await tokenEdits(S, op, R);
         const t = op.token || {};
         const range = R.json(S.scale)?.range || {};
         const words = t.kind === "role" ? edits.map((e) => `${e.from} → ${e.to} px at ${e.path.at(-1) === 0 ? range.from ?? "the smallest screen" : range.to ?? "the largest screen"}`).join(", ") : edits.map((e) => `${e.from} → ${e.to}`).join(", ");
@@ -401,6 +406,9 @@ export async function plan(S, ops = [], deps = {}) {
       } else if (op.kind === "text") {
         const pl = await placeOf(S, R, op.target?.page, op.target);
         items.push({ ...base, group: "text", title: `Text of ${pl?.name || "an element"}${repeatWords(pl) ? ` (${repeatWords(pl)})` : ""} → «${short(op.text, 80)}»`, where: pl?.src ? `${srcOf(pl.src).file}:${srcOf(pl.src).line}` : null, code: pl?.data ? `The text is the item's data: change it in ${pl.data.file}${pl.data.source ? ` (written from ${pl.data.source})` : ""}, item ${pl.data.ik || pl.data.ptr}.` : `Change the text in the template${pl?.src ? ` at ${srcOf(pl.src).file}:${srcOf(pl.src).line}` : ""}.`, notes: notes([op.target]), writes: "claude" });
+      } else if (op.kind === "data") {
+        const w = writeCell(S, op, { read: R.read });
+        items.push({ ...base, group: "data", title: `${op.ik || op.ptr || "an item"} · ${op.field}: «${short(op.from, 50)}» → «${short(op.value, 50)}»`, where: w.ok ? `${w.file} (${w.where})` : sourceOf(S, op.file).file, code: w.ok ? null : `${w.reason}: change it in ${sourceOf(S, op.file).file}${sourceOf(S, op.file).via ? ` (written into ${op.file} by ${sourceOf(S, op.file).via})` : ""}.`, writes: w.ok ? "studio" : "claude" });
       } else items.push({ ...base, group: "structure", title: `${op.kind}: ${op.label || op.id}`, code: "An op the studio does not know: read it in the prototype.", writes: "claude" });
     } catch (e) { items.push({ ...base, group: isToken(op) ? "tokens" : "elements", title: `${op.label || op.id}: ${e.message}`, error: e.message }); }
   }
@@ -443,18 +451,21 @@ export async function writeTokens(S, ops, deps = {}) {
   if (!tok.length) return { ok: true, written: [], removed: [] };
   const rd = deps.read || ((f) => readFileSync(resolve(S.root, f), "utf8"));
   const before = { scale: rd(S.scale), colours: S.colours ? rd(S.colours) : null };
-  const after = applyTokenOps(before, tok, S);
+  const after = applyTokenOps({ ...before, read: rd }, tok, S);
   if (after.error) return { ok: false, message: after.error, written: [], removed: [] };
   // what changed, value by value, for the answer (the plan's words, from the files as they were)
   const R = { read: rd, json: (f) => JSON.parse(rd(f)) };
   const edits = [];
   for (const op of tok) {
-    let list = []; try { list = tokenEdits(S, op, R); } catch {}
+    let list = []; try { list = await tokenEdits(S, op, R); } catch {}
     for (const e of list) { const same = edits.find((x) => x.file === e.file && x.path.join(".") === e.path.join(".")); if (same) same.to = e.to; else edits.push({ ...e }); }
   }
   const ids = tok.map((o) => o.id);
   const label = `Make real: ${tok.map((o) => o.label || o.token?.name || o.id).join(", ")}`.slice(0, 120);
   const changes = [{ file: S.scale, text: after.scale }, ...(S.colours ? [{ file: S.colours, text: after.colours }] : [])].filter((c) => c.text !== before[c.file === S.scale ? "scale" : "colours"]);
+  // the rest of the system (value and step ops: studio/tokens/system.mjs), each file as it was kept for a refusal
+  const was = {};
+  for (const [file, text] of Object.entries(after.files || {})) { was[file] = rd(file); if (text !== was[file]) changes.push({ file, text }); }
   let r, viaStore = true;
   if (deps.commit) {
     if (deps.store?.file && deps.store.read) {
@@ -467,7 +478,7 @@ export async function writeTokens(S, ops, deps = {}) {
     const wr = deps.write || ((f, t) => writeFileSync(resolve(S.root, f), t));
     for (const c of changes) wr(c.file, c.text);
     r = deps.runTokens ? await deps.runTokens() : { ok: true };
-    if (!r.ok) { wr(S.scale, before.scale); if (S.colours) wr(S.colours, before.colours); }
+    if (!r.ok) { wr(S.scale, before.scale); if (S.colours) wr(S.colours, before.colours); for (const [f, t] of Object.entries(was)) wr(f, t); }
   }
   if (!r.ok) return { ok: false, message: r.message || "the tokens build refused it", written: [], removed: [], ms: r.ms };
   if (viaStore && deps.store) await deps.store.remove(ids, label);
@@ -547,7 +558,10 @@ export function snapshotInPage({ probes, page }) {
     }
     if (p.kind === "component") {
       let els = []; try { els = [...document.querySelectorAll(p.selector)].slice(0, 6); } catch {}
-      return { found: els.length, values: els.map((el) => Object.fromEntries(p.props.map((pr) => [pr, val(el, pr)]))) };
+      // its first instance on screen is the one pictured (a request's pictures show a component too, not only elements)
+      const vis = els.find((el) => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0; });
+      if (vis) vis.setAttribute("data-sk-real", String(i));
+      return { found: els.length, shown: !!vis, values: els.map((el) => Object.fromEntries(p.props.map((pr) => [pr, val(el, pr)]))) };
     }
     if (p.kind === "structure") {
       const t = p.parentOf ? find(p.parentOf) : null;
@@ -673,11 +687,16 @@ async function requestIn({ S, deps, rest, options, now, id, rel, dir, shots, com
     const per = {};
     try {
       await Promise.all(sizes.map(async (z, zi) => {
-        const before = await snap(page, z, probes, { skip: ids });
+        // pictures at the smallest and the largest screen: each element or component instance now (the code as it
+        // is) and with the prototype, so Claude sees the change, not only its result
+        const edge = zi === 0 || zi === sizes.length - 1;
+        const slug = (page || "home").replace(/[^a-z0-9]+/gi, "-").replace(/^-|-$/g, "") || "home";
+        const named = (list, tail) => (edge ? (i) => (list[i].anchor || list[i].kind === "component" ? `${slug}--${list[i].op}-${i}--${z.w}x${z.h}${tail}.png` : null) : null);
+        const before = await snap(page, z, probes, { skip: ids, picture: named(probes, "--now") });
         if (!before) return;
         // a deleted or moved element's container is found in the code as it is, and named for the next loads
         const probes2 = probes.map((p, i) => (p.parentOf && before[i]?.parentAnchor ? { ...p, parent: before[i].parentAnchor, parentOf: null, from: p.parentOf } : p));
-        const pic = zi === 0 || zi === sizes.length - 1 ? (i) => (probes2[i].anchor ? `${(page || "home").replace(/[^a-z0-9]+/gi, "-").replace(/^-|-$/g, "") || "home"}--${probes2[i].op}-${i}--${z.w}x${z.h}.png` : null) : null;
+        const pic = named(probes2, "");
         const after = await snap(page, z, probes2, { picture: pic });
         if (!after) return;
         per[`${z.w}x${z.h}`] = { probes: probes2, before, after };
@@ -756,7 +775,7 @@ function requestMd(S, req, P, rel) {
     const pics = req.pictures.filter((p) => p.includes(`--${i.id}-`));
     return `### ${i.title} [${i.id}]
 
-${i.where ? `- Where: ${i.where}${i.moved ? ` (moved; ${i.moved})` : ""}\n` : ""}${(i.elements || []).map((e) => `- Element: ${e.name}${e.repeat ? `, ${e.repeat}` : ""} on /${e.page || ""} — written at ${e.src || "an unknown place"}${e.stale ? " (not confirmed in today's source)" : ""}\n`).join("")}${(i.changes || []).map((c) => `- \`${c.prop}\`: ${c.from ?? "(not set in this rule)"} → \`${c.to}\`${c.token ? ` (the token ${c.token})` : ""}${c.off ? " — off the system" : ""}\n`).join("")}${i.files?.length ? `- Files: ${i.files.join(", ")}\n` : ""}${i.code ? `- Clean code: ${i.code.replace(/\n/g, " ")}\n` : ""}${(i.notes || []).map((n) => `- Note: ${n}\n`).join("")}${vals.length ? `- In the browser (now → with the prototype):\n${vals.map((v) => `  - ${v}`).join("\n")}\n` : ""}${pics.length ? `- Pictures (with the prototype): ${pics.map((p) => `[${p.split("/").pop()}](${p})`).join(" · ")}\n` : ""}${op ? `- The op: \`${JSON.stringify(op).slice(0, 600)}\`\n` : ""}`;
+${i.where ? `- Where: ${i.where}${i.moved ? ` (moved; ${i.moved})` : ""}\n` : ""}${(i.elements || []).map((e) => `- Element: ${e.name}${e.repeat ? `, ${e.repeat}` : ""} on /${e.page || ""} — written at ${e.src || "an unknown place"}${e.stale ? " (not confirmed in today's source)" : ""}\n`).join("")}${(i.changes || []).map((c) => `- \`${c.prop}\`: ${c.from ?? "(not set in this rule)"} → \`${c.to}\`${c.token ? ` (the token ${c.token})` : ""}${c.off ? " — off the system" : ""}\n`).join("")}${i.files?.length ? `- Files: ${i.files.join(", ")}\n` : ""}${i.code ? `- Clean code: ${i.code.replace(/\n/g, " ")}\n` : ""}${(i.notes || []).map((n) => `- Note: ${n}\n`).join("")}${vals.length ? `- In the browser (now → with the prototype):\n${vals.map((v) => `  - ${v}`).join("\n")}\n` : ""}${pics.length ? `- Pictures (now → with the prototype): ${pics.map((p) => `[${p.split("/").pop()}](${p})`).join(" · ")}\n` : ""}${op ? `- The op: \`${JSON.stringify(op).slice(0, 600)}\`\n` : ""}`;
   }).join("\n");
   return `# Make it real: ${req.id}
 
@@ -992,4 +1011,49 @@ export async function check(S, commentId, deps = {}) {
     comments.reply(commentId, { by: "Studio", text });
   }
   return { ok, checked, diffs, removed: ok ? picked.map((o) => o.id) : [], discarded, gone, comment: commentId, text, ms: Date.now() - t0 };
+}
+
+/**
+ * A request never outlives the ops it asks for: an open make-real comment whose ops left the prototype since (taken
+ * off with ×, thrown away, a draft discarded) says so in its thread and in request.md, its request.json lists them as
+ * withdrawn (the check no longer looks for them), and a request with nothing left is closed (resolved). Ops that left
+ * because a check made them real are never seen here: the check marks its comment done in the same step.
+ * deps: { store, comments } → { changed: [{ comment, request, withdrawn: [ids], closed }] }
+ */
+export async function withdraw(S, deps = {}) {
+  const comments = deps.comments || commentsStore(S);
+  const all = deps.store ? (await deps.store.read()).ops || [] : null;
+  if (!all) return { changed: [] };
+  const have = new Set(all.map((o) => o.id));
+  const changed = [];
+  for (const c of comments.list({ open: true })) {
+    if (c.kind !== "make-real") continue;
+    let req = null;
+    const jf = c.request ? resolve(S.root, c.request, "request.json") : null;
+    if (jf) try { req = JSON.parse(readFileSync(jf, "utf8")); } catch {}
+    const ids = req?.ops || c.ops || [];
+    const before = new Set(req?.withdrawn || []);
+    const gone = ids.filter((id) => !have.has(id) && !before.has(id));
+    if (!gone.length) continue;
+    const left = ids.filter((id) => have.has(id));
+    const options = (req?.options || []).filter((d) => existsSync(resolve(S.root, S.prototype, "drafts", d.id)));
+    const name = (id) => { const o = (req?.prototype || []).find((x) => x.id === id); return o?.label ? `«${o.label}» [${id}]` : id; };
+    const closed = !left.length && !options.length;
+    const text = `${plural(gone.length, "change was", "changes were")} taken off the prototype after this request: ${gone.map(name).join(", ")}. ${closed ? "Nothing is left to make real: the request is closed. Do not write it." : `Leave ${gone.length === 1 ? "it" : "them"} out; the rest stands (${left.concat(options.map((d) => d.id)).join(", ")}).`}`;
+    if (req && jf) {
+      req.withdrawn = [...before, ...gone];
+      req.ops = ids;                                   // kept as measured; the check skips what is not in the prototype
+      writeFileSync(jf, JSON.stringify(req, null, 2) + "\n");
+      const md = resolve(S.root, c.request, "request.md");
+      if (existsSync(md)) try {
+        const t = readFileSync(md, "utf8"), head = t.indexOf("\n\n");
+        const note = `> **Withdrawn (${new Date().toISOString().slice(0, 16).replace("T", " ")}):** ${text}\n`;
+        writeFileSync(md, head < 0 ? t + "\n\n" + note : t.slice(0, head + 2) + note + "\n" + t.slice(head + 2));
+      } catch {}
+    }
+    comments.reply(c.id, { by: "Studio", text });
+    if (closed) comments.status(c.id, "resolved");
+    changed.push({ comment: c.id, request: c.request || null, withdrawn: gone, closed });
+  }
+  return { changed };
 }

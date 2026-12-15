@@ -24,6 +24,9 @@ describe("drafts on the board", { skip }, () => {
   const inDraft = (id, w, fn, arg) => s.inFrame(`variant:draft:${id}:${w}`, fn, arg);
   const frameOf = async (id, w) => (await s.frames()).find((f) => f.id.startsWith(`variant:draft:${id}:${w}x`)).id;
   const click = async (id, act) => { await zoomRow("draft:" + id); await s.page.click(`.lab.row[data-row="draft:${id}"] [data-act="${act}"]`); };
+  // Discard asks first (round 3): the popover's answer
+  const answer = (a) => s.page.click(`.dr-ask-pop [data-a="${a}"]`);
+  const discardIt = async (id) => { await click(id, "discard"); await answer("yes"); };
   before(async () => { s = await openStudio(); }, { timeout: 90000 });
   after(async () => { await s?.close(); });
 
@@ -91,7 +94,7 @@ describe("drafts on the board", { skip }, () => {
     await s.page.evaluate((ids) => window.__studio.proto.remove(ids), [outside, inside]);
   });
 
-  test("Keep one: kept, the others dimmed; Discard the others: their rows go at once, their files after the Undo's time", async () => {
+  test("Keep one: kept, the others dimmed; Discard asks first, then the others go at once, rows and files", async () => {
     // the parts hear it: "draft-keep" on the studio's bus (state.js, the same module the page runs)
     await s.page.evaluate(async () => { const { on } = await import(window.__studio.app.route + "app/state.js"); on("draft-keep", (d) => { window.__kept = d.id; }); });
     await click("home-hero-b", "keep");
@@ -101,18 +104,23 @@ describe("drafts on the board", { skip }, () => {
     assert.match(await s.page.textContent('.lab.row[data-row="draft:home-hero-b"]'), /✓ kept/);
     assert.equal(await s.page.evaluate(() => window.__kept), "home-hero-b", "draft-keep was emitted");
     await s.markFrames();
-    // Undo brings a discarded row back and leaves its files
+    // Discard asks first: «Keep it» leaves the row and its files
     await click("home-hero-d", "discard");
-    await s.until(async () => !(await rowIds()).includes("draft:home-hero-d"), { what: "d's row gone" });
-    await s.page.click(".toast .dr-undo");
-    await s.until(async () => (await rowIds()).includes("draft:home-hero-d"), { what: "d's row back after Undo" });
+    await s.page.waitForSelector(".dr-ask-pop");
+    assert.match(await s.page.textContent(".dr-ask-pop"), /Discard .*\?/);
+    await answer("no");
+    assert.equal(await s.page.$(".dr-ask-pop"), null, "the question closed");
+    assert.ok((await rowIds()).includes("draft:home-hero-d"), "d stays after «Keep it»");
     assert.ok(existsSync(join(dir(), "home-hero-d")));
+    // «Discard» takes the row and the files at once: no Undo's wait
     for (const id of ["home-hero-c", "home-hero-d"]) {
-      await click(id, "discard");
+      const t0 = Date.now();
+      await discardIt(id);
       await s.until(async () => !(await rowIds()).includes("draft:" + id), { what: `${id}'s row gone` });
+      await s.until(() => !existsSync(join(dir(), id)), { timeout: 3000, what: `${id}'s files gone at once` });
+      assert.ok(Date.now() - t0 < 3000, `${id} discarded in ${Date.now() - t0} ms`);
     }
     assert.equal(await s.page.evaluate(() => window.__studio.board.frames().filter((f) => /home-hero-[cd]/.test(f.rowId)).length), 0, "their frames are gone");
-    assert.ok(existsSync(join(dir(), "home-hero-c")), "the files wait for the Undo's time");
     await s.page.evaluate(() => window.__studio.app.drafts.flush());
     assert.deepEqual(readdirSync(dir()).sort(), ["home-hero-b"], "only the kept one is left");
     const marks = await s.framesKept();
@@ -152,7 +160,7 @@ describe("drafts on the board", { skip }, () => {
     await s.until(() => liveRow("draft:home-hero-e"), { timeout: 20000, what: "option e live" });
     await s.page.evaluate(() => { const st = window.__studio, f = st.board.frames().find((x) => x.rowId === "draft:home-hero-e" && x.w === 1440); st.app.sel.set([[f, f.doc().querySelector(".hero__title")]]); });
     assert.equal(await s.page.evaluate(() => window.__studio.app.sel.items.length), 1);
-    await click("home-hero-e", "discard");
+    await discardIt("home-hero-e");
     assert.equal(await s.page.evaluate(() => window.__studio.app.sel.items.length), 0, "nothing selected in a discarded option");
     await s.page.evaluate(() => window.__studio.app.drafts.flush());
     assert.ok(!existsSync(join(dir(), "home-hero-e")));

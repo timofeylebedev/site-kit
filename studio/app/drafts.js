@@ -13,17 +13,18 @@
 // inside a section option's own markup, each op decided once per frame.
 import { app, api, on, emit, toast, esc } from "./state.js";
 import { shell } from "./shell.js";
+import { popover, closePopover } from "./controls.js";
 import { forPage, pagesOf } from "../kit/proto/ops.js";
 
 const SEEN_MS = 1500;            // on screen this long at a readable size: looked at
 const READABLE_PX = 200;         // a frame at least this wide on screen can be read
-const DISCARD_MS = 6000;         // a discard waits this long for Undo before the server deletes anything
 const REFRESH_MS = 120;          // server news come in bursts (a CLI writes several files): one refresh for them
 
 let drafts = [];                 // GET api/drafts, oldest first
 let known = null;                // ids seen in the last refresh (null before the first: no toasts for what was there)
 const rows = new Map();          // draft id → its row object (the board keeps these; changed in place when only words change)
-const pending = new Map();       // draft id → timer: discarded, waiting for Undo
+const pending = new Map();       // draft id → true: discarded, its request out (its row is gone already)
+const inflight = new Map();      // draft id → the discard's promise (flush waits for them)
 const seenSent = new Set();      // ids whose seen POST is out
 const onScreen = new Map();      // draft id → since when its frames have been readable on screen
 
@@ -135,33 +136,34 @@ async function keep(d) {
   emit("draft-keep", r.draft || d);
   toast(`Kept ${titleOf(d)}${drafts.some((x) => x.id !== d.id && group(x) === group(d)) ? "; the others are dimmed" : ""}`);
 }
+// Discard asks first (a popover at the button: Discard / Keep it), then goes at once: the row, its frames and its
+// selection now, the files with the one request (no Undo's wait: Tim, round 3 — the old 6 s wait read as a slow button)
+function askDiscard(d, from) {
+  if (pending.has(d.id)) return;
+  const el = popover(from, `<div class="dr-ask"><p>Discard <b>${esc(titleOf(d))}</b>?</p><p class="dr-ask__sub">Its folder, its prototype changes and its comments go. This cannot be undone.</p>
+    <div class="dr-ask__btns"><button type="button" class="dr-btn" data-a="no">Keep it</button><button type="button" class="dr-btn dr-btn--danger" data-a="yes">Discard</button></div></div>`, { cls: "dr-ask-pop" });
+  el.querySelector('[data-a="yes"]').onclick = () => { closePopover(false); discard(d); };
+  el.querySelector('[data-a="no"]').onclick = () => closePopover();
+  el.querySelector('[data-a="yes"]').focus();
+}
 function discard(d) {
   if (pending.has(d.id)) return;
   // a selection in its frames goes with them (an edit made then would land on a page that is no more)
   if (app.sel && app.sel.items.some((it) => it.frame && it.frame.rowId === "draft:" + d.id)) app.sel.clear();
-  // the row goes now; the files when the Undo has had its time (or the studio is closed)
-  pending.set(d.id, setTimeout(() => commitDiscard(d.id), DISCARD_MS));
+  pending.set(d.id, true);
   draw();
-  const t = toast(`Discarded ${titleOf(d)}`, { ms: DISCARD_MS });
-  const u = document.createElement("button");
-  u.type = "button"; u.className = "copy dr-undo"; u.textContent = "Undo";
-  u.onclick = () => { clearTimeout(pending.get(d.id)); pending.delete(d.id); t.remove(); draw(); };
-  t.querySelector("div")?.appendChild(u);
+  const p = commitDiscard(d.id, titleOf(d)).finally(() => inflight.delete(d.id));
+  inflight.set(d.id, p);
+  return p;
 }
-async function commitDiscard(id, { keepalive = false } = {}) {
-  if (!pending.has(id)) return;
-  clearTimeout(pending.get(id));
-  if (keepalive) {                                                 // the studio is closing: the request outlives the page
-    fetch(app.route + "api/drafts/discard", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ id }), keepalive: true }).catch(() => {});
-    pending.delete(id);
-    return;
-  }
+async function commitDiscard(id, title) {
   const r = await api("drafts/discard", { id });
   pending.delete(id);
-  if (!r.ok) toast(`Not discarded: ${id}`, { kind: "err", detail: r.error || "" });
+  if (!r.ok) toast(`Not discarded: ${title}`, { kind: "err", detail: r.error || "" });
+  else toast(`Discarded ${title}`);
   if (Array.isArray(r.drafts)) take(r.drafts); else draw();
 }
-const flush = () => Promise.all([...pending.keys()].map((id) => commitDiscard(id)));
+const flush = () => Promise.all([...inflight.values()]);
 
 function open(d) {
   window.open(urlOf(d), "_blank", "noopener");
@@ -233,12 +235,11 @@ export function initDrafts() {
     const btn = event.target.closest?.("[data-act]");
     const act = btn && btn.dataset.act;
     if (act === "keep") keep(d);
-    else if (act === "discard") discard(d);
+    else if (act === "discard") askDiscard(d, btn);
     else if (act === "open") open(d);
     else markSeen(d);
   });
   setInterval(watchSeen, 250);
-  window.addEventListener("pagehide", () => { for (const id of [...pending.keys()]) commitDiscard(id, { keepalive: true }); });
   app.drafts = { refresh, flush, list: () => drafts, rows: () => [...rows.values()], pending: () => [...pending.keys()] };
   return refresh().catch((e) => console.error("studio: drafts", e));
 }

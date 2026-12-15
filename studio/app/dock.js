@@ -194,9 +194,13 @@ export function createDock(body, board) {
       requestAnimationFrame(() => requestAnimationFrame(() => { (app.metrics.previewPaints ||= []).push(Math.round(performance.now() - t0)); }));
       return;
     }
-    if (phase === "end") { dragging = false; commitDraft(`${h.key}: ${eff()[roleGroup(h.key)].roles[h.key].px.join("–")} → ${role.px.join("–")}`); }
+    if (phase === "end") { dragging = false; commitDraft(`${h.key}: ${ownPx(h.key)} → ${role.px.join("–")}`); }
     if (phase === "cancel") { dragging = false; fresh(); board.endPreview(); redraw(); }
   }
+  // a label's «from» is the site's own value: a token set again replaces its op (store.mjs), so the record says
+  // what the token is now against the site, never against the prototype's earlier value
+  const ownPx = (name) => { const at = roleIn(app.state.scale, name); return at ? app.state.scale[at.group].roles[at.name].px.join("–") : "?"; };
+  const ownRange = () => { const r = app.state.scale.range || {}; return `${r.from}–${r.to}${r.height ? `, height ${r.height.from}–${r.height.to}` : ""}`; };
   const roleGroup = (name) => roleIn(draft || app.state.scale, name)?.group || "space";
   function onHandleKey(h, dir, big) {
     const role = draft[roleGroup(h.key)].roles[h.key];
@@ -206,7 +210,7 @@ export function createDock(body, board) {
     role.px[h.end] = Math.round(v);
     previewDraft(); redraw();
     clearTimeout(keyTimer);
-    keyTimer = setTimeout(() => { keyTimer = 0; commitDraft(`${h.key}: ${role.px.join("–")} (keys)`); }, 450);
+    keyTimer = setTimeout(() => { keyTimer = 0; commitDraft(`${h.key}: ${ownPx(h.key)} → ${role.px.join("–")}`); }, 450);
   }
   function onBound(b, x, phase) {
     if (phase === "start") return;
@@ -223,7 +227,7 @@ export function createDock(body, board) {
     previewDraft(); redraw();
     if (phase === "end" || phase === "key") {
       clearTimeout(keyTimer);
-      keyTimer = setTimeout(() => { keyTimer = 0; commitDraft(`range ${next.from}–${next.to}${next.height ? `, height ${next.height.from}–${next.height.to}` : ""}`); }, phase === "key" ? 450 : 0);
+      keyTimer = setTimeout(() => { keyTimer = 0; commitDraft(`range ${ownRange()} → ${next.from}–${next.to}${next.height ? `, height ${next.height.from}–${next.height.to}` : ""}`); }, phase === "key" ? 450 : 0);
     }
   }
   function setScreen(w, h, phase) {

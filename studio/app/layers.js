@@ -8,6 +8,9 @@
 // The tree is the DOM of one live frame (the selection's, else the first live frame of the chosen page), built lazily
 // (a node's children only when it is opened) and drawn as a virtual list: qq's catalog has some 2500 elements. Anchors
 // (anchor.js) are made only when one is needed (hover, click, drop), never for the whole tree.
+import { mountComponentsList } from "./components-list.js";
+import "./assets.js";                                                   // the Assets tab (24), beside Layers
+import "./data.js";                                                     // the Data tab (47)
 import { app, on, esc, store } from "./state.js";
 import { shell } from "./shell.js";
 import { anchorOf, describe, find } from "../kit/anchor.js";
@@ -48,7 +51,11 @@ const here = (el) => !!el && el.isConnected && !!L.frame && el.ownerDocument ===
 /** the tree is of the frame's current document */
 const fresh = () => !!L.root && here(L.root.el);
 const openSet = () => { const id = curRow(); if (!L.openBy.has(id)) L.openBy.set(id, new Set()); return L.openBy.get(id); };
-const curRow = () => { const rows = board()?.rows() || []; return rows.some((r) => r.id === L.rowId) ? L.rowId : rows[0]?.id ?? null; };
+/** a frame's row: the board's row id (round 2), else the page it shows (the canvas's frames) */
+const rowOf = (f) => (f ? f.rowId ?? f.page : null);
+const rowsNow = () => { const b = board(); const rows = typeof b?.rows === "function" ? b.rows() || [] : []; if (rows.length) return rows; const seen = new Map(); for (const f of b?.live?.() || []) if (!seen.has(rowOf(f))) seen.set(rowOf(f), { id: rowOf(f), page: f.page, title: null, kind: "page" }); return [...seen.values()]; };
+// the canvas's open page decides first; then the last chosen; then the first
+const curRow = () => { const rows = rowsNow(); return rows.some((r) => r.id === L.rowId) ? L.rowId : rows[0]?.id ?? null; };
 const pageKeyOf = (f) => board().pageKey(f);
 
 // ── names ──
@@ -93,7 +100,7 @@ const fileOf = (ptr) => String(ptr || "").split("#")[0].split("/").pop();
 function pickFrame() {
   const b = board(); if (!b) return null;
   const id = curRow();
-  const live = b.live().filter((f) => f.rowId === id && !f.hidden && f.doc()?.body);
+  const live = b.live().filter((f) => rowOf(f) === id && !f.hidden && f.doc()?.body);
   const sized = live.find((f) => f.kind !== "scrub");
   // the «any screen» frame changes its size with the dock: kept only while it is the selection's
   if (L.frame && live.includes(L.frame) && (L.frame.kind !== "scrub" || !sized || app.sel?.primary?.frame === L.frame)) return L.frame;
@@ -101,7 +108,7 @@ function pickFrame() {
 }
 function setFrame(f, { force = false } = {}) {
   if (f === L.frame && !force && fresh()) return false;
-  if (!f || !L.frame || f.rowId !== L.frame.rowId) { L.vis = new Map(); L.visWas = new Map(); }   // another page: its own marks
+  if (!f || !L.frame || rowOf(f) !== rowOf(L.frame)) { L.vis = new Map(); L.visWas = new Map(); }   // another page: its own marks
   L.frame = f;
   rebuild();
   return true;
@@ -271,7 +278,7 @@ const redraw = () => { if (!drawRaf) drawRaf = requestAnimationFrame(() => { dra
 function drawEmpty() {
   let msg = "";
   const b = board();
-  if (!b || !b.rows().length) msg = "No page on the board.";
+  if (!b || !rowsNow().length) msg = "No live frame on this canvas page.";
   else if (!L.frame) msg = `Layers show when a frame of ${esc(titleOf(curRow()))} is live. <button type="button" class="ly-link" data-zoom="1">Show it</button>`;
   else if (!L.root) msg = "This frame is loading…";
   else if (L.query && !L.rows.length) msg = `No layer matches «${esc(L.query)}».`;
@@ -280,12 +287,12 @@ function drawEmpty() {
 }
 
 function titleOf(rowId) {
-  const r = (board()?.rows() || []).find((x) => x.id === rowId);
+  const r = rowsNow().find((x) => x.id === rowId);
   if (!r) return "this page";
   return r.title || (app.state.pages.find((p) => p.path === r.page) || {}).title || "/" + r.page;
 }
 function drawPicker() {
-  if (!L.pick) return;
+  if (!L.pick || !L.screen) return;
   const rows = board()?.rows() || [];
   const id = curRow();
   const html = rows.map((r) => `<option value="${esc(r.id)}"${r.id === id ? " selected" : ""}>${esc(titleOf(r.id))}${r.kind === "page" ? "" : " · " + esc(r.badge || r.kind || "draft")}</option>`).join("");
@@ -330,7 +337,7 @@ function visOf(n) {
   } else {
     v.hidden = hiddenIn(n.el, win);
     // the other live frames of this page (not the «any screen» one): where does it show?
-    const others = board().live().filter((f) => f !== L.frame && f.rowId === L.frame.rowId && f.kind !== "scrub" && !f.hidden);
+    const others = board().live().filter((f) => f !== L.frame && rowOf(f) === rowOf(L.frame) && f.kind !== "scrub" && !f.hidden);
     if (others.length) {
       const list = [{ w: L.frame.w, shown: !v.hidden }];
       for (const f of others) { const c = counterpart(n, f); if (c && c.el) list.push({ w: f.w, shown: !hiddenIn(c.el, f.win()) }); }
@@ -381,7 +388,7 @@ function readSelection() {
 function onSelection() {
   const p = app.sel?.primary;
   if (p && p.frame && p.frame.state === "live") {
-    if (p.frame.rowId !== curRow()) { saveScroll(); L.rowId = p.frame.rowId; store.set("layers-row", L.rowId); L.frame = null; }
+    if (rowOf(p.frame) !== curRow()) { saveScroll(); L.rowId = rowOf(p.frame); store.set("layers-row", L.rowId); L.frame = null; }
     if (p.frame !== L.frame) { setFrame(p.frame); restoreScroll(); }
   }
   readSelection();
@@ -417,7 +424,7 @@ const restoreScroll = () => { const t = L.scrollBy.get(curRow()); if (t != null)
 /** a hover on the canvas: the same element in the tree's frame, its row lit lightly (if it is drawn) */
 function onCanvasHover(h) {
   let el = null;
-  if (h && L.frame && h.frame.rowId === L.frame.rowId) {
+  if (h && L.frame && rowOf(h.frame) === rowOf(L.frame)) {
     if (h.frame === L.frame) el = h.el;
     else { const c = sameByPath(h.el, L.frame.doc()); el = c; }
   }
@@ -523,6 +530,8 @@ function onKey(e) {
   const stop = () => { e.preventDefault(); e.stopPropagation(); };
   if (e.key === "Escape" && L.drag) { cancelDrag(); stop(); return; }
   if (e.metaKey || e.ctrlKey) return;
+  if (e.key === "Enter" && n) { stop(); treeStep(n, e.shiftKey ? "parent" : "child"); return; }
+  if (e.key === "Tab" && n) { stop(); treeStep(n, e.shiftKey ? "prev" : "next"); return; }
   if (e.key === "ArrowDown") { stop(); moveCursor(1); }
   else if (e.key === "ArrowUp") { stop(); moveCursor(-1); }
   else if (e.key === "ArrowRight" && n) {
@@ -541,6 +550,32 @@ function onKey(e) {
   }
 }
 
+/** Enter: the first child (opened); ⇧Enter: the parent; Tab / ⇧Tab: the next / previous sibling (round, as Figma) */
+function treeStep(n, dir) {
+  let to = null;
+  if (dir === "child") {
+    if (!hasKids(n)) return;
+    if (!isOpen(n)) toggle(n);
+    // the first child; a group of repeats is not a layer: into its first member
+    for (let at = n; at && !to;) {
+      const i = L.rows.indexOf(at), next = L.rows[i + 1];
+      if (!next || next.parent !== at) break;
+      if (next.group && hasKids(next)) { if (!isOpen(next)) toggle(next); at = next; } else to = next;
+    }
+  } else if (dir === "parent") {
+    let p = n.parent; if (p?.group) p = p.parent;
+    to = p && p !== L.root ? p : null;
+  } else {
+    const sibs = L.rows.filter((x) => x.parent === n.parent);
+    const i = sibs.indexOf(n);
+    if (sibs.length > 1) to = sibs[(i + (dir === "next" ? 1 : sibs.length - 1)) % sibs.length];
+  }
+  if (!to) return;
+  const j = L.rows.indexOf(to);
+  if (to.group) { L.cursor = to.key; draw(); } else selectRow(to);
+  scrollToRow(j);
+}
+
 // ── the pane ──
 
 function mount(pane) {
@@ -548,22 +583,42 @@ function mount(pane) {
   L.pane = pane;
   pane.classList.add("ly");
   pane.innerHTML = `
-    <div class="ly-head">
-      <label class="ly-page"><span class="ly-page__ic" aria-hidden="true">${icon("container")}</span><select aria-label="The page whose layers are shown"></select><svg class="ly-page__chev" viewBox="0 0 10 10" width="10" height="10" aria-hidden="true"><path d="M2 3.5 5 6.5 8 3.5"/></svg></label>
-      <span class="ly-screen" aria-live="polite"></span>
-    </div>
+    <section class="ly-comps" aria-label="Components"></section>
+    <div class="ly-grip" role="separator" aria-orientation="horizontal" aria-label="Share the height between the components and the layers" tabindex="0"></div>
     <div class="ly-search"><svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><circle cx="7" cy="7" r="4.5"/><path d="m10.5 10.5 3 3"/></svg><input type="search" placeholder="Find a layer" aria-label="Find a layer by name, class, text or tag" spellcheck="false" autocomplete="off"><span class="ly-count" hidden></span></div>
     <div class="ly-scroll" tabindex="0" role="tree" aria-label="Layers">
       <div class="ly-sizer"><div class="ly-list"></div><div class="ly-line" hidden></div></div>
       <p class="ly-empty" hidden></p>
     </div>`;
-  L.pick = pane.querySelector("select"); L.screen = pane.querySelector(".ly-screen");
-  L.q = pane.querySelector("input"); L.count = pane.querySelector(".ly-count");
+  // the components on top, the tree below (comment 12): the line between them shares the height (kept)
+  const comps = pane.querySelector(".ly-comps"), grip = pane.querySelector(".ly-grip");
+  mountComponentsList(comps);
+  // at most the pane's height less room for the tree (the pane is measured once shown: hidden, it has none)
+  const setH = (h) => { const ph = pane.clientHeight; h = Math.round(Math.max(64, ph ? Math.min(Math.max(80, ph - 120), h) : h)); pane.style.setProperty("--comps-h", h + "px"); return h; };
+  setH(store.get("layers:comps-h", 200));
+  grip.addEventListener("pointerdown", (e) => {
+    if (e.button !== 0 || comps.dataset.open === "false") return;
+    e.preventDefault(); grip.setPointerCapture(e.pointerId);
+    const y0 = e.clientY, h0 = comps.getBoundingClientRect().height;
+    const move = (ev) => setH(h0 + ev.clientY - y0);
+    const up = (ev) => { grip.removeEventListener("pointermove", move); grip.removeEventListener("pointerup", up); store.set("layers:comps-h", setH(h0 + ev.clientY - y0)); redraw(); };
+    grip.addEventListener("pointermove", move); grip.addEventListener("pointerup", up);
+  });
+  grip.addEventListener("keydown", (e) => {
+    if (e.key !== "ArrowUp" && e.key !== "ArrowDown") return;
+    e.preventDefault(); e.stopPropagation();
+    store.set("layers:comps-h", setH(comps.getBoundingClientRect().height + (e.key === "ArrowUp" ? -24 : 24))); redraw();
+  });
+  comps.addEventListener("lc-fold", () => redraw());
+  L.pick = null; L.screen = null;                                     // no frame row above the search (comment 27): the tree follows the selection and the canvas
+  L.q = pane.querySelector(".ly-search input"); L.count = pane.querySelector(".ly-count");
   L.scroller = pane.querySelector(".ly-scroll"); L.sizer = pane.querySelector(".ly-sizer"); L.list = pane.querySelector(".ly-list");
   L.line = pane.querySelector(".ly-line"); L.empty = pane.querySelector(".ly-empty");
   L.rowId = store.get("layers-row", null);
 
-  L.pick.onchange = () => { saveScroll(); L.rowId = L.pick.value; store.set("layers-row", L.rowId); L.frame = null; L.cursor = null; refresh(); restoreScroll(); };
+  // a frame chosen on the canvas (an object, not an element inside it) shows its tree; another canvas page: its first
+  on("canvas-selection", (objs) => { const o = (objs || []).find((x) => x.type === "frame"); const f = o && board()?.byId?.(o.id); if (f && rowOf(f) !== curRow()) { saveScroll(); L.rowId = rowOf(f); L.frame = null; refresh(); restoreScroll(); } });
+  on("canvas-page", () => { L.frame = null; schedule(60); });
   let qt = 0;
   L.q.oninput = () => { clearTimeout(qt); qt = setTimeout(() => { L.query = L.q.value; L.scroller.scrollTop = 0; layout(); }, 60); };
   L.q.onkeydown = (e) => {
@@ -580,7 +635,7 @@ function mount(pane) {
   L.scroller.addEventListener("keydown", onKey);
   L.empty.addEventListener("click", (e) => {
     if (!e.target.closest("[data-zoom]")) return;
-    const fs = board().frames().filter((f) => f.rowId === curRow() && !f.hidden);
+    const fs = board().frames().filter((f) => rowOf(f) === curRow() && !f.hidden);
     if (fs.length) board().zoomToFrames(fs);
   });
 
@@ -634,8 +689,8 @@ function mount(pane) {
   on("selection", onSelection);
   on("canvas-hover", onCanvasHover);
   on("frame-live", (f) => {
-    if (f === L.frame || !L.frame || !fresh() || (L.frame.kind === "scrub" && f.rowId === L.frame.rowId)) { schedule(30); return; }
-    if (f.rowId === L.frame.rowId) { forgetVis(); L.others.delete(f.id); redraw(); }   // a new screen to compare with
+    if (f === L.frame || !L.frame || !fresh() || (L.frame.kind === "scrub" && rowOf(f) === rowOf(L.frame))) { schedule(30); return; }
+    if (rowOf(f) === rowOf(L.frame)) { forgetVis(); L.others.delete(f.id); redraw(); }   // a new screen to compare with
   });
   on("proto", () => schedule(60));
   on("board", () => { L.frame = null; schedule(60); });
