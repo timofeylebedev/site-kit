@@ -1,0 +1,9 @@
+$ git pull origin claude/laughing-cerf-okg3nr
+From https://github.com/timofeylebedev/qq
+ * branch            claude/laughing-cerf-okg3nr -> FETCH_HEAD
+error: Your local changes to the following files would be overwritten by merge:
+	design/prototype/prototype.json
+Please commit your changes or stash them before you merge.
+Aborting
+Updating db405c2..dbce649
+exit 1
