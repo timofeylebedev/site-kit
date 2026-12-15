@@ -4,7 +4,7 @@
 // label to the frame (`where`). Each remembers what the person saw (`context`, comment 37: the frame, its address and
 // size, the mode, the scroll, a held state, the zoom) and opening it from the panel shows that again. A click on a pin
 // opens its thread: the answers (Tim's and Claude's), a reply box, Resolve or Reopen and «For Claude»; Claude's last
-// answer shows as a card beside its pin. The Comments panel is a tab of the right panel (comment 1), listed by page. The files are design/comments/<id>.json (studio/comments.mjs);
+// answer shows as a card beside its pin. The Comments panel is a tab of the right panel (comment 1), listed by page. The files are design/studio/comments/<id>.json (studio/comments.mjs);
 // an agent answers through the CLI, the server's watcher says so ({ type: "comments" }), and the page reads them again,
 // so an answer shows here without a reload.
 import { app, api, on, toast, store, esc } from "./state.js";
