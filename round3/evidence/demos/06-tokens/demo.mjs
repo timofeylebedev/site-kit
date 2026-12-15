@@ -13,6 +13,16 @@ const page = await (await browser.newContext({ viewport: { width: 1600, height: 
 const errors = [];
 page.on("pageerror", (e) => errors.push(e.message));
 const shot = (name, sel) => (sel ? page.locator(sel).first().screenshot({ path: join(OUT, name + ".png") }) : page.screenshot({ path: join(OUT, name + ".png") }));
+// a section taller than the window: the window made as tall as it for the picture (the page scrolls in its own box,
+// so a picture of a part out of view would be blank), then the window as it was
+const tall = async (name, sel) => {
+  const h = await page.locator(sel).first().evaluate((e) => e.getBoundingClientRect().height);
+  await page.setViewportSize({ width: 1600, height: Math.max(1000, Math.ceil(h) + 800) });
+  await page.locator(sel).first().evaluate((e) => e.scrollIntoView({ block: "end" }));
+  await page.waitForTimeout(400);
+  await shot(name, sel);
+  await page.setViewportSize({ width: 1600, height: 1000 });
+};
 const stripReady = () => page.waitForFunction(() => { const l = [...document.querySelectorAll("#tk-strip iframe")]; return l.length > 0 && l.every((f) => f.contentDocument?.readyState === "complete" && f.contentDocument.querySelector("main, body > *")); }, null, { timeout: 60000 });
 const opsNow = () => page.evaluate(() => window.__studio.proto.ops.length);
 try {
@@ -31,7 +41,7 @@ try {
   // 1. the system's groups: the page's sections, the strip of live frames above them
   await shot("01-tokens-page");
   await shot("02-strip-catalog", ".tk-strip, #tk-strip");
-  for (const id of ["tk-faces", "tk-layers", "tk-shapes", "tk-steps", "tk-motion", "tk-effects"]) { await page.locator("#" + id).scrollIntoViewIfNeeded(); await shot("03-group-" + id.slice(3), "#" + id); }
+  for (const id of ["tk-faces", "tk-layers", "tk-shapes", "tk-steps", "tk-motion", "tk-effects"]) await tall("03-group-" + id.slice(3), "#" + id);
 
   // 2. a value: the bold weight typed as 500, in every frame while typed, then kept in the prototype with Enter
   const w = '.tk-sys[data-name="--weight-bold"] [data-o="val"]';
@@ -42,7 +52,7 @@ try {
   await page.press(w, "Enter");
   await page.waitForFunction(() => window.__studio.proto.ops.some((o) => o.token?.name === "--weight-bold"), null, { timeout: 60000 });
   await page.waitForSelector('.tk-sys[data-name="--weight-bold"] .tk-moved', { timeout: 60000 });
-  await page.locator("#tk-faces").scrollIntoViewIfNeeded(); await shot("05-value-kept", "#tk-faces");
+  await tall("05-value-kept", "#tk-faces");
 
   // 3. a step: M from 43rem to 50rem while typed — the 768 frame's column (about 44rem) drops below it
   const m = '.tk-sys[data-name="--M"] [data-o="val"]';
@@ -51,12 +61,11 @@ try {
   await page.fill(m, "50rem");
   await page.waitForTimeout(800);
   await shot("07-step-M-50rem-strip", "#tk-strip");
-  await shot("08-steps-ruler", "#tk-steps");
+  await tall("08-steps-ruler", "#tk-steps");
   await page.focus(m); await page.keyboard.press("Escape");
 
   // 4. the fade curves
-  await page.locator("#tk-effects").scrollIntoViewIfNeeded();
-  await shot("09-fades", "#tk-effects");
+  await tall("09-fades", "#tk-effects");
 
   // 5. the hero's entrance replayed in the frames from design/intro.json (qqIntro.play), a few frames of it
   await page.evaluate(() => window.__studio.app.tokensView.strip().page(""));
@@ -65,7 +74,7 @@ try {
   await play.scrollIntoViewIfNeeded();
   await play.click();
   for (const [i, ms] of [[0, 0], [1, 250], [2, 600], [3, 1200], [4, 2600]].map(([i, ms], k, a) => [i, ms - (k ? a[k - 1][1] : 0)])) { await page.waitForTimeout(ms); await shot(`10-intro-${i}`, "#tk-strip"); }
-  await shot("11-intro-settings", "#tk-motion");
+  await tall("11-intro-settings", "#tk-motion");
 
   // undo: every op this demo added
   await page.evaluate(() => window.__studio.proto.remove(window.__studio.proto.ops.map((o) => o.id), { label: "demo 6: back" }));

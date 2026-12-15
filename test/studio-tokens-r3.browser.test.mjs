@@ -111,7 +111,7 @@ test("Tokens, round 3: the rest of the system (51) and motion (50), each value i
     await page.waitForSelector('.tk-sys[data-name="--z-badge"]', { timeout: 20000 });
     await stripReady(page, 3);
     // every section the reader feeds is there; nothing for kinds it does not list
-    for (const id of ["tk-faces", "tk-motion", "tk-steps", "tk-layers", "tk-shapes"]) assert.equal(await page.isVisible("#" + id), true, id);
+    for (const id of ["tk-faces", "tk-motion", "tk-effects", "tk-steps", "tk-layers", "tk-shapes"]) assert.equal(await page.isVisible("#" + id), true, id);
     assert.equal(await page.isHidden("#tk-other"), true);
     // the site's @font-face rules copied into the studio's page for the specimens, in a sheet of their own: the
     // section «Faces and weights» keeps its rows (it once shared the sheet's id and was overwritten by its text)
@@ -199,6 +199,28 @@ test("Tokens, round 3: the rest of the system (51) and motion (50), each value i
     assert.equal(played.length, 3);
     assert.deepEqual(played[0], { block: { at: 0.1, duration: 0.9, lift: 24, curve: [0.16, 1, 0.3, 1] } });
     await shot(page, "50-effects-and-entrance", "#tk-motion");
+
+    // 50, effects: a fade drawn from its curve, an opacity, a ring shown as it is (read from a stylesheet: no field)
+    const fade = '.tk-sys[data-name="fade.card"]';
+    const drawn = await page.getAttribute(`${fade} .tk-fade`, "style");
+    assert.match(drawn, /linear-gradient\(to bottom, rgb\(45 47 51 \/ 0\) 0%/);
+    assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector('.tk-sys[data-name="dim"] .tk-opacity i')).opacity), "0.6");
+    assert.match(await page.getAttribute('.tk-sys[data-name=".btn:focus-visible"] .tk-ring', "style"), /inset 0 0 0 2px/);
+    assert.equal(await page.isVisible('.tk-sys[data-name=".btn:focus-visible"] [data-o="val"]'), false, "a ring from a stylesheet is shown, not edited");
+    // a curve typed: its stops drawn into the variable the build writes from it, in every frame of the strip, before it is kept
+    await page.evaluate(() => window.__studio.app.tokensView.strip().page(""));
+    await stripReady(page, 3);
+    const fadeVar = (w) => inStrip(page, w, (doc) => doc.documentElement.style.getPropertyValue("--fade-card"));
+    await page.fill(`${fade} [data-o="val"]`, "0.1, 0, 0.9, 1");
+    await until(async () => /^rgb\(45 47 51 \/ 0\) 0%, .* 100%$/.test((await fadeVar(1440)) || ""));
+    assert.equal(await fadeVar(390), await fadeVar(1440), "the same stops in every frame");
+    const redrawn = await page.getAttribute(`${fade} .tk-fade`, "style");
+    assert.match(redrawn, /linear-gradient\(.*12\.5%.*100%\)/);
+    assert.notEqual(redrawn, drawn, "the row's gradient drawn again from the typed curve");
+    await shot(page, "50-fades", "#tk-effects");
+    await page.press(`${fade} [data-o="val"]`, "Enter");
+    await until(() => ops(s.root).some((o) => o.token.name === "fade.card"));
+    assert.deepEqual(ops(s.root).find((o) => o.token.name === "fade.card").token, { kind: "value", name: "fade.card", value: "0.1, 0, 0.9, 1" });
     assert.deepEqual(s.changed().filter((f) => !f.startsWith("design/studio")), [], "the site's own files are never written");
     assert.deepEqual(s.errors, []);
   } finally { await s.close(); }
