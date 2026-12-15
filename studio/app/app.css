@@ -118,8 +118,9 @@ body.live .canvas.space .frame .hit, body.live .canvas.panning .frame .hit { poi
 .hl.sel { border-width: calc(2px / var(--k, 1)); box-shadow: 0 0 0 calc(1px / var(--k, 1)) rgba(255,255,255,.5); }
 .hl.sel.src { border-width: calc(2.5px / var(--k, 1)); }
 .hl.hover.ghost { border-style: dashed; background: none; }
-.hl .tag { position: absolute; left: calc(-2px / var(--k, 1)); bottom: 100%; margin-bottom: calc(2px / var(--k, 1)); background: var(--accent); color: #fff; font: 600 calc(11px / var(--k, 1))/1.5 var(--font); padding: 0 calc(5px / var(--k, 1)); border-radius: calc(3px / var(--k, 1)); white-space: nowrap; }
-.hl.below .tag { bottom: auto; top: 100%; margin: calc(2px / var(--k, 1)) 0 0; }
+/* an element's size under its outline, centred, with the same gap as a frame's (comment 30); above it at the frame's foot */
+.hl .tag { position: absolute; left: 50%; transform: translateX(-50%); top: 100%; margin-top: calc(8px / var(--k, 1)); background: var(--accent); color: #fff; font: 600 calc(11px / var(--k, 1))/1.5 var(--font); padding: 0 calc(5px / var(--k, 1)); border-radius: calc(3px / var(--k, 1)); white-space: nowrap; }
+.hl.above .tag { top: auto; bottom: 100%; margin: 0 0 calc(8px / var(--k, 1)); }
 .lab { position: absolute; left: 0; top: 0; white-space: nowrap; font-size: 11px; line-height: 14px; color: var(--muted); display: flex; gap: 5px; align-items: baseline; font-variant-numeric: tabular-nums; overflow: hidden; pointer-events: auto; cursor: default; }
 .lab > span:last-of-type, .lab > i:last-child { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .lab .dot { flex: none; }

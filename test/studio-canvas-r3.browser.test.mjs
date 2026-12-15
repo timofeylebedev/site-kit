@@ -66,6 +66,15 @@ describe("the canvas", { skip: !on && "set SITE_KIT_BROWSER=1" }, () => {
     const gap = await s.page.evaluate(() => { const o = document.querySelector(".cv-out.main").getBoundingClientRect(), z = document.querySelector(".cv-size").getBoundingClientRect(); return { gap: z.top - o.bottom, text: document.querySelector(".cv-size").textContent }; });
     assert.ok(gap.gap >= 6, JSON.stringify(gap));
     assert.equal(gap.text, "390 × 844");
+    // an element's size too («125 × 40»): under its outline, centred, with a gap, not on it (30)
+    await s.zoomTo(["site-home--1440x900"], 100);
+    const bp = await s.pointOf({ page: "", w: 1440, kind: "frame" }, ".list__more .btn");
+    await s.page.mouse.click(bp.x, bp.y);
+    const et = await s.until(() => s.page.evaluate(() => { const t = document.querySelector(".hl.sel .tag"); if (!t) return null; const o = t.parentElement.getBoundingClientRect(), z = t.getBoundingClientRect(); return { gap: z.top - o.bottom, mid: (z.left + z.right) / 2 - (o.left + o.right) / 2, text: t.textContent }; }), { what: "the element's size label" });
+    assert.ok(et.gap >= 4 && et.gap <= 12, `under the outline with a gap: ${JSON.stringify(et)}`);
+    assert.ok(Math.abs(et.mid) < 2, `centred: ${JSON.stringify(et)}`);
+    assert.match(et.text, /^\d+ × \d+$/);
+    await s.press("Escape"); await s.press("Escape");
     // ⌘Z puts it back (one step)
     await s.press("Mod+z");
     await s.waitObjects((objs) => objs.find((o) => o.id === "site-home--390x844").x === before.x, "undone");

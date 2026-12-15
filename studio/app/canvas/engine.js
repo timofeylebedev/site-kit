@@ -328,7 +328,8 @@ export function createEngine(canvas, world, labels) {
     const r = el.getBoundingClientRect();
     if (!r.width && !r.height) return null;
     const b = document.createElement("div");
-    b.className = cls + (r.top < 22 / view.k ? " below" : "");
+    const vh = f.win()?.innerHeight || Infinity;                       // no room under it at the frame's foot: above
+    b.className = cls + (tag && r.bottom > vh - 30 / view.k ? " above" : "");
     b.style.cssText = `left:${r.left}px;top:${r.top}px;width:${r.width}px;height:${r.height}px`;
     if (tag) { const t = document.createElement("span"); t.className = "tag"; t.textContent = tag; b.appendChild(t); }
     return b;
