@@ -13,8 +13,10 @@
 //
 //   files.json(path) → the file's JSON (null when it is not there); files.text(path) → its text
 //
-// Kinds the studio draws: face, weight, layer, radius, ratio, stroke, easing, duration, step, condition, number, fade
-// (any other is listed as values). A token without a path (a condition read from a stylesheet) is shown, not edited.
+// Kinds the studio draws: face, weight, layer, radius, ratio, stroke, easing, duration, step, condition, number, fade,
+// shadow, opacity (any other is listed as values). A token without a path (a condition or a ring read from a
+// stylesheet) is shown, not edited. A path may hold a list of numbers (a curve: [0.5, 0, 0.5, 1]): its value is
+// written "0.5, 0, 0.5, 1" and set number by number.
 //
 // A token op names one by its name: { kind: "value", name: "--z-nav", value: "60" }, or a step { kind: "step",
 // name: "M", value: "44rem" }. Its value is written at its path in its file (a number stays a number), the copy is
@@ -30,7 +32,8 @@ import { resolve } from "node:path";
 import { setIn, getIn } from "../jsonedit.mjs";
 
 export const SYSTEM_KINDS = ["value", "step"];
-const KINDS = new Set(["face", "weight", "layer", "radius", "ratio", "stroke", "easing", "duration", "step", "condition", "number", "fade", "value"]);
+const KINDS = new Set(["face", "weight", "layer", "radius", "ratio", "stroke", "easing", "duration", "step", "condition", "number", "fade", "shadow", "opacity", "value"]);
+const isList = (v) => Array.isArray(v) && v.length > 0 && v.every((x) => typeof x === "number");
 
 /** a reader of the site's files: text and JSON, null when a file is not there */
 export function filesOf(S, read) {
@@ -53,8 +56,9 @@ export function systemOf(S, read) {
     const tokens = g.tokens.filter((t) => t && t.name).map((t) => {
       const path = Array.isArray(t.path) ? t.path.map((k) => (typeof k === "number" ? k : String(k))) : null;
       const at = path && data ? getIn(data, path) : undefined;
-      const value = at !== undefined && (typeof at !== "object" || at === null) ? at : t.value;
-      return { name: String(t.name), value: value == null ? "" : String(value), use: t.use || "", path, ...(t.css ? { css: t.css } : {}), editable: !!(path && g.file && at !== undefined), number: typeof at === "number", ...(t.extra ? { extra: t.extra } : {}) };
+      const value = isList(at) ? at.join(", ") : at !== undefined && (typeof at !== "object" || at === null) ? at : t.value;
+      const editable = !!(path && g.file && at !== undefined && (typeof at !== "object" || isList(at)));
+      return { name: String(t.name), value: value == null ? "" : String(value), use: t.use || "", path, ...(t.css ? { css: t.css } : {}), editable, number: typeof at === "number", ...(isList(at) ? { list: at.length } : {}), ...(t.extra ? { extra: t.extra } : {}) };
     });
     groups.push({ id: String(g.id || g.title || kind), title: g.title || g.id || kind, kind, file: g.file || null, note: g.note || "", tokens, ...(g.play ? { play: { page: g.play.page ?? "", call: String(g.play.call || ""), args: g.play.args || null } } : {}) });
   }
@@ -83,7 +87,10 @@ function editOf(groups, t, files) {
   if (v == null || (typeof v === "object")) return { error: `${t.name}: a value is a number or a text` };
   const from = getIn(files.json(group.file), token.path);
   let to;
-  if (typeof from === "number") {
+  if (isList(from)) {
+    to = (Array.isArray(v) ? v : String(v).split(/[\s,]+/).filter(Boolean)).map(Number);
+    if (to.length !== from.length || !to.every(Number.isFinite)) return { error: `${t.name}: ${v} is not ${from.length} numbers` };
+  } else if (typeof from === "number") {
     to = typeof v === "number" ? v : Number(String(v).trim());
     if (!Number.isFinite(to)) return { error: `${t.name}: ${v} is not a number` };
   } else {
@@ -105,7 +112,12 @@ export function applySystemTokens(read, tokens, S) {
     if (!SYSTEM_KINDS.includes(t.kind)) continue;
     const e = editOf(groups, t, now);
     if (e.error) return { error: e.error };
-    try { texts[e.file] = setIn(now.text(e.file), e.path, e.to); } catch (x) { return { error: x.message.replace(/^jsonedit: /, "") }; }
+    try {
+      let text = now.text(e.file);
+      if (Array.isArray(e.to)) e.to.forEach((x, i) => { text = setIn(text, [...e.path, i], x); });
+      else text = setIn(text, e.path, e.to);
+      texts[e.file] = text;
+    } catch (x) { return { error: x.message.replace(/^jsonedit: /, "") }; }
   }
   for (const [f, t] of Object.entries(texts)) if (t === base.text(f)) delete texts[f];
   return { files: texts };
@@ -118,6 +130,7 @@ export function systemEdits(S, t, R) {
   if (error) throw new Error(error);
   const e = editOf(groups, t, filesOf(S, read));
   if (e.error) throw new Error(e.error);
+  if (Array.isArray(e.to)) return e.to.map((x, i) => ({ file: e.file, path: [...e.path, i], from: e.from[i], to: x })).filter((x) => x.from !== x.to);
   return e.from === e.to ? [] : [{ file: e.file, path: e.path, from: e.from, to: e.to }];
 }
 

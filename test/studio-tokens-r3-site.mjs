@@ -21,7 +21,7 @@ export const MOTION = {
   easings: { out: { value: "cubic-bezier(0.16, 1, 0.3, 1)", use: "arriving" }, move: { value: "cubic-bezier(0.65, 0, 0.35, 1)", use: "travelling" } },
   durations: { in: { value: "0.2s", use: "a hover coming in" }, out: { value: "0.45s", use: "a hover going out" } },
 };
-export const INTRO = { block: { at: 0.1, duration: 0.6, lift: 24 } };
+export const INTRO = { block: { at: 0.1, duration: 0.6, lift: 24, curve: [0.16, 1, 0.3, 1] } };
 
 const PREFIX = { faces: "--", weights: "--weight-", layers: "--z-", radii: "--radius-", ratios: "--ratio-", strokes: "--stroke-", easings: "--ease-", durations: "--t-" };
 const KIND = { faces: "face", weights: "weight", layers: "layer", radii: "radius", ratios: "ratio", strokes: "stroke", easings: "easing", durations: "duration" };

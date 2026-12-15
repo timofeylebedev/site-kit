@@ -53,6 +53,11 @@ test("system: value and step ops written at their paths (a number stays a number
     assert.match(applySystemTokens(null, [{ kind: "value", name: "--wide", value: "(width >= 50em)" }], s.S).error, /not a value the studio can write/);
     assert.match(applySystemTokens(null, [{ kind: "value", name: "--nope", value: "1" }], s.S).error, /no token --nope/);
     assert.match(applySystemTokens(null, [{ kind: "value", name: "--t-in", value: "1s; color: red" }], s.S).error, /not one value/);
+    // a list of numbers (a curve): set number by number, refused when it is not as many numbers
+    const c = applySystemTokens(null, [{ kind: "value", name: "block.curve", value: "0.5, 0, 0.5, 1" }], s.S);
+    assert.deepEqual(JSON.parse(c.files["design/intro.json"]).block.curve, [0.5, 0, 0.5, 1]);
+    assert.match(applySystemTokens(null, [{ kind: "value", name: "block.curve", value: "0.5, 0" }], s.S).error, /is not 4 numbers/);
+    assert.deepEqual(systemEdits(s.S, { kind: "value", name: "block.curve", value: "0.16, 1, 0.5, 1" }, { read: s.text }), [{ file: "design/intro.json", path: ["block", "curve", 2], from: 0.3, to: 0.5 }]);
     // «Make it real»'s words: from the file as it is
     assert.deepEqual(systemEdits(s.S, { kind: "step", name: "M", value: "44rem" }, { read: s.text }), [{ file: "design/scale.json", path: ["steps", "M"], from: "43rem", to: "44rem" }]);
     assert.deepEqual(systemEdits(s.S, { kind: "value", name: "--z-badge", value: "3" }, { read: s.text }), []);
