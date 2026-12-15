@@ -211,8 +211,9 @@ test("Tokens, round 3: the rest of the system (51) and motion (50), each value i
     await page.evaluate(() => window.__studio.app.tokensView.strip().page(""));
     await stripReady(page, 3);
     const fadeVar = (w) => inStrip(page, w, (doc) => doc.documentElement.style.getPropertyValue("--fade-card"));
+    const site = await fadeVar(1440);
     await page.fill(`${fade} [data-o="val"]`, "0.1, 0, 0.9, 1");
-    await until(async () => /^rgb\(45 47 51 \/ 0\) 0%, .* 100%$/.test((await fadeVar(1440)) || ""));
+    await until(async () => { const v = await fadeVar(1440); return v !== site && /^rgb\(45 47 51 \/ 0\) 0%, .* 100%$/.test(v || ""); });
     assert.equal(await fadeVar(390), await fadeVar(1440), "the same stops in every frame");
     const redrawn = await page.getAttribute(`${fade} .tk-fade`, "style");
     assert.match(redrawn, /linear-gradient\(.*12\.5%.*100%\)/);
