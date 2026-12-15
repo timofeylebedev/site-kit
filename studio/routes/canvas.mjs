@@ -21,6 +21,17 @@ export default (ctx) => {
       const p = canvas.page(q("id") || "");
       return p ? json(res, 200, { ...p, gen: ctx.cgen() }) : json(res, 404, { ok: false, error: `no canvas page ${q("id")}` });
     },
+    // one object (a loose element's frame asks for its own: CONTRACTS.md §15)
+    "GET canvas/object": async (req, res, { q }) => {
+      const id = q("id") || "";
+      const m = /^(site-[a-z0-9-]+)--\d+x\d+$/.exec(id);
+      for (const p of canvas.pages().pages) {
+        if (m && p.id !== m[1]) continue;
+        const o = canvas.page(p.id)?.objects.find((x) => x.id === id);
+        if (o) return json(res, 200, { object: o, gen: ctx.cgen() });
+      }
+      return json(res, 404, { ok: false, error: `no object ${id}` });
+    },
     "POST canvas/ops": async (req, res, { body }) => {
       const by = BY[String(body.by || "studio").toLowerCase()] || "studio";
       const label = String(body.label || "Canvas").slice(0, 160);

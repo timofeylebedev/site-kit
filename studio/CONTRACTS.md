@@ -308,11 +308,11 @@ Obj = { id: "f-…" | "s-…" | "e-…" | "o-…" …, page: "<canvas page id>",
 | `type` | its own fields | what it is |
 |---|---|---|
 | `frame` | `src: { page: "catalog/" } \| { draft: "<id>" } \| { set: "<component id>" }`, `path?: "catalog/?x=1"` (where it was navigated), `preset?: "390x844"` | a live page at w × h (§13); `set` is a component's states and variants (§13) |
-| `element` | `src: { page, anchor: Anchor \| null, html: "<…>" \| null, from?: "component:<id>" \| "asset:<name>" }`, `h` measured | a loose element (§15): drawn by `page`'s CSS at its own width |
+| `element` | `src: { page, anchor: Anchor \| null, html: "<…>" \| null, from?: "component:<id>" \| "asset:<name>", vw?, vh?: <the size of the frame it came from> }`, `h` measured | a loose element (§15): drawn by `page`'s CSS, its page loaded `vw` × `vh` (the screen its fluid sizes, which count the height too, and its container queries saw), the element moved to the top left corner of its shell, the object clipping the frame to its own `w` × `h` (so it looks as it did there) |
 | `section` | `fill?` | a region that holds objects (their `parent`) |
 | `rect`, `ellipse` | `fill`, `stroke`, `strokeWidth`, `radius?` | |
 | `polygon`, `star` | `sides` (3–12), `ratio?` (star's inner radius, 0–1), `fill`, `stroke`, `strokeWidth` | |
-| `line`, `arrow` | `points: [[x, y], …]` (canvas coordinates), `stroke`, `strokeWidth`, `head: "end" \| "both" \| "none"`, `from?: { id, side? }`, `to?: { id, side? }` | an arrow tied to objects follows them |
+| `line`, `arrow` | `points: [[x, y], …]` (canvas coordinates), `stroke`, `strokeWidth`, `head: "end" \| "both" \| "none"`, `from?: { id, side? }`, `to?: { id, side? }`, `label?` (text at its middle) | an arrow tied to objects follows them |
 | `path` | `d` (SVG path, the object's own coordinates), `stroke`, `strokeWidth`, `fill?`, `tool: "pen" \| "pencil"` | |
 | `text` | `text`, `size`, `weight`, `color`, `font?`, `align?` | |
 | `note` | `text`, `color?` | a sticky note (Claude's notes, a person's) |
@@ -453,8 +453,9 @@ and moves it into a **shell**: a copy of each of its ancestors (the same tag, cl
 `lang`, `dir`) with their box neutralised (`display: block; margin: 0; padding: 0; border: 0; width: auto; height:
 auto; min-height: 0; max-width: none; position: static; grid and flex reset`), so the grounds' colours and the
 container queries of its `.col` still apply, at the frame's width. Everything else in `<body>` is removed. The frame's
-height follows the shell's (`postMessage({ type: "sk-loose-size", h })` to the studio). The payload says
-`loose: { id, anchor, html }`.
+height follows the shell's (`postMessage({ type: "sk-loose-size", id, h })` to the studio). The frame reads its object
+from `GET canvas/object?id=` (§11). An anchor that finds nothing falls back to `src.html` (put in the page's column);
+an object that is gone says so in the frame. (`studio/app/applier-loose.js`.)
 
 Dragging a loose element into a frame is a `structure` `insert` op (§3) with its `html` and `from: anchor`, on the
 frame's page at the drop's place (the insertion line of round 2's structure part). The object is removed in the same
@@ -490,9 +491,11 @@ site-kit studio history [--json]   ·   site-kit studio restore <n | sha> [--dry
 site-kit studio hovercheck [--pages] [--sizes] …            §14's check
 ```
 
-They go through a running dev server (the canvas follows at once), else write the folder directly (the dev server's
-watcher sends it on when it starts). `--near` places an object beside another without overlapping what is already
-there.
+They go through a running dev server of the same site (`api/state` names its `root`; another site's studio is never
+used), as one undo step marked `by: "Claude"` (`--by` to change), so the canvas follows at once and the person's ⌘Z
+never takes it; else they write the folder directly (the dev server's watcher sends it on when it starts). A new object
+goes where nothing is: beside `--near`'s object (moved along that side past whatever is in the way), else under
+everything on the page. `free` takes `--html <file>` or `-` (stdin): a page of the agent's own, sandboxed (§11).
 
 ## 18. A state held in a frame (comments 35, 23)
 
