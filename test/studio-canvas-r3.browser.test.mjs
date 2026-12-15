@@ -231,7 +231,12 @@ describe("the canvas", { skip: !on && "set SITE_KIT_BROWSER=1" }, () => {
     const alone = await s.until(() => s.page.evaluate((id) => { const f = window.__studio.board.byId(id), d = f.state === "live" && f.doc(); const sh = d && d.querySelector("[data-sk-loose-shell]"); return sh && d.documentElement.hasAttribute("data-sk-loose") ? { n: sh.querySelectorAll(".btn").length, fh: f.h, oh: window.__studio.canvas.byId(id).h, ih: f.iframe.getBoundingClientRect().height / window.__studio.board.view.k } : null; }, el.id), { what: "the loose frame live, its element alone", timeout: 20000 });
     assert.equal(alone.n, 1, "the one element");
     const sized = await s.until(() => s.page.evaluate((id) => { const f = window.__studio.board.byId(id), sh = f.doc()?.querySelector("[data-sk-loose-shell]"), h = sh && Math.ceil(sh.getBoundingClientRect().height); return h && f.h === h && window.__studio.canvas.byId(id).h === h ? { h, el: sh.querySelector(".btn").getBoundingClientRect().height } : null; }, el.id), { what: "the frame at its shell's height, the object too" });
-    assert.ok(sized.el > 0 && sized.el <= sized.h, `its frame holds the element: ${JSON.stringify(sized)} (in its page at 1440: ${h0})`);
+    // it keeps the look of the frame it came from (src.vw × src.vh): as tall as in its 1440 frame, its page laid out at 1440 × 900
+    assert.deepEqual([el.src.vw, el.src.vh], [1440, 900]);
+    assert.ok(Math.abs(sized.el - h0) < 1 && sized.el <= sized.h, `as tall as in its frame (${h0}): ${JSON.stringify(sized)}`);
+    const screen = await s.page.evaluate((id) => { const f = window.__studio.board.byId(id); return { iw: +f.iframe.width, ih: +f.iframe.height, inner: f.win().innerWidth, boxW: f.el.getBoundingClientRect().width / window.__studio.board.view.k, w: f.w }; }, el.id);
+    assert.deepEqual([screen.iw, screen.ih, screen.inner], [1440, 900, 1440], "its page at the frame's screen");
+    assert.ok(Math.abs(screen.boxW - screen.w) < 1, `the object's box clips it at its own width: ${JSON.stringify(screen)}`);
     // into the 390 frame: dragged by its name onto it
     await s.zoomTo([el.id, "site-home--390x844"], 120);
     await sleep(300);
@@ -525,5 +530,104 @@ describe("the canvas", { skip: !on && "set SITE_KIT_BROWSER=1" }, () => {
     assert.deepEqual(answered, [], "no request for another host was answered");
     for (const r of requests) assert.match(r.failure()?.errorText || "", /BLOCKED_BY_CSP|csp/i, `${r.url()} stopped by the policy, not sent`);
     await s.page.evaluate((id) => window.__studio.canvas.remove([id]), id);
+  });
+
+  // comment 18: the world is on its own layer only while it moves, so still frames are drawn again sharp at their zoom
+  test("sharpness (18): after every kind of zoom, and a pan that cuts into one, the world leaves its layer within 400 ms", async () => {
+    await s.open("");
+    await s.page.locator("#canvas").focus();
+    await s.press("Shift+Digit1");                           // the view kept from the last test may show none of the frames
+    await s.waitLive();
+    await s.press("Escape");
+    const world = () => s.page.evaluate(() => { const w = document.querySelector("#world"); return { moving: w.classList.contains("moving"), will: getComputedStyle(w).willChange, k: window.__studio.board.view.k }; });
+    // the world must be still (no class, will-change auto) by 400 ms after the last move, and stay so
+    const settles = async (what, act) => {
+      const k0 = (await world()).k;
+      await act();
+      const r = await s.page.evaluate(() => new Promise((res) => {
+        const w = document.querySelector("#world"), t0 = performance.now();
+        const still = () => !w.classList.contains("moving") && getComputedStyle(w).willChange === "auto";
+        (function poll() { if (still()) res({ ok: true, t: Math.round(performance.now() - t0) }); else if (performance.now() - t0 > 400) res({ ok: false, t: 400 }); else requestAnimationFrame(poll); })();
+      }));
+      assert.ok(r.ok, `${what}: the world is still on its own layer 400 ms after it stopped`);
+      await sleep(250);
+      const after = await world();
+      assert.deepEqual([after.moving, after.will], [false, "auto"], `${what}: it stays off`);
+      return { k0, k: after.k, t: r.t };
+    };
+    const c = await s.page.evaluate(() => { const r = document.querySelector("#canvas").getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 3 }; });
+    await s.page.mouse.move(c.x, c.y);
+    let z = await settles("⌃ + wheel", async () => { await s.page.keyboard.down("Control"); for (let i = 0; i < 4; i++) await s.page.mouse.wheel(0, -60); await s.page.keyboard.up("Control"); });
+    assert.ok(z.k > z.k0, "⌃ + wheel zoomed in");
+    await s.page.locator("#canvas").focus();
+    z = await settles("⌘+", () => s.press("Mod+Equal"));
+    assert.ok(z.k > z.k0, "⌘+ zoomed in");
+    z = await settles("⌘−", () => s.press("Mod+Minus"));
+    assert.ok(z.k < z.k0, "⌘− zoomed out");
+    z = await settles("⇧0", () => s.press("Shift+Digit0"));
+    assert.equal(z.k, 1, "⇧0 is 100%");
+    z = await settles("⇧1", () => s.press("Shift+Digit1"));
+    assert.notEqual(z.k, 1, "⇧1 fits");
+    const fromMenu = async (label) => { await s.page.click("#zoom-btn"); await s.page.locator("#zoom-menu button", { hasText: label }).first().click(); };
+    z = await settles("the menu's 200%", () => fromMenu("200%"));
+    assert.equal(z.k, 2);
+    z = await settles("the menu's Zoom to fit", () => fromMenu("Zoom to fit"));
+    assert.ok(z.k < 2, "fitted");
+    z = await settles("the menu's Zoom in", () => fromMenu("Zoom in"));
+    assert.ok(z.k > z.k0);
+    // a pan that cuts into a zoom: wheel-zoom, and while it is on its layer, a drag with the middle button and a wheel pan
+    z = await settles("a pan inside a zoom", async () => {
+      await s.page.mouse.move(c.x, c.y);
+      await s.page.keyboard.down("Control"); await s.page.mouse.wheel(0, -60); await s.page.keyboard.up("Control");
+      assert.equal((await world()).moving, true, "on its layer while it moves");
+      await s.page.mouse.down({ button: "middle" });
+      for (let i = 1; i <= 6; i++) await s.page.mouse.move(c.x + i * 20, c.y + i * 8);
+      await s.page.mouse.wheel(0, 80);
+      await s.page.mouse.up({ button: "middle" });
+    });
+    await s.press("Shift+Digit1");
+  });
+
+  test("sharpness (18): a frame that is a picture far out is live once it is large on screen, also one beyond the budget of live frames", async () => {
+    // a temporary board (nothing saved) of more frames than the budget (36), all small screens
+    const n = await s.page.evaluate(() => {
+      const pages = window.__studio.app.state.pages.map((p) => p.path).slice(0, 6);
+      const per = Math.ceil(42 / pages.length), sizes = Array.from({ length: per }, (_, i) => ({ w: 320 + 2 * i, h: 300 }));
+      const b = window.__studio.board; b.setBoard({ pages, sizes }); b.zoomTo(0.08);
+      return b.frames().filter((f) => !f.hidden && f.kind === "board").length;
+    });
+    assert.ok(n > 36, `more frames than the budget (${n})`);
+    const info = (fn, a) => s.page.evaluate(fn, a);
+    // far out every frame is under 56 px: after the time a live frame is kept small (4 s), none is live
+    await sleep(4800);
+    const far = await info(() => { const b = window.__studio.board; const fs = b.frames().filter((f) => !f.hidden && f.kind === "board" && f.visible); fs.sort((a, c) => a.x - c.x || a.y - c.y); const f = fs[Math.floor(fs.length / 2)]; return { id: f.id, w: b.toScreen(f).w, state: f.state, picture: !!f.img || !f.iframe, live: b.live().length }; });
+    assert.ok(far.w < 56, `small on screen (${far.w} px)`);
+    assert.notEqual(far.state, "live", "far out, it is a picture");
+    assert.ok(far.picture);
+    const liveWhenLarge = async (id, what) => {
+      await s.page.evaluate((id) => { const b = window.__studio.board; b.zoomToFrames([b.byId(id)], 40); }, id);
+      const got = await s.until(() => info((id) => { const b = window.__studio.board, f = b.byId(id); return f.state === "live" && f.iframe ? { w: b.toScreen(f).w } : null; }, id), { what: `${what} live`, timeout: 15000 });
+      assert.ok(got.w > 150, `${what} is large on screen (${Math.round(got.w)} px)`);
+      await sleep(1200);
+      assert.equal(await info((id) => window.__studio.board.byId(id).state, id), "live", `${what} stays live`);
+    };
+    await liveWhenLarge(far.id, "the frame that was a picture far out");
+    // fitted so that more than 36 frames are 56 px or wider: the farthest from the middle are pictures, over the budget
+    const over = await info(() => {
+      const b = window.__studio.board, fs = b.frames().filter((f) => !f.hidden && f.kind === "board"), c = b.canvas.getBoundingClientRect();
+      const box = b.bounds(fs), k = 0.19;                      // a 320 px screen is 61 px wide
+      b.view.k = k; b.view.tx = (c.width - box.w * k) / 2 - box.x * k; b.view.ty = (c.height - box.h * k) / 2 - box.y * k; b.apply();
+      b.apply();
+      const m = 240, inView = (r) => r.x < c.width + m && r.x + r.w > -m && r.y < c.height + m && r.y + r.h > -m;
+      return { k, big: fs.filter((f) => { const r = b.toScreen(f); return r.w >= 56 && inView(r); }).length, c: [Math.round(c.width), Math.round(c.height)], box: [Math.round(box.w), Math.round(box.h)] };
+    });
+    assert.ok(over.big > 36, `more than 36 frames of 56 px or wider in view (${over.big}, the canvas ${over.c}, the frames ${over.box})`);
+    await sleep(4800);
+    const beyond = await info(() => { const b = window.__studio.board; const fs = b.frames().filter((f) => !f.hidden && f.kind === "board" && f.visible && b.toScreen(f).w >= 56 && !f.wantLive); return { n: fs.length, live: b.live().length, id: fs[0]?.id, state: fs[0]?.state }; });
+    assert.ok(beyond.n > 0, "some frames in view are over the budget");
+    assert.ok(beyond.live <= 36, `the budget holds (${beyond.live} live)`);
+    assert.notEqual(beyond.state, "live", "one beyond the budget is a picture");
+    await liveWhenLarge(beyond.id, "the frame beyond the budget");
+    await s.open("");
   });
 });

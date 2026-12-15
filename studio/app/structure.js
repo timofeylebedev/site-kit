@@ -156,7 +156,7 @@ async function toClipboard(text) {
 function copy({ quiet = false } = {}) {
   const gs = groups();
   if (!gs.length) return false;
-  const items = gs.flatMap((g) => g.els.map((el) => { const r = el.getBoundingClientRect(); return { page: g.page, anchor: anchorOf(el, g.page), html: cleanHtml(el), name: nameOf(el), w: Math.round(r.width), h: Math.round(r.height), frameW: g.frame.w }; }));
+  const items = gs.flatMap((g) => g.els.map((el) => { const r = el.getBoundingClientRect(); return { page: g.page, anchor: anchorOf(el, g.page), html: cleanHtml(el), name: nameOf(el), w: Math.round(r.width), h: Math.round(r.height), frameW: g.frame.w, vw: g.frame.w, vh: g.frame.h }; }));
   clip = { items, at: Date.now() };
   const text = items.map((i) => i.html).join("\n");
   toClipboard(text).then((ok) => {

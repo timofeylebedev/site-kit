@@ -26,7 +26,8 @@ export function initLoose() {
     else { const r = board.canvas.getBoundingClientRect(); ({ x, y } = C.toCanvas(r.left + r.width / 2, r.top + r.height / 2)); }
     const objs = [];
     for (const it of items) {
-      const o = { id: newId("element"), type: "element", src: { page: it.page, anchor: it.anchor || null, html: it.html || null, ...(it.from ? { from: it.from } : {}) },
+      // vw × vh: the screen of the frame it came from (§10): its loose page is laid out the same, so it looks as it did
+      const o = { id: newId("element"), type: "element", src: { page: it.page, anchor: it.anchor || null, html: it.html || null, ...(it.from ? { from: it.from } : {}), ...(it.vw > 0 ? { vw: Math.round(it.vw), vh: Math.round(it.vh || 0) || undefined } : {}) },
         x: Math.round(x), y: Math.round(y), w: Math.max(40, Math.round(it.w || 320)), h: Math.max(20, Math.round(it.h || 120)), z: C.nextZ(), name: it.name };
       objs.push(o); y += o.h + 40;
     }
@@ -41,7 +42,7 @@ export function initLoose() {
     if (!items.length) return false;
     const page = pageOf(items[0].frame);
     if (String(page).startsWith("draft:")) { toast("An element of a draft cannot be copied out yet", { kind: "err" }); return true; }
-    const list = items.map((i) => { const r = i.el.getBoundingClientRect(); return { page: pageOf(i.frame), anchor: anchorOf(i.el, pageOf(i.frame)), html: cleanHtml(i.el), name: nameOf(i.el), w: r.width, h: r.height }; });
+    const list = items.map((i) => { const r = i.el.getBoundingClientRect(); return { page: pageOf(i.frame), anchor: anchorOf(i.el, pageOf(i.frame)), html: cleanHtml(i.el), name: nameOf(i.el), w: r.width, h: r.height, vw: i.frame.w, vh: i.frame.h }; });
     const f = items[0].frame, r = items[0].el.getBoundingClientRect();
     return place(list, { at: { x: f.x + f.w + GAP, y: f.y + Math.max(0, r.top) } });
   };
@@ -94,7 +95,7 @@ export function initLoose() {
       e.preventDefault();
       let a; try { a = JSON.parse(raw); } catch { return; }
       if (hit && hit.frame.state === "live" && hit.frame.doc() && hit.frame.kind !== "element") { app.structure.insertHtml(hit.frame, hit.x, hit.y, a.html || "", null, `${a.name || a.kind} put into /${pageOf(hit.frame)}`); return; }
-      await place([{ page: a.page ?? app.state.pages[0]?.path ?? "", html: a.html, name: a.name || a.id, from: `${a.kind}:${a.id}`, w: a.w || 360, h: a.h || 160 }], { at: C.toCanvas(e.clientX, e.clientY), label: `${a.name || a.id} placed on the canvas` });
+      await place([{ page: a.page ?? app.state.pages[0]?.path ?? "", html: a.html, name: a.name || a.id, from: `${a.kind}:${a.id}`, w: a.w || 360, h: a.h || 160, vw: a.vw, vh: a.vh }], { at: C.toCanvas(e.clientX, e.clientY), label: `${a.name || a.id} placed on the canvas` });
       return;
     }
     // files: pictures and videos onto the canvas

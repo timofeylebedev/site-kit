@@ -35,11 +35,18 @@ export function createEngine(canvas, world, labels) {
     for (const [k, v] of new URLSearchParams(app.state.query || "")) if (!u.searchParams.has(k)) u.searchParams.set(k, v);
     return u.href;
   };
+  // the screen a frame's page is laid out at: its own size, but a loose element copied out of a frame keeps that
+  // frame's (src.vw × src.vh, §10, §15): its page is that wide and tall, and the object's box shows the element from
+  // the top left, clipped at w × h, so the page's fluid sizes stay what they were where it came from
+  const screenOf = (f) => {
+    const src = f.kind === "element" ? f.obj?.src : null;
+    return src && src.vw > 0 ? { w: Math.round(src.vw), h: Math.round(src.vh > 0 ? src.vh : f.h) } : { w: f.w, h: f.h };
+  };
   const placeFrame = (f) => {
     f.el.style.transform = `translate(${f.x}px, ${f.y}px)`;
     f.el.style.zIndex = f.z != null ? f.z : "";
     f.el.style.width = f.w + "px"; f.el.style.height = f.h + "px";
-    if (f.iframe) { f.iframe.width = f.w; f.iframe.height = f.h; }
+    if (f.iframe) { const z = screenOf(f); if (+f.iframe.width !== z.w) f.iframe.width = z.w; if (+f.iframe.height !== z.h) f.iframe.height = z.h; }
   };
   const bounds = (list = frames) => {
     if (!list.length) return { x: 0, y: 0, w: 1, h: 1 };
@@ -125,8 +132,9 @@ export function createEngine(canvas, world, labels) {
       if (!next.visible || next.iframe) continue;
       loading++;
       const ifr = document.createElement("iframe");
-      ifr.width = next.w; ifr.height = next.h;
-      ifr.title = `${next.title} at ${next.w} × ${next.h}`;
+      const z = screenOf(next);
+      ifr.width = z.w; ifr.height = z.h;
+      ifr.title = `${next.title} at ${z.w} × ${z.h}`;
       ifr.setAttribute("tabindex", "-1");
       next.iframe = ifr; next.state = "loading"; next.t0 = performance.now();
       next.el.classList.add("loading");
