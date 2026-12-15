@@ -1,7 +1,7 @@
 ## Comments on the canvas
 
 Tim leaves comments on the studio's board: pinned to an element (or a spot) of a page, with a thread. A comment
-marked **for Claude** is a task for you. Each one is a file, `design/comments/<id>.json` (the adapter's
+marked **for Claude** is a task for you. Each one is a file, `design/studio/comments/<id>.json` (the adapter's
 `studio.comments`), and you read and write them only with these commands, run in the site's folder. They work with or
 without a dev server; when the studio is open, every answer and status you write shows on the board at once.
 
@@ -80,7 +80,7 @@ Everything asked for on the canvas is a prototype first: never edit the site's t
   npx site-kit studio page <path> [title]             # a new page
   ```
 
-  Then edit the files the draft keeps in `design/prototype/drafts/<id>/` (the drafts guide).
+  Then edit the files the draft keeps in `design/studio/drafts/<id>/` (the drafts guide).
 
 ### 5. Check it with `shoot`
 

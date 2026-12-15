@@ -97,7 +97,10 @@ test("Playwright: an install that hangs holding the lock is stopped, its lock re
   // a real process whose command is an install (`… playwright/cli.js install chromium`) that never touches its lock
   const cli = join(s.root, "node_modules/playwright/cli.js");
   writeFileSync(cli, "setInterval(() => {}, 1000);\n");
-  const hung = spawn(process.execPath, [cli, "install", "chromium"], { stdio: "ignore" });
+  const hung = spawn(process.execPath, [cli, "install", "chromium"], { stdio: "ignore", env: { ...process.env, ...s.env } });
+  // another site's install, into another folder, running at the same time: never stopped
+  const elsewhere = join(s.root, "other-registry"); mkdirSync(elsewhere);
+  const foreign = spawn(process.execPath, [cli, "install", "chromium"], { stdio: "ignore", env: { ...process.env, PLAYWRIGHT_BROWSERS_PATH: elsewhere } });
   try {
     await sleep(200);
     mkdirSync(join(s.reg, "__dirlock"));
@@ -108,10 +111,12 @@ test("Playwright: an install that hangs holding the lock is stopped, its lock re
     fixBrowser({ root: s.root }, { say: (x) => lines.push(x), install: (root, cmd) => { installs.push(cmd); return ".site-kit/studio/install.log"; }, opts: { env: s.env } });
     await sleep(300);
     assert.equal(alive(hung.pid), false, "the hung install is stopped");
+    assert.equal(alive(foreign.pid), true, "another folder's install is left alone");
+    assert.ok(!d.lock.processes.some((p) => p.pid === foreign.pid), "and not counted as holding this lock");
     assert.equal(existsSync(join(s.reg, "__dirlock")), false);
     assert.match(lines[0], new RegExp(`^Stopped a Playwright install that hung \\(process ${hung.pid}\\) and removed its lock\\.$`));
     assert.equal(installs.length, 1);
-  } finally { try { hung.kill("SIGKILL"); } catch {} rmSync(s.root, { recursive: true, force: true }); }
+  } finally { for (const p of [hung, foreign]) try { p.kill("SIGKILL"); } catch {} rmSync(s.root, { recursive: true, force: true }); }
 });
 
 test("Playwright 1.56 on Node 26: the install runs with Node 22, in the background, and says so", async () => {

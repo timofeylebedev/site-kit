@@ -1,6 +1,6 @@
 ## Making the prototype real
 
-Everything Tim does in the studio is a **prototype** first (`design/prototype/prototype.json`, the adapter's
+Everything Tim does in the studio is a **prototype** first (`design/studio/prototype.json`, the adapter's
 `studio.prototype`): the site's templates, styles, data and tokens do not change. When he chooses «Make it real», the
 studio writes the token changes itself, through the site's own tokens build. For everything else it writes a request
 for you: a folder `design/requests/make-real-<time>/` and a comment for Claude of kind `make-real`. You write the

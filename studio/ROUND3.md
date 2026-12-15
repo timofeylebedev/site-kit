@@ -66,17 +66,40 @@ The contract is `CONTRACTS.md` §9 onwards (written before anyone builds on it).
 
 ## Who does what
 
-- Lead: the canvas document, the contracts, the start (46), the picker (31, 32, 34), the hover check (43), git safety,
-  projects (19), integration.
-- Builders: not started yet.
+- Lead (branch `claude/laughing-cerf-okg3nr`): the canvas document, the contracts, the start (46), the picker (31, 32,
+  34), the hover check (43), git safety, projects (19), the canvas CLI and the guide (48), loose elements' frame side
+  (§15), toasts, integration.
+- Canvas builder (local branch `r3-canvas`, worktree `/home/user/wt/sk-canvas`): the canvas and its tools, the top bar
+  and menus, the picker wired, the hover check green on the fixture (0 failures, `round3/evidence/canvas/`).
+- Panels builder (`r3-panels`, `/home/user/wt/sk-panels`): the panels, Layers, Assets, Data, Comments on the right,
+  components, held states, the round-2 fixes of menus, checks, discard and requests.
+- Tokens builder (`r3-tokens`, `/home/user/wt/sk-tokens`; qq `claude/laughing-cerf-okg3nr-tokens`): the Tokens page
+  (16, 44, 50), comment 51's tokens PR, steps named through `@custom-media`.
 
-## Done and verified
+## Done and verified (lead branch)
 
 - Baseline before any change: `npm test` 213 pass / 11 skipped; the browser suite 275 pass / 2 skipped (56 s).
+- The start on a used machine (46): both scenarios, every round-2 obstacle recreated, `round3/evidence/start/`
+  (README there). Found on the way: `npm install` after a pull that moved the pin leaves the old kit's files and says
+  «up to date» (the bootstrap removes `node_modules/site-kit` first); a test of the start stopped other Playwright
+  installs on the machine (now only installs into its own browser folder count, f4609f3).
+- Toasts go by themselves (65b763e; red on round 2's toasts, `test/studio-toast.browser.test.mjs`).
+- The canvas CLI (§17, comment 48; `test/studio-canvas-cli.test.mjs`), projects (§20, comment 19;
+  `test/studio-projects.test.mjs`), loose elements' frame side (§15; `test/studio-loose.browser.test.mjs`), the guide
+  (`guide/canvas.md`, `guide/README.md` «Start here»).
+- `npm test` 233 pass / 0 fail / 13 skipped (51b9cca).
+
+## Waiting for integration
+
+- r3-tokens: server.mjs `touchesTokens` and `commit`'s tokens build must also count `systemFiles(S)`; the payload
+  carries the moved steps (`tokensMedia`) and the applier rewrites frames' container and media rules with the tokens
+  builder's helper (steps then show on the canvas, not only in the Tokens strip).
+- r3-canvas: free objects drawn through `GET canvas/free/<id>` only (no `srcdoc`, which skips the no-network policy);
+  arrow labels; the project menu.
 
 ## Next
 
-1. Hover check: break down «no point of their own», ⌘-click's oracle (34), a real-mouse pass, the fixture's
-   `pointer-events: none` row over the link.
-2. Start obstacles reproduced on round 2.
-3. `CONTRACTS.md` §9+, then the split.
+1. Merge the three builder branches; full unit and browser suites; the hover check on every qq page at every screen.
+2. Sharpness at 400 % (18), measured in pixels.
+3. The 12 demos with pictures, then undo them; the four byte-identical builds; the tokens PR; the release branch.
+4. The independent review; the advisor; the report.

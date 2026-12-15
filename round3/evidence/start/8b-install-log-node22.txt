@@ -1,0 +1,13 @@
+Removing unused browser at /tmp/claude-0/s/288889322930/scratchpad/usedmac/registryB/chromium-1194
+Downloading Chromium 141.0.7390.37 (playwright build v1194)[2m from http://127.0.0.1:8799/builds/chromium/1194/chromium-linux.zip[22m
+|                                                                                |   0% of 181.4 MiB
+|■■■■■■■■                                                                        |  10% of 181.4 MiB
+Chromium 141.0.7390.37 (playwright build v1194) downloaded to /tmp/claude-0/s/288889322930/scratchpad/usedmac/registryB/chromium-1194
+Downloading FFMPEG playwright build v1011[2m from http://127.0.0.1:8799/builds/ffmpeg/1011/ffmpeg-linux.zip[22m
+|                                                                                |   2% of 2.3 MiB
+|■■■■■■■■                                                                        |  11% of 2.3 MiB
+FFMPEG playwright build v1011 downloaded to /tmp/claude-0/s/288889322930/scratchpad/usedmac/registryB/ffmpeg-1011
+Downloading Chromium Headless Shell 141.0.7390.37 (playwright build v1194)[2m from http://127.0.0.1:8799/builds/chromium/1194/chromium-headless-shell-linux.zip[22m
+|                                                                                |   0% of 114.5 MiB
+|■■■■■■■■                                                                        |  10% of 114.5 MiB
+Chromium Headless Shell 141.0.7390.37 (playwright build v1194) downloaded to /tmp/claude-0/s/288889322930/scratchpad/usedmac/registryB/chromium_headless_shell-1194

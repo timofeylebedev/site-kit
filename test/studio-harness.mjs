@@ -26,6 +26,9 @@ import { createHash } from "node:crypto";
 import { execFile } from "node:child_process";
 import { createServer as netServer } from "node:net";
 
+// the studio lists the person's sites in ~/.site-kit (projects, CONTRACTS.md §20): never the tester's own home
+process.env.SITE_KIT_HOME ||= mkdtempSync(join(tmpdir(), "kit-home-"));
+
 export const on = process.env.SITE_KIT_BROWSER === "1";
 export const KIT = resolve(import.meta.dirname, "..");
 export const FIXTURE = join(KIT, "test/fixtures/studio-site");

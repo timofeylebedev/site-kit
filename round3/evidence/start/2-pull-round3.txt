@@ -1,0 +1,7 @@
+$ mkdir -p design/studio && cp design/prototype/prototype.json design/studio/prototype.json && git checkout -- design/prototype/prototype.json
+exit 0
+$ git pull origin claude/laughing-cerf-okg3nr
+exit 0
+$ git status --short
+$ grep -c letter-spacing design/studio/prototype.json
+1
