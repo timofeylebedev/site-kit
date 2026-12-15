@@ -17,4 +17,4 @@ sites are two copies of the kit's test site, `others.mjs`.
 | A failed install                                          | the stand-in host missing a file (`4-start-again.txt`)               | the next start installs again (`5-start-retry.txt`); the picture comes without a restart (`6-picture.txt`, `snap-after-install.jpg`) |
 | Playwright 1.56 with Node 26, a hung install holding the lock | `hang.sh`: Playwright 1.56.0's own install on Node 26.15.0; it stops at «extracting archive» (`7-hung-install.txt`) | «Stopped a Playwright install that hung (process 29152, 29163) and removed its lock.» and «Installing Chromium … with Node 22» (`8-start-node26.txt`); the install's log (`8b-install-log-node22.txt`); a picture from the same running studio (`9-picture-node26.txt`, `snap-node26.jpg`) |
 
-The hung install's own record ends «exit 137»: the start stopped it (SIGKILL), 63 s after it began unpacking.
+The hung install's own record ends «exit 137»: the start stopped it (SIGKILL), 55 s after it began unpacking (19:08:20 → 19:09:15).
