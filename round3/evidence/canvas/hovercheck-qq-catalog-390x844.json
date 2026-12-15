@@ -1,0 +1,992 @@
+{
+ "at": "2026-12-15T22:01:07.173Z",
+ "url": "http://127.0.0.1:5312/",
+ "summary": {
+  "deep": {
+   "tried": 121,
+   "ok": 121
+  },
+  "esc": {
+   "tried": 71,
+   "ok": 71
+  },
+  "mouse": {
+   "tried": 200,
+   "ok": 200
+  },
+  "why": {
+   "filled": 443,
+   "under": 0,
+   "unreachable": 129
+  },
+  "frames": 1,
+  "elements": 1184,
+  "tested": 1205,
+  "hover": 1205,
+  "click": 1205,
+  "covered": 571,
+  "fails": 0,
+  "byKind": {},
+  "wheel": {
+   "tried": 78,
+   "ok": 78
+  },
+  "ms": 249055,
+  "errors": []
+ },
+ "results": [
+  {
+   "page": "catalog/",
+   "w": 390,
+   "h": 844,
+   "screens": [
+    {
+     "scrollY": 0,
+     "tested": 74,
+     "ms": 8161
+    },
+    {
+     "scrollY": 717,
+     "tested": 44,
+     "ms": 6607
+    },
+    {
+     "scrollY": 1434,
+     "tested": 43,
+     "ms": 5240
+    },
+    {
+     "scrollY": 2151,
+     "tested": 43,
+     "ms": 5793
+    },
+    {
+     "scrollY": 2868,
+     "tested": 49,
+     "ms": 8626
+    },
+    {
+     "scrollY": 3585,
+     "tested": 58,
+     "ms": 10428
+    },
+    {
+     "scrollY": 4302,
+     "tested": 59,
+     "ms": 9448
+    },
+    {
+     "scrollY": 5019,
+     "tested": 45,
+     "ms": 6060
+    },
+    {
+     "scrollY": 5736,
+     "tested": 47,
+     "ms": 6547
+    },
+    {
+     "scrollY": 6453,
+     "tested": 43,
+     "ms": 5857
+    },
+    {
+     "scrollY": 7170,
+     "tested": 42,
+     "ms": 5925
+    },
+    {
+     "scrollY": 7887,
+     "tested": 43,
+     "ms": 6239
+    },
+    {
+     "scrollY": 8604,
+     "tested": 44,
+     "ms": 6689
+    },
+    {
+     "scrollY": 9321,
+     "tested": 56,
+     "ms": 9488
+    },
+    {
+     "scrollY": 10038,
+     "tested": 57,
+     "ms": 10051
+    },
+    {
+     "scrollY": 10755,
+     "tested": 51,
+     "ms": 7867
+    },
+    {
+     "scrollY": 11472,
+     "tested": 48,
+     "ms": 6585
+    },
+    {
+     "scrollY": 12189,
+     "tested": 44,
+     "ms": 6513
+    },
+    {
+     "scrollY": 12906,
+     "tested": 43,
+     "ms": 5811
+    },
+    {
+     "scrollY": 13623,
+     "tested": 42,
+     "ms": 6302
+    },
+    {
+     "scrollY": 14340,
+     "tested": 42,
+     "ms": 6647
+    },
+    {
+     "scrollY": 15057,
+     "tested": 48,
+     "ms": 7471
+    },
+    {
+     "scrollY": 15774,
+     "tested": 50,
+     "ms": 9304
+    },
+    {
+     "scrollY": 16491,
+     "tested": 73,
+     "ms": 9208
+    },
+    {
+     "scrollY": 16933,
+     "tested": 17,
+     "ms": 4402
+    }
+   ],
+   "tested": 1205,
+   "hover": 1205,
+   "click": 1205,
+   "covered": 571,
+   "moving": 0,
+   "wheel": {
+    "tried": 78,
+    "ok": 78
+   },
+   "deep": {
+    "tried": 121,
+    "ok": 121
+   },
+   "esc": {
+    "tried": 71,
+    "ok": 71
+   },
+   "mouse": {
+    "tried": 200,
+    "ok": 200,
+    "moved": [],
+    "retried": [],
+    "gone": []
+   },
+   "why": {
+    "filled": 443,
+    "under": 0,
+    "unreachable": 129
+   },
+   "under": {
+    "div.nav__in": 33,
+    "svg.i-on": 26,
+    "a.tabbar__item": 84,
+    "button.nav__tool.nav__burger": 2,
+    "select.buy__select": 50,
+    "svg.buy__chevron": 50,
+    "span": 20,
+    "svg": 20,
+    "nav.tabbar": 4,
+    "a.footer__soc": 1
+   },
+   "fails": [],
+   "unreachable": [
+    {
+     "key": "1.1.2.1.0.0.6.0",
+     "el": "a «Контакты»",
+     "over": "div.nav__in",
+     "why": "under div.nav__in at every point of its own, and at none the deepest element painted there (⌘-click cannot reach it either)"
+    },
+    {
+     "key": "1.1.4.0.0.6.2.0.1.1.0",
+     "el": "svg.i-off",
+     "over": "svg.i-on",
+     "why": "under svg.i-on at every point of its own, and at none the deepest element painted there (⌘-click cannot reach it either)"
+    },
+    {
+     "key": "1.1.6",
+     "el": "div.toast",
+     "over": "a.tabbar__item",
+     "why": "under a.tabbar__item at every point of its own, and at none the deepest element painted there (⌘-click cannot reach it either)"
+    },
+    {
+     "key": "1.1.4.0.0.6.2.0.2.2.0.0.0",
+     "el": "input",
+     "over": "select.buy__select",
+     "why": "under select.buy__select at every point of its own, and at none the deepest element painted there (⌘-click cannot reach it either)"
+    },
+    {
+     "key": "1.1.4.0.0.6.2.0.2.2.0.0.1",
+     "el": "span «200 г»",
+     "over": "select.buy__select",
+     "why": "under select.buy__select at every point of its own, and at none the deepest element painted there (⌘-click cannot reach it either)"
+    },
+    {
+     "key": "1.1.4.0.0.6.2.0.2.2.0.1.0",
+     "el": "input",
+     "over": "svg.buy__chevron",
+     "why": "under svg.buy__chevron at every point of its own, and at none the deepest element painted there (⌘-click cannot reach it either)"
+    },
+    {
+     "key": "1.1.4.0.0.6.2.0.2.2.0.1.1",
+     "el": "span «1 кг»",
+     "over": "svg.buy__chevron",
+     "why": "under svg.buy__chevron at every point of its own, and at none the deepest element painted there (⌘-click cannot reach it either)"
+    },
+    {
+     "key": "1.1.4.0.0.6.3.0.1.1.0",
+     "el": "svg.i-off",
+     "over": "svg.i-on",
+     "why": "under svg.i-on at every point of its own, and at none the deepest element painted there (⌘-click cannot reach it either)"
+    },
+    {
+     "key": "1.1.4.0.0.6.3.0.2.2.0.0.0",
+     "el": "input",
+     "over": "select.buy__select",
+     "why": "under select.buy__select at every point of its own, and at none the deepest element painted there (⌘-click cannot reach it either)"
+    },
+    {
+     "key": "1.1.4.0.0.6.3.0.2.2.0.0.1",
+     "el": "span «200 г»",
+     "over": "select.buy__select",
+     "why": "under select.buy__select at every point of its own, and at none the deepest element painted there (⌘-click cannot reach it either)"
+    },
+    {
+     "key": "1.1.4.0.0.6.3.0.2.2.0.1.0",
+     "el": "input",
+     "over": "svg.buy__chevron",
+     "why": "under svg.buy__chevron at every point of its own, and at none the deepest element painted there (⌘-click cannot reach it either)"
+    },
+    {
+     "key": "1.1.4.0.0.6.3.0.2.2.0.1.1",
+     "el": "span «1 кг»",
+     "over": "svg.buy__chevron",
+     "why": "under svg.buy__chevron at every point of its own, and at none the deepest element painted there (⌘-click cannot reach it either)"
+    },
+    {
+     "key": "1.1.4.0.0.6.4.0.1.1.0",
+     "el": "svg.i-off",
+     "over": "svg.i-on",
+     "why": "under svg.i-on at every point of its own, and at none the deepest element painted there (⌘-click cannot reach it either)"
+    },
+    {
+     "key": "1.1.4.0.0.6.4.0.2.2.0.0.0",
+     "el": "input",
+     "over": "select.buy__select",
+     "why": "under select.buy__select at every point of its own, and at none the deepest element painted there (⌘-click cannot reach it either)"
+    },
+    {
+     "key": "1.1.4.0.0.6.4.0.2.2.0.0.1",
+     "el": "span «200 г»",
+     "over": "select.buy__select",
+     "why": "under select.buy__select at every point of its own, and at none the deepest element painted there (⌘-click cannot reach it either)"
+    },
+    {
+     "key": "1.1.4.0.0.6.4.0.2.2.0.1.0",
+     "el": "input",
+     "over": "svg.buy__chevron",
+     "why": "under svg.buy__chevron at every point of its own, and at none the deepest element painted there (⌘-click cannot reach it either)"
+    },
+    {
+     "key": "1.1.4.0.0.6.4.0.2.2.0.1.1",
+     "el": "span «1 кг»",
+     "over": "svg.buy__chevron",
+     "why": "under svg.buy__chevron at every point of its own, and at none the deepest element painted there (⌘-click cannot reach it either)"
+    },
+    {
+     "key": "1.1.4.0.0.6.5.0.1.1.0",
+     "el": "svg.i-off",
+     "over": "svg.i-on",
+     "why": "under svg.i-on at every point of its own, and at none the deepest element painted there (⌘-click cannot reach it either)"
+    },
+    {
+     "key": "1.1.4.0.0.6.5.0.2.2.0.0.0",
+     "el": "input",
+     "over": "select.buy__select",
+     "why": "under select.buy__select at every point of its own, and at none the deepest element painted there (⌘-click cannot reach it either)"
+    },
+    {
+     "key": "1.1.4.0.0.6.5.0.2.2.0.0.1",
+     "el": "span «200 г»",
+     "over": "select.buy__select",
+     "why": "under select.buy__select at every point of its own, and at none the deepest element painted there (⌘-click cannot reach it either)"
+    },
+    {
+     "key": "1.1.4.0.0.6.5.0.2.2.0.1.0",
+     "el": "input",
+     "over": "svg.buy__chevron",
+     "why": "under svg.buy__chevron at every point of its own, and at none the deepest element painted there (⌘-click cannot reach it either)"
+    },
+    {
+     "key": "1.1.4.0.0.6.5.0.2.2.0.1.1",
+     "el": "span «1 кг»",
+     "over": "svg.buy__chevron",
+     "why": "under svg.buy__chevron at every point of its own, and at none the deepest element painted there (⌘-click cannot reach it either)"
+    },
+    {
+     "key": "1.1.4.0.0.6.6.0.1.1.0",
+     "el": "svg.i-off",
+     "over": "svg.i-on",
+     "why": "under svg.i-on at every point of its own, and at none the deepest element painted there (⌘-click cannot reach it either)"
+    },
+    {
+     "key": "1.1.4.0.0.6.6.0.2.2.0.0.0",
+     "el": "input",
+     "over": "a.tabbar__item",
+     "why": "under a.tabbar__item at every point of its own, and at none the deepest element painted there (⌘-click cannot reach it either)"
+    },
+    {
+     "key": "1.1.4.0.0.6.6.0.2.2.0.0.1",
+     "el": "span «200 г»",
+     "over": "a.tabbar__item",
+     "why": "under a.tabbar__item at every point of its own, and at none the deepest element painted there (⌘-click cannot reach it either)"
+    },
+    {
+     "key": "1.1.4.0.0.6.6.0.2.2.0.1.0",
+     "el": "input",
+     "over": "a.tabbar__item",
+     "why": "under a.tabbar__item at every point of its own, and at none the deepest element painted there (⌘-click cannot reach it either)"
+    },
+    {
+     "key": "1.1.4.0.0.6.6.0.2.2.0.1.1",
+     "el": "span «1 кг»",
+     "over": "a.tabbar__item",
+     "why": "under a.tabbar__item at every point of its own, and at none the deepest element painted there (⌘-click cannot reach it either)"
+    },
+    {
+     "key": "1.1.4.0.0.6.7.0.1.1.0",
+     "el": "svg.i-off",
+     "over": "svg.i-on",
+     "why": "under svg.i-on at every point of its own, and at none the deepest element painted there (⌘-click cannot reach it either)"
+    },
+    {
+     "key": "1.1.4.0.0.6.7.0.2.2.0.0.0",
+     "el": "input",
+     "over": "select.buy__select",
+     "why": "under select.buy__select at every point of its own, and at none the deepest element painted there (⌘-click cannot reach it either)"
+    },
+    {
+     "key": "1.1.4.0.0.6.7.0.2.2.0.0.1",
+     "el": "span «200 г»",
+     "over": "select.buy__select",
+     "why": "under select.buy__select at every point of its own, and at none the deepest element painted there (⌘-click cannot reach it either)"
+    },
+    {
+     "key": "1.1.4.0.0.6.7.0.2.2.0.1.0",
+     "el": "input",
+     "over": "svg.buy__chevron",
+     "why": "under svg.buy__chevron at every point of its own, and at none the deepest element painted there (⌘-click cannot reach it either)"
+    },
+    {
+     "key": "1.1.4.0.0.6.7.0.2.2.0.1.1",
+     "el": "span «1 кг»",
+     "over": "svg.buy__chevron",
+     "why": "under svg.buy__chevron at every point of its own, and at none the deepest element painted there (⌘-click cannot reach it either)"
+    },
+    {
+     "key": "1.1.4.0.0.6.8.0.1.1.0",
+     "el": "svg.i-off",
+     "over": "svg.i-on",
+     "why": "under svg.i-on at every point of its own, and at none the deepest element painted there (⌘-click cannot reach it either)"
+    },
+    {
+     "key": "1.1.4.0.0.6.8.0.2.2.0.0.0",
+     "el": "input",
+     "over": "select.buy__select",
+     "why": "under select.buy__select at every point of its own, and at none the deepest element painted there (⌘-click cannot reach it either)"
+    },
+    {
+     "key": "1.1.4.0.0.6.8.0.2.2.0.0.1",
+     "el": "span «200 г»",
+     "over": "select.buy__select",
+     "why": "under select.buy__select at every point of its own, and at none the deepest element painted there (⌘-click cannot reach it either)"
+    },
+    {
+     "key": "1.1.4.0.0.6.8.0.2.2.0.1.0",
+     "el": "input",
+     "over": "svg.buy__chevron",
+     "why": "under svg.buy__chevron at every point of its own, and at none the deepest element painted there (⌘-click cannot reach it either)"
+    },
+    {
+     "key": "1.1.4.0.0.6.8.0.2.2.0.1.1",
+     "el": "span «1 кг»",
+     "over": "svg.buy__chevron",
+     "why": "under svg.buy__chevron at every point of its own, and at none the deepest element painted there (⌘-click cannot reach it either)"
+    },
+    {
+     "key": "1.1.4.0.0.6.9.0.1.1.0",
+     "el": "svg.i-off",
+     "over": "svg.i-on",
+     "why": "under svg.i-on at every point of its own, and at none the deepest element painted there (⌘-click cannot reach it either)"
+    },
+    {
+     "key": "1.1.4.0.0.6.9.0.2.2.0.0.0",
+     "el": "input",
+     "over": "select.buy__select",
+     "why": "under select.buy__select at every point of its own, and at none the deepest element painted there (⌘-click cannot reach it either)"
+    },
+    {
+     "key": "1.1.4.0.0.6.9.0.2.2.0.0.1",
+     "el": "span «200 г»",
+     "over": "select.buy__select",
+     "why": "under select.buy__select at every point of its own, and at none the deepest element painted there (⌘-click cannot reach it either)"
+    },
+    {
+     "key": "1.1.4.0.0.6.9.0.2.2.0.1.0",
+     "el": "input",
+     "over": "svg.buy__chevron",
+     "why": "under svg.buy__chevron at every point of its own, and at none the deepest element painted there (⌘-click cannot reach it either)"
+    },
+    {
+     "key": "1.1.4.0.0.6.9.0.2.2.0.1.1",
+     "el": "span «1 кг»",
+     "over": "svg.buy__chevron",
+     "why": "under svg.buy__chevron at every point of its own, and at none the deepest element painted there (⌘-click cannot reach it either)"
+    },
+    {
+     "key": "1.1.4.0.0.6.10.0.1.1.0",
+     "el": "svg.i-off",
+     "over": "svg",
+     "why": "under svg at every point of its own, and at none the deepest element painted there (⌘-click cannot reach it either)"
+    },
+    {
+     "key": "1.1.4.0.0.6.10.0.2.2.0.0.0",
+     "el": "input",
+     "over": "select.buy__select",
+     "why": "under select.buy__select at every point of its own, and at none the deepest element painted there (⌘-click cannot reach it either)"
+    },
+    {
+     "key": "1.1.4.0.0.6.10.0.2.2.0.0.1",
+     "el": "span «200 г»",
+     "over": "select.buy__select",
+     "why": "under select.buy__select at every point of its own, and at none the deepest element painted there (⌘-click cannot reach it either)"
+    },
+    {
+     "key": "1.1.4.0.0.6.10.0.2.2.0.1.0",
+     "el": "input",
+     "over": "svg.buy__chevron",
+     "why": "under svg.buy__chevron at every point of its own, and at none the deepest element painted there (⌘-click cannot reach it either)"
+    },
+    {
+     "key": "1.1.4.0.0.6.10.0.2.2.0.1.1",
+     "el": "span «1 кг»",
+     "over": "svg.buy__chevron",
+     "why": "under svg.buy__chevron at every point of its own, and at none the deepest element painted there (⌘-click cannot reach it either)"
+    },
+    {
+     "key": "1.1.4.0.0.6.11.0.1.1.0",
+     "el": "svg.i-off",
+     "over": "svg.i-on",
+     "why": "under svg.i-on at every point of its own, and at none the deepest element painted there (⌘-click cannot reach it either)"
+    },
+    {
+     "key": "1.1.4.0.0.6.11.0.2.2.0.0.0",
+     "el": "input",
+     "over": "select.buy__select",
+     "why": "under select.buy__select at every point of its own, and at none the deepest element painted there (⌘-click cannot reach it either)"
+    },
+    {
+     "key": "1.1.4.0.0.6.11.0.2.2.0.0.1",
+     "el": "span «200 г»",
+     "over": "select.buy__select",
+     "why": "under select.buy__select at every point of its own, and at none the deepest element painted there (⌘-click cannot reach it either)"
+    },
+    {
+     "key": "1.1.4.0.0.6.11.0.2.2.0.1.0",
+     "el": "input",
+     "over": "svg.buy__chevron",
+     "why": "under svg.buy__chevron at every point of its own, and at none the deepest element painted there (⌘-click cannot reach it either)"
+    },
+    {
+     "key": "1.1.4.0.0.6.11.0.2.2.0.1.1",
+     "el": "span «1 кг»",
+     "over": "svg.buy__chevron",
+     "why": "under svg.buy__chevron at every point of its own, and at none the deepest element painted there (⌘-click cannot reach it either)"
+    },
+    {
+     "key": "1.1.4.0.0.6.12.0.1.1.0",
+     "el": "svg.i-off",
+     "over": "svg.i-on",
+     "why": "under svg.i-on at every point of its own, and at none the deepest element painted there (⌘-click cannot reach it either)"
+    },
+    {
+     "key": "1.1.4.0.0.6.12.0.2.2.0.0.0",
+     "el": "input",
+     "over": "select.buy__select",
+     "why": "under select.buy__select at every point of its own, and at none the deepest element painted there (⌘-click cannot reach it either)"
+    },
+    {
+     "key": "1.1.4.0.0.6.12.0.2.2.0.0.1",
+     "el": "span «200 г»",
+     "over": "select.buy__select",
+     "why": "under select.buy__select at every point of its own, and at none the deepest element painted there (⌘-click cannot reach it either)"
+    },
+    {
+     "key": "1.1.4.0.0.6.12.0.2.2.0.1.0",
+     "el": "input",
+     "over": "svg.buy__chevron",
+     "why": "under svg.buy__chevron at every point of its own, and at none the deepest element painted there (⌘-click cannot reach it either)"
+    },
+    {
+     "key": "1.1.4.0.0.6.12.0.2.2.0.1.1",
+     "el": "span «1 кг»",
+     "over": "svg.buy__chevron",
+     "why": "under svg.buy__chevron at every point of its own, and at none the deepest element painted there (⌘-click cannot reach it either)"
+    },
+    {
+     "key": "1.1.4.0.0.6.13.0.1.1.0",
+     "el": "svg.i-off",
+     "over": "svg.i-on",
+     "why": "under svg.i-on at every point of its own, and at none the deepest element painted there (⌘-click cannot reach it either)"
+    },
+    {
+     "key": "1.1.4.0.0.6.13.0.2.2.0.0.0",
+     "el": "input",
+     "over": "select.buy__select",
+     "why": "under select.buy__select at every point of its own, and at none the deepest element painted there (⌘-click cannot reach it either)"
+    },
+    {
+     "key": "1.1.4.0.0.6.13.0.2.2.0.0.1",
+     "el": "span «200 г»",
+     "over": "select.buy__select",
+     "why": "under select.buy__select at every point of its own, and at none the deepest element painted there (⌘-click cannot reach it either)"
+    },
+    {
+     "key": "1.1.4.0.0.6.13.0.2.2.0.1.0",
+     "el": "input",
+     "over": "svg.buy__chevron",
+     "why": "under svg.buy__chevron at every point of its own, and at none the deepest element painted there (⌘-click cannot reach it either)"
+    },
+    {
+     "key": "1.1.4.0.0.6.13.0.2.2.0.1.1",
+     "el": "span «1 кг»",
+     "over": "svg.buy__chevron",
+     "why": "under svg.buy__chevron at every point of its own, and at none the deepest element painted there (⌘-click cannot reach it either)"
+    },
+    {
+     "key": "1.1.4.0.0.6.14.0.1.1.0",
+     "el": "svg.i-off",
+     "over": "svg.i-on",
+     "why": "under svg.i-on at every point of its own, and at none the deepest element painted there (⌘-click cannot reach it either)"
+    },
+    {
+     "key": "1.1.4.0.0.6.14.0.2.2.0.0.0",
+     "el": "input",
+     "over": "select.buy__select",
+     "why": "under select.buy__select at every point of its own, and at none the deepest element painted there (⌘-click cannot reach it either)"
+    },
+    {
+     "key": "1.1.4.0.0.6.14.0.2.2.0.0.1",
+     "el": "span «200 г»",
+     "over": "select.buy__select",
+     "why": "under select.buy__select at every point of its own, and at none the deepest element painted there (⌘-click cannot reach it either)"
+    },
+    {
+     "key": "1.1.4.0.0.6.14.0.2.2.0.1.0",
+     "el": "input",
+     "over": "svg.buy__chevron",
+     "why": "under svg.buy__chevron at every point of its own, and at none the deepest element painted there (⌘-click cannot reach it either)"
+    },
+    {
+     "key": "1.1.4.0.0.6.14.0.2.2.0.1.1",
+     "el": "span «1 кг»",
+     "over": "svg.buy__chevron",
+     "why": "under svg.buy__chevron at every point of its own, and at none the deepest element painted there (⌘-click cannot reach it either)"
+    },
+    {
+     "key": "1.1.4.0.0.6.15.0.1.1.0",
+     "el": "svg.i-off",
+     "over": "svg.i-on",
+     "why": "under svg.i-on at every point of its own, and at none the deepest element painted there (⌘-click cannot reach it either)"
+    },
+    {
+     "key": "1.1.4.0.0.6.15.0.2.2.0.0.0",
+     "el": "input",
+     "over": "a.tabbar__item",
+     "why": "under a.tabbar__item at every point of its own, and at none the deepest element painted there (⌘-click cannot reach it either)"
+    },
+    {
+     "key": "1.1.4.0.0.6.15.0.2.2.0.0.1",
+     "el": "span «200 г»",
+     "over": "a.tabbar__item",
+     "why": "under a.tabbar__item at every point of its own, and at none the deepest element painted there (⌘-click cannot reach it either)"
+    },
+    {
+     "key": "1.1.4.0.0.6.15.0.2.2.0.1.0",
+     "el": "input",
+     "over": "svg",
+     "why": "under svg at every point of its own, and at none the deepest element painted there (⌘-click cannot reach it either)"
+    },
+    {
+     "key": "1.1.4.0.0.6.15.0.2.2.0.1.1",
+     "el": "span «1 кг»",
+     "over": "svg",
+     "why": "under svg at every point of its own, and at none the deepest element painted there (⌘-click cannot reach it either)"
+    },
+    {
+     "key": "1.1.4.0.0.6.16.0.1.1.0",
+     "el": "svg.i-off",
+     "over": "svg.i-on",
+     "why": "under svg.i-on at every point of its own, and at none the deepest element painted there (⌘-click cannot reach it either)"
+    },
+    {
+     "key": "1.1.4.0.0.6.16.0.2.2.0.0.0",
+     "el": "input",
+     "over": "select.buy__select",
+     "why": "under select.buy__select at every point of its own, and at none the deepest element painted there (⌘-click cannot reach it either)"
+    },
+    {
+     "key": "1.1.4.0.0.6.16.0.2.2.0.0.1",
+     "el": "span «200 г»",
+     "over": "select.buy__select",
+     "why": "under select.buy__select at every point of its own, and at none the deepest element painted there (⌘-click cannot reach it either)"
+    },
+    {
+     "key": "1.1.4.0.0.6.16.0.2.2.0.1.0",
+     "el": "input",
+     "over": "svg.buy__chevron",
+     "why": "under svg.buy__chevron at every point of its own, and at none the deepest element painted there (⌘-click cannot reach it either)"
+    },
+    {
+     "key": "1.1.4.0.0.6.16.0.2.2.0.1.1",
+     "el": "span «1 кг»",
+     "over": "svg.buy__chevron",
+     "why": "under svg.buy__chevron at every point of its own, and at none the deepest element painted there (⌘-click cannot reach it either)"
+    },
+    {
+     "key": "1.1.4.0.0.6.17.0.1.1.0",
+     "el": "svg.i-off",
+     "over": "svg.i-on",
+     "why": "under svg.i-on at every point of its own, and at none the deepest element painted there (⌘-click cannot reach it either)"
+    },
+    {
+     "key": "1.1.4.0.0.6.17.0.2.2.0.0.0",
+     "el": "input",
+     "over": "select.buy__select",
+     "why": "under select.buy__select at every point of its own, and at none the deepest element painted there (⌘-click cannot reach it either)"
+    },
+    {
+     "key": "1.1.4.0.0.6.17.0.2.2.0.0.1",
+     "el": "span «200 г»",
+     "over": "select.buy__select",
+     "why": "under select.buy__select at every point of its own, and at none the deepest element painted there (⌘-click cannot reach it either)"
+    },
+    {
+     "key": "1.1.4.0.0.6.17.0.2.2.0.1.0",
+     "el": "input",
+     "over": "svg.buy__chevron",
+     "why": "under svg.buy__chevron at every point of its own, and at none the deepest element painted there (⌘-click cannot reach it either)"
+    },
+    {
+     "key": "1.1.4.0.0.6.17.0.2.2.0.1.1",
+     "el": "span «1 кг»",
+     "over": "svg.buy__chevron",
+     "why": "under svg.buy__chevron at every point of its own, and at none the deepest element painted there (⌘-click cannot reach it either)"
+    },
+    {
+     "key": "1.1.4.0.0.6.18.0.1.1.0",
+     "el": "svg.i-off",
+     "over": "svg.i-on",
+     "why": "under svg.i-on at every point of its own, and at none the deepest element painted there (⌘-click cannot reach it either)"
+    },
+    {
+     "key": "1.1.4.0.0.6.18.0.2.2.0.0.0",
+     "el": "input",
+     "over": "select.buy__select",
+     "why": "under select.buy__select at every point of its own, and at none the deepest element painted there (⌘-click cannot reach it either)"
+    },
+    {
+     "key": "1.1.4.0.0.6.18.0.2.2.0.0.1",
+     "el": "span «200 г»",
+     "over": "select.buy__select",
+     "why": "under select.buy__select at every point of its own, and at none the deepest element painted there (⌘-click cannot reach it either)"
+    },
+    {
+     "key": "1.1.4.0.0.6.18.0.2.2.0.1.0",
+     "el": "input",
+     "over": "svg.buy__chevron",
+     "why": "under svg.buy__chevron at every point of its own, and at none the deepest element painted there (⌘-click cannot reach it either)"
+    },
+    {
+     "key": "1.1.4.0.0.6.18.0.2.2.0.1.1",
+     "el": "span «1 кг»",
+     "over": "svg.buy__chevron",
+     "why": "under svg.buy__chevron at every point of its own, and at none the deepest element painted there (⌘-click cannot reach it either)"
+    },
+    {
+     "key": "1.1.4.0.0.6.19.0.1.1.0",
+     "el": "svg.i-off",
+     "over": "svg.i-on",
+     "why": "under svg.i-on at every point of its own, and at none the deepest element painted there (⌘-click cannot reach it either)"
+    },
+    {
+     "key": "1.1.4.0.0.6.19.0.2.2.0.0.0",
+     "el": "input",
+     "over": "select.buy__select",
+     "why": "under select.buy__select at every point of its own, and at none the deepest element painted there (⌘-click cannot reach it either)"
+    },
+    {
+     "key": "1.1.4.0.0.6.19.0.2.2.0.0.1",
+     "el": "span «200 г»",
+     "over": "select.buy__select",
+     "why": "under select.buy__select at every point of its own, and at none the deepest element painted there (⌘-click cannot reach it either)"
+    },
+    {
+     "key": "1.1.4.0.0.6.19.0.2.2.0.1.0",
+     "el": "input",
+     "over": "svg.buy__chevron",
+     "why": "under svg.buy__chevron at every point of its own, and at none the deepest element painted there (⌘-click cannot reach it either)"
+    },
+    {
+     "key": "1.1.4.0.0.6.19.0.2.2.0.1.1",
+     "el": "span «1 кг»",
+     "over": "svg.buy__chevron",
+     "why": "under svg.buy__chevron at every point of its own, and at none the deepest element painted there (⌘-click cannot reach it either)"
+    },
+    {
+     "key": "1.1.4.0.0.6.20.0.1.1.0",
+     "el": "svg.i-off",
+     "over": "svg.i-on",
+     "why": "under svg.i-on at every point of its own, and at none the deepest element painted there (⌘-click cannot reach it either)"
+    },
+    {
+     "key": "1.1.4.0.0.6.20.0.2.2.0.0.0",
+     "el": "input",
+     "over": "select.buy__select",
+     "why": "under select.buy__select at every point of its own, and at none the deepest element painted there (⌘-click cannot reach it either)"
+    },
+    {
+     "key": "1.1.4.0.0.6.20.0.2.2.0.0.1",
+     "el": "span «200 г»",
+     "over": "select.buy__select",
+     "why": "under select.buy__select at every point of its own, and at none the deepest element painted there (⌘-click cannot reach it either)"
+    },
+    {
+     "key": "1.1.4.0.0.6.20.0.2.2.0.1.0",
+     "el": "input",
+     "over": "svg.buy__chevron",
+     "why": "under svg.buy__chevron at every point of its own, and at none the deepest element painted there (⌘-click cannot reach it either)"
+    },
+    {
+     "key": "1.1.4.0.0.6.20.0.2.2.0.1.1",
+     "el": "span «1 кг»",
+     "over": "svg.buy__chevron",
+     "why": "under svg.buy__chevron at every point of its own, and at none the deepest element painted there (⌘-click cannot reach it either)"
+    },
+    {
+     "key": "1.1.4.0.0.6.21.0.1.1.0",
+     "el": "svg.i-off",
+     "over": "svg.i-on",
+     "why": "under svg.i-on at every point of its own, and at none the deepest element painted there (⌘-click cannot reach it either)"
+    },
+    {
+     "key": "1.1.4.0.0.6.21.0.2.2.0.0.0",
+     "el": "input",
+     "over": "select.buy__select",
+     "why": "under select.buy__select at every point of its own, and at none the deepest element painted there (⌘-click cannot reach it either)"
+    },
+    {
+     "key": "1.1.4.0.0.6.21.0.2.2.0.0.1",
+     "el": "span «200 г»",
+     "over": "select.buy__select",
+     "why": "under select.buy__select at every point of its own, and at none the deepest element painted there (⌘-click cannot reach it either)"
+    },
+    {
+     "key": "1.1.4.0.0.6.21.0.2.2.0.1.0",
+     "el": "input",
+     "over": "svg.buy__chevron",
+     "why": "under svg.buy__chevron at every point of its own, and at none the deepest element painted there (⌘-click cannot reach it either)"
+    },
+    {
+     "key": "1.1.4.0.0.6.21.0.2.2.0.1.1",
+     "el": "span «1 кг»",
+     "over": "svg.buy__chevron",
+     "why": "under svg.buy__chevron at every point of its own, and at none the deepest element painted there (⌘-click cannot reach it either)"
+    },
+    {
+     "key": "1.1.4.0.0.6.22.0.1.1.0",
+     "el": "svg.i-off",
+     "over": "svg.i-on",
+     "why": "under svg.i-on at every point of its own, and at none the deepest element painted there (⌘-click cannot reach it either)"
+    },
+    {
+     "key": "1.1.4.0.0.6.22.0.2.2.0.0.0",
+     "el": "input",
+     "over": "select.buy__select",
+     "why": "under select.buy__select at every point of its own, and at none the deepest element painted there (⌘-click cannot reach it either)"
+    },
+    {
+     "key": "1.1.4.0.0.6.22.0.2.2.0.0.1",
+     "el": "span «200 г»",
+     "over": "select.buy__select",
+     "why": "under select.buy__select at every point of its own, and at none the deepest element painted there (⌘-click cannot reach it either)"
+    },
+    {
+     "key": "1.1.4.0.0.6.22.0.2.2.0.1.0",
+     "el": "input",
+     "over": "svg.buy__chevron",
+     "why": "under svg.buy__chevron at every point of its own, and at none the deepest element painted there (⌘-click cannot reach it either)"
+    },
+    {
+     "key": "1.1.4.0.0.6.22.0.2.2.0.1.1",
+     "el": "span «1 кг»",
+     "over": "svg.buy__chevron",
+     "why": "under svg.buy__chevron at every point of its own, and at none the deepest element painted there (⌘-click cannot reach it either)"
+    },
+    {
+     "key": "1.1.4.0.0.6.23.0.1.1.0",
+     "el": "svg.i-off",
+     "over": "svg.i-on",
+     "why": "under svg.i-on at every point of its own, and at none the deepest element painted there (⌘-click cannot reach it either)"
+    },
+    {
+     "key": "1.1.4.0.0.6.23.0.2.2.0.0.0",
+     "el": "input",
+     "over": "select.buy__select",
+     "why": "under select.buy__select at every point of its own, and at none the deepest element painted there (⌘-click cannot reach it either)"
+    },
+    {
+     "key": "1.1.4.0.0.6.23.0.2.2.0.0.1",
+     "el": "span «200 г»",
+     "over": "select.buy__select",
+     "why": "under select.buy__select at every point of its own, and at none the deepest element painted there (⌘-click cannot reach it either)"
+    },
+    {
+     "key": "1.1.4.0.0.6.23.0.2.2.0.1.0",
+     "el": "input",
+     "over": "svg.buy__chevron",
+     "why": "under svg.buy__chevron at every point of its own, and at none the deepest element painted there (⌘-click cannot reach it either)"
+    },
+    {
+     "key": "1.1.4.0.0.6.23.0.2.2.0.1.1",
+     "el": "span «1 кг»",
+     "over": "svg.buy__chevron",
+     "why": "under svg.buy__chevron at every point of its own, and at none the deepest element painted there (⌘-click cannot reach it either)"
+    },
+    {
+     "key": "1.1.4.0.0.6.24.0.1.1.0",
+     "el": "svg.i-off",
+     "over": "svg.i-on",
+     "why": "under svg.i-on at every point of its own, and at none the deepest element painted there (⌘-click cannot reach it either)"
+    },
+    {
+     "key": "1.1.4.0.0.6.24.0.2.2",
+     "el": "div.buy__weights «200 г1 кг 200 г1 кг»",
+     "over": "a.tabbar__item",
+     "why": "under a.tabbar__item at every point of its own, and at none the deepest element painted there (⌘-click cannot reach it either)"
+    },
+    {
+     "key": "1.1.4.0.0.6.24.0.2.2.0.0.0",
+     "el": "input",
+     "over": "select.buy__select",
+     "why": "under select.buy__select at every point of its own, and at none the deepest element painted there (⌘-click cannot reach it either)"
+    },
+    {
+     "key": "1.1.4.0.0.6.24.0.2.2.0.0.1",
+     "el": "span «200 г»",
+     "over": "select.buy__select",
+     "why": "under select.buy__select at every point of its own, and at none the deepest element painted there (⌘-click cannot reach it either)"
+    },
+    {
+     "key": "1.1.4.0.0.6.24.0.2.2.0.1.0",
+     "el": "input",
+     "over": "svg.buy__chevron",
+     "why": "under svg.buy__chevron at every point of its own, and at none the deepest element painted there (⌘-click cannot reach it either)"
+    },
+    {
+     "key": "1.1.4.0.0.6.24.0.2.2.0.1.1",
+     "el": "span «1 кг»",
+     "over": "svg.buy__chevron",
+     "why": "under svg.buy__chevron at every point of its own, and at none the deepest element painted there (⌘-click cannot reach it either)"
+    },
+    {
+     "key": "1.1.4.0.0.6.25.0.1.1.0",
+     "el": "svg.i-off",
+     "over": "svg.i-on",
+     "why": "under svg.i-on at every point of its own, and at none the deepest element painted there (⌘-click cannot reach it either)"
+    },
+    {
+     "key": "1.1.4.0.0.6.25.0.2.2.0.0.0",
+     "el": "input",
+     "over": "nav.tabbar",
+     "why": "under nav.tabbar at every point of its own, and at none the deepest element painted there (⌘-click cannot reach it either)"
+    },
+    {
+     "key": "1.1.4.0.0.6.25.0.2.2.0.0.1",
+     "el": "span «200 г»",
+     "over": "nav.tabbar",
+     "why": "under nav.tabbar at every point of its own, and at none the deepest element painted there (⌘-click cannot reach it either)"
+    },
+    {
+     "key": "1.1.4.0.0.6.25.0.2.2.0.1.0",
+     "el": "input",
+     "over": "nav.tabbar",
+     "why": "under nav.tabbar at every point of its own, and at none the deepest element painted there (⌘-click cannot reach it either)"
+    },
+    {
+     "key": "1.1.4.0.0.6.25.0.2.2.0.1.1",
+     "el": "span «1 кг»",
+     "over": "nav.tabbar",
+     "why": "under nav.tabbar at every point of its own, and at none the deepest element painted there (⌘-click cannot reach it either)"
+    },
+    {
+     "key": "1.1.4.0.0.6.26.0.1.1.0",
+     "el": "svg.i-off",
+     "over": "svg.i-on",
+     "why": "under svg.i-on at every point of its own, and at none the deepest element painted there (⌘-click cannot reach it either)"
+    },
+    {
+     "key": "1.1.4.0.0.6.26.0.2.2.0.0.0",
+     "el": "input",
+     "over": "select.buy__select",
+     "why": "under select.buy__select at every point of its own, and at none the deepest element painted there (⌘-click cannot reach it either)"
+    },
+    {
+     "key": "1.1.4.0.0.6.26.0.2.2.0.0.1",
+     "el": "span «200 г»",
+     "over": "select.buy__select",
+     "why": "under select.buy__select at every point of its own, and at none the deepest element painted there (⌘-click cannot reach it either)"
+    },
+    {
+     "key": "1.1.4.0.0.6.26.0.2.2.0.1.0",
+     "el": "input",
+     "over": "svg.buy__chevron",
+     "why": "under svg.buy__chevron at every point of its own, and at none the deepest element painted there (⌘-click cannot reach it either)"
+    },
+    {
+     "key": "1.1.4.0.0.6.26.0.2.2.0.1.1",
+     "el": "span «1 кг»",
+     "over": "svg.buy__chevron",
+     "why": "under svg.buy__chevron at every point of its own, and at none the deepest element painted there (⌘-click cannot reach it either)"
+    },
+    {
+     "key": "1.1.5.0.0.1.1.1",
+     "el": "ul.footer__social",
+     "over": "a.footer__soc",
+     "why": "under a.footer__soc at every point of its own, and at none the deepest element painted there (⌘-click cannot reach it either)"
+    }
+   ],
+   "underOnly": [],
+   "elements": 1184,
+   "ms": 248733
+  }
+ ]
+}

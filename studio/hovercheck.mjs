@@ -154,8 +154,9 @@ async function screen(p, id, { y, seen, again, click, deep, wheel }) {
           // under something else: ⌘-click must still reach it where it is the deepest element under the pointer
           const n = over ? name(over).replace(/ «.*/, "") : "?"; under[n] = (under[n] || 0) + 1;
           const p = pts.find(([x, y]) => !kids.some((k) => inside(k, x, y)) && deepest(x, y) === el);
-          if (p) { why.under.push(key); if (deep) deeps.push({ el, key, x: p[0], y: p[1], over }); }
-          else why.unreachable.push(key);
+          // the list keeps what a person needs to look again: the element, its key and what lies over it
+          if (p) { why.under.push({ key, el: name(el), over: n }); if (deep) deeps.push({ el, key, x: p[0], y: p[1], over }); }
+          else why.unreachable.push({ key, el: name(el), over: n, why: `under ${n} at every point of its own, and at none the deepest element painted there (⌘-click cannot reach it either)` });
         }
       }
     });
@@ -356,7 +357,7 @@ export async function hovercheck(cfg, { url, pages, sizes, out = null, steps = 4
           if (ck && !ck.ok) rec.fails.push({ kind: "mouse-click", el: m.el, key: m.key, got: ck.got });
         }
         await p.mouse.move(2, 2);
-        for (const [k, keys] of Object.entries(r.why)) { rec.whyKeys[k] = rec.whyKeys[k] || new Set(); keys.forEach((x) => rec.whyKeys[k].add(x)); }
+        for (const [k, list] of Object.entries(r.why)) { rec.whyKeys[k] = rec.whyKeys[k] || new Map(); for (const x of list) { const e = typeof x === "string" ? { key: x } : x; if (!rec.whyKeys[k].has(e.key)) rec.whyKeys[k].set(e.key, e); } }
         for (const [k, n] of Object.entries(r.under)) rec.under[k] = (rec.under[k] || 0) + n;
         rec.deep.tried += r.deep.tried; rec.deep.ok += r.deep.ok; rec.esc.tried += r.esc.tried; rec.esc.ok += r.esc.ok;
         r.seen.forEach((k) => { seen.add(k); allKeys.push(k); });
@@ -370,7 +371,9 @@ export async function hovercheck(cfg, { url, pages, sizes, out = null, steps = 4
         y = r.scrollY + Math.round(r.vh * 0.85);
       }
       for (const k of seen) coveredKeys.delete(k);
-      for (const [k, set] of Object.entries(rec.whyKeys)) { for (const x of seen) set.delete(x); rec.why[k] = set.size; }
+      // an element with no point of its own on one screen may have one on another: only those never tested count
+      rec.unreachable = []; rec.underOnly = [];
+      for (const [k, map] of Object.entries(rec.whyKeys)) { for (const x of seen) map.delete(x); rec.why[k] = map.size; if (k === "unreachable") rec.unreachable = [...map.values()]; if (k === "under") rec.underOnly = [...map.values()]; }
       delete rec.whyKeys;
       rec.covered = coveredKeys.size;
       rec.elements = seen.size;
