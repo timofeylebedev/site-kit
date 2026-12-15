@@ -4,7 +4,7 @@
 const B36 = () => Date.now().toString(36);
 const HEX = () => Math.floor(Math.random() * 0x10000).toString(16).padStart(4, "0");
 /** a new id: a type letter, time-sortable base 36, four random hex */
-export const newId = (type) => `${({ frame: "f", section: "s", element: "e", text: "t", note: "n", free: "x", image: "i", video: "v", path: "d", line: "l", arrow: "a" })[type] || "o"}-${B36()}${HEX()}`;
+export const newId = (type) => `${({ frame: "f", section: "s", element: "e", text: "t", note: "n", free: "x", image: "i", video: "v" })[type] || "o"}-${B36()}${HEX()}`;
 export const newPageId = () => `p-${B36()}${HEX()}`;
 
 /** the canvas page that stands for a site page, and the slug in its id ("" → home, "catalog/" → catalog) */
