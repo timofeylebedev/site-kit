@@ -1,11 +1,13 @@
-// The board: the site's pages × its screens as live frames of the dev server, each at its real size (width and
-// height: the height changes the sizes too), on a canvas that zooms and pans like a design tool. Only frames in view
-// and big enough to read are live; the others sleep as snapshots (pictures taken by the server), so a board of 189
-// frames stays light. A frame of «any screen» per page follows the scale dock's scrubbed width and height.
-import { on, emit, app, toast } from "./state.js";
-import { find } from "../kit/anchor.js";
+// The frame engine of the canvas (CONTRACTS.md §13): live frames of the dev server, each at its real size, on a world
+// that zooms and pans like a design tool. Only frames in view and big enough to read are live; the others sleep as
+// snapshots (pictures taken by the server). Where each frame stands is its object's (a canvas page) or the facade's
+// layout (board.js: the temporary board of round 2's tests); this file only draws, loads, picks and previews.
+//   frame spec: { id, kind: "frame" | "element" | "set" | "board" | "scrub" | "variant", page, url?, rowId, row, title,
+//                 w, h, x, y, obj?, hidden? }
+import { on, emit, app } from "../state.js";
+import { find } from "../../kit/anchor.js";
 
-const GAP = 72, ROW_GAP = 420, SCRUB_GAP = 160;
+const ROW_GAP = 420;
 const MIN_LIVE_PX = 56;          // a frame narrower than this on screen stays a snapshot…
 const MIN_LIVE_SMALL = 16;       // …unless every frame in view fits the budget: then all of them from this width are live
                                  // (a fitted board of three pages: its phones follow a drag as the rest do)
@@ -14,39 +16,27 @@ const LOADING_AT_ONCE = 4;       // frames loading at the same time (the dev ser
 const SLEEP_AFTER = 4000;        // a frame out of view this long goes to sleep
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 
-export function createBoard(canvas, world, labels) {
+export function createEngine(canvas, world, labels) {
   const view = { k: 0.1, tx: 40, ty: 60 };
   let frames = [], byId = new Map(), loading = 0, queued = new Set(), snapsLoading = 0;
   let selection = null, hoverBox = null;
   let rowLabs = new Map();                                         // page → its title above the row
   let preview = null;                                              // (frame) => { "--var": "12px" } while a drag lasts
-  const board = { pages: [], sizes: [], rows: [] };
-  let extraRows = [];                                              // drafts, options, new pages (drafts part): addRows
+  let rows = [];                                                   // the rows whose titles are drawn (the board, drafts)
+  let style = "canvas";                                            // "canvas": a name above each frame; "board": round 2's labels
   const claims = [], emptyClaims = [];                             // pointer hooks of the parts: claim, claimEmpty
-  const scrub = { on: true, w: 1200, h: 800 };
+  const hooks = { label: null, labelHover: null };                 // the canvas: a press on a frame's name (select, move)
 
   // ── geometry ──
   // the frame's address: its row's url (a draft: /<page>?sk-draft=<id>) with the adapter's query merged in
   const urlOf = (f) => {
-    const u = new URL(f.url != null ? f.url : f.page, location.origin + "/");
+    const u = new URL(f.kind === "element" ? `${f.page}?sk-loose=${encodeURIComponent(f.id)}` : f.path0 || (f.url != null ? f.url : f.page), location.origin + "/");
     for (const [k, v] of new URLSearchParams(app.state.query || "")) if (!u.searchParams.has(k)) u.searchParams.set(k, v);
     return u.href;
   };
-  const layout = () => {
-    let y = 0;
-    board.rows.forEach((rw) => {
-      const row = frames.filter((f) => f.rowId === rw.id && f.kind !== "scrub");
-      let x = 0;
-      for (const f of row) { f.x = x; f.y = y; x += f.w + GAP; }
-      const s = frames.find((f) => f.rowId === rw.id && f.kind === "scrub");
-      if (s) { s.w = scrub.w; s.h = scrub.h; s.x = -SCRUB_GAP - s.w; s.y = y; }
-      const tall = Math.max(...row.map((f) => f.h), s ? s.h : 0, 0);
-      y += tall + ROW_GAP;
-    });
-    for (const f of frames) placeFrame(f);
-  };
   const placeFrame = (f) => {
     f.el.style.transform = `translate(${f.x}px, ${f.y}px)`;
+    f.el.style.zIndex = f.z != null ? f.z : "";
     f.el.style.width = f.w + "px"; f.el.style.height = f.h + "px";
     if (f.iframe) { f.iframe.width = f.w; f.iframe.height = f.h; }
   };
@@ -54,74 +44,73 @@ export function createBoard(canvas, world, labels) {
     if (!list.length) return { x: 0, y: 0, w: 1, h: 1 };
     const x0 = Math.min(...list.map((f) => f.x)), y0 = Math.min(...list.map((f) => f.y));
     const x1 = Math.max(...list.map((f) => f.x + f.w)), y1 = Math.max(...list.map((f) => f.y + f.h));
-    return { x: x0, y: y0 - ROW_GAP * 0.6, w: x1 - x0, h: y1 - y0 + ROW_GAP * 0.6 };
+    const top = style === "canvas" ? 40 : ROW_GAP * 0.6;
+    return { x: x0, y: y0 - top, w: x1 - x0, h: y1 - y0 + top };
   };
   const toScreen = (f) => ({ x: f.x * view.k + view.tx, y: f.y * view.k + view.ty, w: f.w * view.k, h: f.h * view.k });
 
   // ── the frames ──
-  const frameId = (rw, w, h, kind) => `${kind}:${rw.id}:${kind === "scrub" ? "any" : w + "x" + h}`;
-  function makeFrame(rw, w, h, kind) {
-    const page = rw.page;
-    const id = frameId(rw, w, h, kind);
+  function makeFrame(spec) {
     const el = document.createElement("div");
-    el.className = "frame" + (kind === "scrub" ? " scrub" : "") + (rw.variant ? " variant" : "");
-    el.dataset.id = id;
+    el.className = "frame" + (spec.kind === "scrub" ? " scrub" : "") + (spec.variant ? " variant" : "") + (spec.kind === "element" ? " loose" : "");
+    el.dataset.id = spec.id;
     const hit = document.createElement("div"); hit.className = "hit";
     const hl = document.createElement("div"); hl.className = "hls";
     el.append(hit, hl);
     world.appendChild(el);
     const lab = document.createElement("div"); lab.className = "lab"; labels.appendChild(lab);
-    const f = { id, page, rowId: rw.id, row: rw, url: rw.url, title: rw.title || (app.state.pages.find((p) => p.path === page) || {}).title || page || "Home", w, h, kind, el, hit, hl, lab, iframe: null, img: null, state: "idle", lastSeen: 0, visible: false, snapGen: 0, path: page };
+    const f = { ...spec, el, hit, hl, lab, iframe: null, img: null, state: "idle", lastSeen: 0, visible: false, snapGen: 0, path: spec.page, history: { list: [], i: -1 } };
+    f.title = spec.title || (app.state.pages.find((p) => p.path === spec.page) || {}).title || spec.page || "Home";
     f.doc = () => { try { return f.iframe && f.state === "live" ? f.iframe.contentDocument : null; } catch { return null; } };
     f.win = () => { try { return f.iframe && f.state === "live" ? f.iframe.contentWindow : null; } catch { return null; } };
     wireHit(f);
-    lab.addEventListener("dblclick", () => zoomToFrames([f]));
+    lab.addEventListener("dblclick", (e) => { if (!e.target.closest("button")) zoomToFrames([f]); });
+    lab.addEventListener("pointerdown", (e) => { if (e.target.closest("button")) return; if (hooks.label && style === "canvas") hooks.label(f, e); });
+    lab.addEventListener("click", (e) => { const b = e.target.closest("button[data-nav]"); if (b) { e.stopPropagation(); navigate(f, b.dataset.nav === "back" ? -1 : 1); } });
+    lab.addEventListener("pointerenter", () => hooks.labelHover?.(f, true));
+    lab.addEventListener("pointerleave", () => hooks.labelHover?.(f, false));
     return f;
   }
-  function setBoard(b, { reuse = false } = {}) {
-    // reuse (setRows: a draft came or went): a frame whose id is still on the board keeps its page, so the other rows
-    // do not reload; the rest are dropped. Frames that were loading give their place back (else a board opened twice
-    // never loads again).
-    const old = reuse ? new Map(frames.map((f) => [f.id, f])) : new Map();
-    const drop = (f) => { if (f.state === "loading") loading--; queued.delete(f); f.iframe = null; f.el.remove(); f.lab.remove(); };
-    if (!reuse) { for (const f of frames) drop(f); queued.clear(); }
+  const drop = (f) => { if (f.state === "loading") loading--; queued.delete(f); f.iframe = null; f.el.remove(); f.lab.remove(); };
+  /** the frames to show, replacing the ones there: a frame whose id is still wanted keeps its page (no reload) unless
+   *  its address changed. rowList: the rows whose titles are drawn ({ id, page, title, note, badge, seen, actions }) */
+  function setFrames(specs, { rows: rowList = [], labels: how = "canvas", fresh = false } = {}) {
+    style = how;
+    const old = new Map(frames.map((f) => [f.id, f]));
+    if (fresh) { for (const f of frames) drop(f); old.clear(); queued.clear(); }
     for (const l of rowLabs.values()) l.remove();
     rowLabs = new Map();
-    board.pages = b.pages.filter((p) => app.state.pages.some((x) => x.path === p));
-    board.sizes = b.sizes;
-    // the rows: each page of the board, and after its page each draft or option row a part added (addRows)
-    board.rows = [];
-    for (const page of board.pages) {
-      board.rows.push({ id: page, page, kind: "page" });
-      for (const r of extraRows) if (r.after === page) board.rows.push(r);
-    }
-    for (const r of extraRows) if (!board.rows.includes(r) && (r.always || !r.after)) board.rows.push(r);
+    rows = rowList;
     frames = [];
-    const take = (rw, w, h, kind) => {
-      const f = old.get(frameId(rw, w, h, kind));
-      if (!f) return makeFrame(rw, w, h, kind);
+    for (const spec of specs) {
+      let f = old.get(spec.id);
+      if (f && f.kind !== spec.kind) f = null;
+      if (!f) { frames.push(makeFrame(spec)); continue; }
       old.delete(f.id);
-      f.row = rw; f.title = rw.title || f.title;
-      if ((rw.url ?? null) !== (f.url ?? null)) { f.url = rw.url; sleep(f); }
-      return f;
-    };
-    for (const rw of board.rows) {
+      const was = { url: f.url, page: f.page, path0: f.path0 };
+      Object.assign(f, spec, { title: spec.title || f.title });
+      if ((was.url ?? null) !== (f.url ?? null) || was.page !== f.page || (spec.path0 && spec.path0 !== was.path0 && spec.path0 !== f.path)) sleep(f);
+      f.el.classList.toggle("variant", !!spec.variant);
+      frames.push(f);
+    }
+    for (const rw of rows) {
       const rl = document.createElement("div"); rl.className = "lab row"; labels.appendChild(rl); rowLabs.set(rw.id, rl);
       rl.addEventListener("dblclick", () => zoomToFrames(frames.filter((f) => f.rowId === rw.id)));
       rl.addEventListener("click", (e) => emit("row-click", { row: rw, event: e }));
-      if (rw.kind === "page") frames.push(take(rw, scrub.w, scrub.h, "scrub"));
-      for (const z of rw.sizes || board.sizes) frames.push(take(rw, z.w, z.h, rw.kind === "page" ? "board" : "variant"));
     }
     for (const f of old.values()) drop(f);
     byId = new Map(frames.map((f) => [f.id, f]));
-    setScrubShown(scrub.on);
-    layout();
-    if (!reuse) { loadT0 = performance.now(); loadDone = false; }
+    for (const f of frames) { f.el.style.display = f.hidden ? "none" : ""; if (f.hidden) sleep(f); placeFrame(f); }
+    if (fresh) { loadT0 = performance.now(); loadDone = false; }
+    apply();
     emit("board", { frames: frames.length });
   }
+  /** a frame moved or resized (its spec's x, y, w, h changed): placed again, its label too */
+  function place(f) { placeFrame(f); drawLabel(f); drawRows(); schedule(); }
   let loadT0 = 0, loadDone = false;
 
   function goLive(f) {
+    if (f.kind === "set") return liveSet(f);
     if (f.iframe || queued.has(f)) return;
     queued.add(f);
     pump();
@@ -146,7 +135,8 @@ export function createBoard(canvas, world, labels) {
         if (first) { first = false; loading--; pump(); }
         next.state = "live"; next.el.classList.remove("loading");
         next.loadMs = Math.round(performance.now() - next.t0);
-        try { next.path = new URL(ifr.contentWindow.location.href).pathname.replace(/^\//, ""); } catch { next.path = next.page; }
+        try { const u = new URL(ifr.contentWindow.location.href); u.searchParams.delete("sk-loose"); for (const [k] of new URLSearchParams(app.state.query || "")) u.searchParams.delete(k); next.path = u.pathname.replace(/^\//, "") + u.search; } catch { next.path = next.page; }
+        remember(next);
         attach(next);
         if (next.img) { next.img.remove(); next.img = null; }
         emit("frame-live", next);
@@ -157,6 +147,16 @@ export function createBoard(canvas, world, labels) {
       next.el.insertBefore(ifr, next.hit);
       drawLabel(next);
     }
+  }
+  // a component's set (comments 13, 38): the panels' renderSet fills the frame's box with its live states and variants
+  function liveSet(f) {
+    if (f.setBox) return;
+    const box = document.createElement("div"); box.className = "setbox";
+    f.el.insertBefore(box, f.hit); f.setBox = box;
+    const render = app.components?.renderSet;
+    if (!render) { box.innerHTML = `<p class="setempty">${esc(f.obj?.name || f.obj?.src?.set || "Component")}</p>`; f.state = "live"; drawLabel(f); return; }
+    try { f.set = render(box, f.obj?.src?.set, { w: f.w }); f.state = "live"; } catch (e) { console.error(e); box.textContent = String(e.message); }
+    drawLabel(f);
   }
   const dist = (f, mx, my) => { const s = toScreen(f); return Math.hypot(s.x + s.w / 2 - mx, s.y + s.h / 2 - my); };
   function checkLoaded() {
@@ -170,6 +170,7 @@ export function createBoard(canvas, world, labels) {
     }
   }
   function sleep(f) {
+    if (f.setBox) { try { f.set?.destroy?.(); } catch {} f.setBox.remove(); f.setBox = null; f.set = null; f.state = "idle"; return; }
     if (!f.iframe) return;
     if (f.state === "loading") { loading--; }
     f.iframe.remove(); f.iframe = null; f.state = "idle";
@@ -184,7 +185,7 @@ export function createBoard(canvas, world, labels) {
     const gen = app.state.gen;
     if (f.img && f.snapGen === gen) return;
     if (snapsLoading >= 2) return;                                 // a few at a time; the timer comes back for the rest
-    if (!app.state.snaps) { placeholder(f); return; }
+    if (!app.state.snaps || f.kind === "element" || f.kind === "set") { placeholder(f); return; }
     snapsLoading++;
     const img = new Image();
     img.className = "snap"; img.alt = ""; img.decoding = "async";
@@ -237,7 +238,7 @@ export function createBoard(canvas, world, labels) {
     });
     f.hit.addEventListener("pointerleave", () => setHover(null, null));
     f.hit.addEventListener("pointerdown", (e) => {
-      if (e.button !== 0 || spaceDown || app.mode !== "edit") return;
+      if (e.button !== 0 || spaceDown || handTool || app.mode !== "edit") return;
       if (!f.iframe || f.state !== "live") { goLive(f); return; }
       const el = elementAt(f, e);
       const [x, y] = pointIn(f, e);
@@ -307,12 +308,15 @@ export function createBoard(canvas, world, labels) {
   setInterval(() => { if (selection) drawAllHighlights(); }, 400);   // layouts move: HMR, fonts, scripts
 
   // ── the view: zoom and pan ──
+  // the world is on its own compositing layer only while it moves: still, Chromium draws the frames again at the zoom
+  // they are seen at, so they are sharp at every zoom (comment 18)
+  let still = 0;
   function apply() {
     world.style.transform = `translate(${view.tx}px, ${view.ty}px) scale(${view.k})`;
     world.style.setProperty("--k", view.k);
-    const dots = 24;
-    canvas.style.setProperty("--dots", `${dots}px`);
-    canvas.style.setProperty("--dots-x", `${view.tx % dots}px`); canvas.style.setProperty("--dots-y", `${view.ty % dots}px`);
+    canvas.style.setProperty("--k", view.k);
+    if (!world.classList.contains("moving")) world.classList.add("moving");
+    clearTimeout(still); still = setTimeout(() => world.classList.remove("moving"), 180);
     for (const f of frames) drawLabel(f);
     drawRows();
     emit("view", view);
@@ -320,6 +324,7 @@ export function createBoard(canvas, world, labels) {
   }
   function drawLabel(f) {
     if (f.hidden) { f.lab.style.display = "none"; return; }
+    if (style === "canvas") return drawName(f);
     const s = toScreen(f);
     const roomy = ROW_GAP * view.k >= 44;                           // room for a size label under the row's title
     // without that room (a fitted board) the size sits on the frame's corner, as short as the frame needs
@@ -335,14 +340,56 @@ export function createBoard(canvas, world, labels) {
     f.lab.style.width = roomy ? Math.round(s.w) + "px" : "";
     f.lab.style.maxWidth = roomy ? "" : Math.max(0, Math.round(s.w - 4)) + "px";
   }
+  // a frame on a canvas page: its name above its top left corner, as Figma writes it (the site page's title, a
+  // navigated address after an arrow, the size when there is room), and back and forward once it was navigated
+  const ARROW = { back: '<svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><path d="M10 6H2.5M6 2.5 2.5 6 6 9.5" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="square"/></svg>',
+    fwd: '<svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><path d="M2 6h7.5M6 2.5 9.5 6 6 9.5" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="square"/></svg>' };
+  function drawName(f) {
+    const s = toScreen(f);
+    const show = s.w > 24;
+    f.lab.style.display = show ? "" : "none";
+    if (!show) return;
+    const h = f.history, nav = f.kind !== "element" && h.list.length > 1;
+    const name = f.obj?.name || (f.kind === "element" ? (f.obj?.src?.from || "element") : f.title);
+    const dot = f.state === "live" ? "live" : f.state === "loading" ? "loading" : "";
+    const where = f.state === "live" && f.kind === "frame" && f.path !== f.page ? `<i>/${esc(f.path)}</i>` : "";
+    const size = s.w > 150 ? `<span class="sz">${Math.round(f.w)} × ${Math.round(f.h)}</span>` : "";
+    const sig = [name, dot, where, size, nav, h.i, h.list.length, f.sel ? 1 : 0].join("|");
+    f.lab.className = "lab fl" + (f.sel ? " on" : "") + (f.kind === "element" ? " el" : "");
+    if (f.lab._sig !== sig) {
+      f.lab._sig = sig;
+      f.lab.innerHTML = (nav ? `<button type="button" data-nav="back" title="Back (⌘[)" aria-label="Back"${h.i > 0 ? "" : " disabled"}>${ARROW.back}</button><button type="button" data-nav="fwd" title="Forward (⌘])" aria-label="Forward"${h.i < h.list.length - 1 ? "" : " disabled"}>${ARROW.fwd}</button>` : "")
+        + `<span class="dot ${dot}"></span><b>${esc(name)}</b>${where}${size}`;
+    }
+    f.lab.style.transform = `translate(${Math.round(s.x)}px, ${Math.round(s.y - 20)}px)`;
+    f.lab.style.maxWidth = Math.max(40, Math.round(s.w)) + "px";
+    f.lab.style.width = "";
+  }
+  // ── a frame's own history: back and forward inside it, as a browser does (comment 21; not saved) ──
+  function remember(f) {
+    const h = f.history;
+    if (f.navigating) { f.navigating = false; }
+    else if (h.list[h.i] !== f.path) { h.list = h.list.slice(0, h.i + 1); h.list.push(f.path); h.i = h.list.length - 1; }
+    if (f.kind === "frame" || f.kind === "board") emit("frame-path", f);
+  }
+  function navigate(f, step) {
+    const h = f.history, i = h.i + step;
+    if (i < 0 || i >= h.list.length || !f.iframe) return false;
+    h.i = i; f.navigating = true;
+    const u = new URL(h.list[i], location.origin + "/");
+    for (const [k, v] of new URLSearchParams(app.state.query || "")) if (!u.searchParams.has(k)) u.searchParams.set(k, v);
+    try { f.iframe.contentWindow.location.replace(u.href); } catch { f.iframe.src = u.href; }
+    drawLabel(f);
+    return true;
+  }
   function drawRows() {
     for (const [rid, rl] of rowLabs) {
-      const rw = board.rows.find((r) => r.id === rid) || {};
+      const rw = rows.find((r) => r.id === rid) || {};
       const row = frames.filter((f) => f.rowId === rid && !f.hidden);
       if (!row.length) { rl.style.display = "none"; continue; }
       const x = Math.min(...row.map((f) => f.x)), y = row[0].y;
       const sx = x * view.k + view.tx, sy = y * view.k + view.ty;
-      const roomy = ROW_GAP * view.k >= 44, above = ROW_GAP * view.k >= 22;
+      const roomy = style === "canvas" ? view.k >= 0.1 : ROW_GAP * view.k >= 44, above = style === "canvas" ? view.k >= 0.05 : ROW_GAP * view.k >= 22;
       rl.style.display = "";
       const t = row[0].title, path = rw.note != null ? rw.note : "/" + rw.page;
       const badge = rw.badge ? `<span class="rbadge${rw.seen ? " seen" : ""}">${esc(rw.badge)}</span>` : "";
@@ -351,7 +398,7 @@ export function createBoard(canvas, world, labels) {
       rl.classList.toggle("beside", !above);
       // far out the rows stand closer than a line of text: the title moves to the left of its row
       const rowH = Math.max(...row.map((f) => f.h)) * view.k;
-      rl.style.transform = above ? `translate(${Math.round(sx)}px, ${Math.round(sy - (roomy ? 40 : 20))}px)` : `translate(calc(${Math.round(sx - 12)}px - 100%), ${Math.round(sy + rowH / 2 - 8)}px)`;
+      rl.style.transform = above ? `translate(${Math.round(sx)}px, ${Math.round(sy - (style === "canvas" ? 42 : roomy ? 40 : 20))}px)` : `translate(calc(${Math.round(sx - 12)}px - 100%), ${Math.round(sy + rowH / 2 - 8)}px)`;
     }
   }
   const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
@@ -402,17 +449,18 @@ export function createBoard(canvas, world, labels) {
   canvas.addEventListener("gesturestart", (e) => { e.preventDefault(); g0 = view.k; });
   canvas.addEventListener("gesturechange", (e) => { e.preventDefault(); zoomAt(g0 * e.scale, e.clientX, e.clientY); });
   // pan: Space-drag, the middle button, or a drag on the empty canvas
-  let spaceDown = false, panState = null;
-  const setSpace = (v) => { spaceDown = v; canvas.classList.toggle("space", v && !panState); };
+  let spaceDown = false, handTool = false, panState = null;
+  const setSpace = (v) => { spaceDown = v; canvas.classList.toggle("space", (v || handTool) && !panState); };
+  const setHand = (v) => { handTool = !!v; setSpace(spaceDown); };
   canvas.addEventListener("pointerdown", (e) => {
     // a press anywhere on the board gives it the keys (a pan or a box selection does not focus it by itself): the
     // board's keys then reach it, not a button or a panel's row that had the focus
     if (document.activeElement !== canvas && !canvas.contains(document.activeElement)) canvas.focus({ preventScroll: true });
     const onEmpty = e.target === canvas || e.target === world || e.target.classList.contains("labels");
-    if (e.button === 0 && onEmpty && !spaceDown && app.mode === "edit") {
+    if (e.button === 0 && onEmpty && !spaceDown && !handTool) {
       for (const c of emptyClaims) { try { if (c({ e })) { e.preventDefault(); return; } } catch (err) { console.error(err); } }
     }
-    if (e.button === 1 || (e.button === 0 && (spaceDown || onEmpty))) {
+    if (e.button === 1 || (e.button === 0 && (spaceDown || handTool || onEmpty))) {
       e.preventDefault();
       panState = { x: e.clientX, y: e.clientY, tx: view.tx, ty: view.ty, id: e.pointerId, moved: false };
       canvas.setPointerCapture(e.pointerId); canvas.classList.add("panning"); canvas.classList.remove("space");
@@ -521,33 +569,29 @@ export function createBoard(canvas, world, labels) {
   }
   function clearPreview(f) { const doc = f.doc(); if (doc) for (const n of previewNames) doc.documentElement.style.removeProperty(n); }
   function endPreview() { preview = null; if (previewRaf) { cancelAnimationFrame(previewRaf); previewRaf = 0; } for (const f of frames) clearPreview(f); previewNames = new Set(); }
-  function setScrub(w, h) { scrub.w = Math.round(w); scrub.h = Math.round(h); for (const f of frames) if (f.kind === "scrub") { f.w = scrub.w; f.h = scrub.h; } layout(); if (preview) frames.filter((f) => f.kind === "scrub").forEach(applyPreview); apply(); }
-  function setScrubShown(v) { scrub.on = v; for (const f of frames) if (f.kind === "scrub") { f.hidden = !v; f.el.style.display = v ? "" : "none"; if (!v) sleep(f); } schedule(); }
-
-  /** rows of drafts, options and new pages: { id, page, url, title, badge, seen, note, after: page | null, sizes?,
-   *  variant: true, actions: "<html in the row's label>" }; setRows replaces them all and lays the board out again
-   *  (frames still on it keep their pages: no reload) */
-  function setRows(rows) {
-    extraRows = rows.slice();
-    const cur = { pages: board.pages, sizes: board.sizes };
-    const keep = { ...view };
-    setBoard(cur, { reuse: true });
-    Object.assign(view, keep); apply();
-  }
   /** the live frame under a point of the screen, and the point in its page */
   function frameAt(cx, cy) {
     for (const f of frames) { if (f.hidden) continue; const r = f.el.getBoundingClientRect(); if (cx >= r.left && cx <= r.right && cy >= r.top && cy <= r.bottom) return { frame: f, x: (cx - r.left) / view.k, y: (cy - r.top) / view.k }; }
     return null;
   }
+  // a loose element's page tells its height (the applier's shell, CONTRACTS.md §15)
+  addEventListener("message", (e) => {
+    const d = e.data; if (!d || d.type !== "sk-loose-size" || !(d.h > 0)) return;
+    const f = frames.find((x) => x.kind === "element" && x.iframe && x.iframe.contentWindow === e.source);
+    if (!f || Math.abs(f.h - d.h) < 1) return;
+    f.h = Math.ceil(d.h); placeFrame(f); drawLabel(f);
+    emit("loose-size", { frame: f, h: f.h });
+  });
   on("gen", () => schedule());
   return {
     claim: (fn) => { claims.unshift(fn); return () => claims.splice(claims.indexOf(fn), 1); },
     claimEmpty: (fn) => { emptyClaims.unshift(fn); return () => emptyClaims.splice(emptyClaims.indexOf(fn), 1); },
-    setRows, rows: () => board.rows, scrollInFrame, frameAt, elementAt, pointIn, boxFor, toScreen, pageKey, selectedIn, hoverAnchors,
-    canvas, world, over: document.getElementById("over"),
+    hooks, setFrames, place, navigate, style: () => style, rowsShown: () => rows,
+    scrollInFrame, frameAt, elementAt, pointIn, boxFor, toScreen, pageKey, selectedIn, hoverAnchors,
+    canvas, world, labels, over: document.getElementById("over"),
     view, frames: () => frames, live: () => frames.filter((f) => f.state === "live"), byId: (id) => byId.get(id),
-    setBoard, fit, zoomSelection, zoomBy, zoomTo, zoomToFrames, select, reveal, drawAllHighlights,
-    setPreview, applyPreview, clearPreview, endPreview, setScrub, setScrubShown, scrub, setHover,
-    setSpace, isSpace: () => spaceDown, bounds, apply,
+    fit, zoomSelection, zoomBy, zoomTo, zoomAt, zoomToFrames, select, reveal, drawAllHighlights, drawLabel, sleep,
+    setPreview, applyPreview, clearPreview, endPreview, setHover,
+    setSpace, setHand, isSpace: () => spaceDown || handTool, bounds, apply,
   };
 }
