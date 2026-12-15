@@ -596,7 +596,7 @@ export function createEngine(canvas, world, labels) {
   // a loose element's page tells its height (the applier's shell, CONTRACTS.md §15)
   addEventListener("message", (e) => {
     const d = e.data; if (!d || d.type !== "sk-loose-size" || !(d.h > 0)) return;
-    const f = frames.find((x) => x.kind === "element" && x.iframe && x.iframe.contentWindow === e.source);
+    const f = frames.find((x) => x.kind === "element" && x.iframe && x.iframe.contentWindow === e.source && (d.id == null || x.id === d.id));
     if (!f || Math.abs(f.h - d.h) < 1) return;
     f.h = Math.ceil(d.h); placeFrame(f); drawLabel(f);
     emit("loose-size", { frame: f, h: f.h });

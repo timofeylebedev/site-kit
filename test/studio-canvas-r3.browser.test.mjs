@@ -225,6 +225,13 @@ describe("the canvas", { skip: !on && "set SITE_KIT_BROWSER=1" }, () => {
     assert.ok(el.src.anchor && /btn/.test(el.src.html), JSON.stringify(el.src).slice(0, 200));
     const f = await s.page.evaluate((id) => { const f = window.__studio.board.byId(id); return { kind: f.kind, url: f.iframe?.src || null }; }, el.id);
     assert.equal(f.kind, "element");
+    // its frame shows that one element alone (the applier's shell, §15) and takes the element's height from it
+    const h0 = await s.inFrame({ page: "", w: 1440, kind: "frame" }, (d) => d.querySelector(".list__more .btn").getBoundingClientRect().height);
+    await s.page.evaluate((id) => { const b = window.__studio.board; b.zoomToFrames([b.byId(id)], 200); }, el.id);
+    const alone = await s.until(() => s.page.evaluate((id) => { const f = window.__studio.board.byId(id), d = f.state === "live" && f.doc(); const sh = d && d.querySelector("[data-sk-loose-shell]"); return sh && d.documentElement.hasAttribute("data-sk-loose") ? { n: sh.querySelectorAll(".btn").length, fh: f.h, oh: window.__studio.canvas.byId(id).h, ih: f.iframe.getBoundingClientRect().height / window.__studio.board.view.k } : null; }, el.id), { what: "the loose frame live, its element alone", timeout: 20000 });
+    assert.equal(alone.n, 1, "the one element");
+    const sized = await s.until(() => s.page.evaluate((id) => { const f = window.__studio.board.byId(id), sh = f.doc()?.querySelector("[data-sk-loose-shell]"), h = sh && Math.ceil(sh.getBoundingClientRect().height); return h && f.h === h && window.__studio.canvas.byId(id).h === h ? { h, el: sh.querySelector(".btn").getBoundingClientRect().height } : null; }, el.id), { what: "the frame at its shell's height, the object too" });
+    assert.ok(sized.el > 0 && sized.el <= sized.h, `its frame holds the element: ${JSON.stringify(sized)} (in its page at 1440: ${h0})`);
     // into the 390 frame: dragged by its name onto it
     await s.zoomTo([el.id, "site-home--390x844"], 120);
     await sleep(300);
@@ -362,7 +369,7 @@ describe("the canvas", { skip: !on && "set SITE_KIT_BROWSER=1" }, () => {
     const other = mkdtempSync(join(tmpdir(), "kit-other-site-"));
     mkdirSync(join(other, "node_modules/vite"), { recursive: true });
     writeFileSync(join(other, "site-kit.config.mjs"), `export default { name: "Other", checks: { pages: [{ path: "" }], sizes: [{ w: 390, h: 844 }] } };\n`);
-    writeFileSync(join(other, "studio.mjs"), `import http from "node:http";\nconst s = http.createServer((q, r) => { r.setHeader("content-type", "text/html"); r.end("<!doctype html><title>Other studio</title><p>the other site's studio"); });\ns.listen(0, "127.0.0.1", () => console.log("The studio: http://127.0.0.1:" + s.address().port + "/__studio/"));\n`);
+    writeFileSync(join(other, "studio.mjs"), `import http from "node:http";\nconst s = http.createServer((q, r) => { if (q.url.includes("/api/state")) { r.setHeader("content-type", "application/json"); return r.end(JSON.stringify({ root: process.cwd() })); } r.setHeader("content-type", "text/html"); r.end("<!doctype html><title>Other studio</title><p>the other site's studio"); });\ns.listen(0, "127.0.0.1", () => console.log("The studio: http://127.0.0.1:" + s.address().port + "/__studio/"));\n`);
     writeFileSync(join(other, "package.json"), JSON.stringify({ name: "other", private: true, scripts: { studio: "node studio.mjs" } }));
     const runs = () => { try { return JSON.parse(readFileSync(join(process.env.SITE_KIT_HOME, "studio/running.json"), "utf8")); } catch { return {}; } };
     try {
@@ -484,5 +491,35 @@ describe("the canvas", { skip: !on && "set SITE_KIT_BROWSER=1" }, () => {
     await s.page.evaluate(() => window.__studio.app.undo("undo"));
     await s.until(() => s.prototype().ops.length === ops0, { what: "undone" });
     await s.page.evaluate((id) => window.__studio.canvas.remove([id]), el.id);
+  });
+
+  test("Claude's free object is isolated (comment 48): drawn from the route under its policy, it cannot reach another host", async () => {
+    const html = `<p id="out">waiting</p><script>
+      const seen = [];
+      document.addEventListener("securitypolicyviolation", (e) => { seen.push(e.violatedDirective + " " + e.blockedURI); document.getElementById("out").dataset.blocked = seen.join(" | "); });
+      fetch("https://example.org/").then(() => "fetched", (e) => "fetch failed").then((r) => { document.getElementById("out").textContent = r; });
+      const img = new Image(); img.onload = () => document.body.dataset.img = "loaded"; img.onerror = () => document.body.dataset.img = "failed"; img.src = "https://example.org/x.png";
+    <\/script>`;
+    const all = (await s.state()).objects, left = Math.min(...all.map((o) => o.x)), top = Math.min(...all.map((o) => o.y));
+    const requests = [];
+    const onReq = (r) => { if (/example\.org/.test(r.url())) requests.push(r.url()); };
+    s.page.on("request", onReq);
+    const id = "x-isolationtest1";
+    await s.page.evaluate(([id, html, x, y]) => window.__studio.canvas.commit([{ put: { id, type: "free", x, y, w: 300, h: 200, html, z: 60 } }], "A free object"), [id, html, left - 500, top]);
+    await s.zoomTo([id], 120);
+    const iframe = await s.page.evaluate((id) => { const f = document.querySelector(`[data-obj="${id}"] iframe`); return { src: f.getAttribute("src"), srcdoc: f.hasAttribute("srcdoc"), sandbox: f.getAttribute("sandbox") }; }, id);
+    assert.equal(iframe.srcdoc, false, "never srcdoc");
+    assert.match(iframe.src, new RegExp(`api/canvas/free/${id}\\?v=`));
+    assert.equal(iframe.sandbox, "allow-scripts", "no allow-same-origin");
+    const frame = await s.until(() => s.page.frames().find((f) => f.url().includes(`api/canvas/free/${id}`)), { what: "the free object's frame" });
+    const got = await s.until(async () => { const r = await frame.evaluate(() => ({ out: document.getElementById("out")?.textContent, img: document.body.dataset.img || null, blocked: document.getElementById("out")?.dataset.blocked || "" })).catch(() => null); return r && r.out !== "waiting" && r.img ? r : null; }, { what: "the object's attempts", timeout: 15000 });
+    assert.equal(got.out, "fetch failed");
+    assert.equal(got.img, "failed");
+    assert.match(got.blocked, /connect-src https:\/\/example\.org/, "the fetch is stopped by the route's policy");
+    assert.match(got.blocked, /img-src https:\/\/example\.org/, "and the picture");
+    assert.equal(await s.page.evaluate(() => { try { return window.frames.length >= 0 && document.querySelector("iframe.free").contentDocument; } catch { return "denied"; } }), null, "the studio's page cannot read it, nor it the studio's");
+    s.page.off("request", onReq);
+    assert.deepEqual(requests, [], "no request for another host left the browser");
+    await s.page.evaluate((id) => window.__studio.canvas.remove([id]), id);
   });
 });

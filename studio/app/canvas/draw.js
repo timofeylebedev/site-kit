@@ -4,6 +4,8 @@
 import { esc } from "../state.js";
 import { polyPoints, arrowEnds } from "./model.js";
 
+/** a short hash: a free object's page is fetched again when what it shows changes */
+const hash = (t) => { let h = 5381; for (let i = 0; i < t.length; i++) h = ((h << 5) + h + t.charCodeAt(i)) | 0; return (h >>> 0).toString(36); };
 export const DRAWN = new Set(["section", "rect", "ellipse", "polygon", "star", "line", "arrow", "path", "text", "note", "image", "video", "free"]);
 const NS = "http://www.w3.org/2000/svg";
 const num = (v, d) => (Number.isFinite(+v) ? +v : d);
@@ -17,7 +19,7 @@ function head(p0, p1, size) {
 }
 
 /** the inside of an object's box (its element is a div at x, y, w, h) */
-export function inner(o, { byId, assetUrl, freeUrl }) {
+export function inner(o, { byId, assetUrl, freeUrl, unsaved }) {
   const fill = o.fill ?? (o.type === "section" ? "rgba(255,255,255,0.04)" : "#d9d9d9");
   const stroke = o.stroke ?? "none", sw = num(o.strokeWidth, o.stroke ? 1 : 0);
   const svg = (body, extra = "") => `<svg xmlns="${NS}" width="100%" height="100%" viewBox="0 0 ${Math.max(1, o.w)} ${Math.max(1, o.h)}" preserveAspectRatio="none" overflow="visible"${extra}>${body}</svg>`;
@@ -50,7 +52,9 @@ export function inner(o, { byId, assetUrl, freeUrl }) {
     case "note": return `<div class="note-in" style="${o.color ? `background:${esc(o.color)}` : ""}">${esc(o.text || "")}</div>`;
     case "image": return `<img src="${esc(assetUrl(o.src))}" alt="${esc(o.name || "")}" draggable="false">`;
     case "video": return `<video src="${esc(assetUrl(o.src))}" muted loop playsinline controls></video>`;
-    case "free": return `<iframe class="free" sandbox="allow-scripts" title="${esc(o.title || o.name || "Claude's object")}" ${o.html != null ? `srcdoc="${esc(o.html)}"` : `src="${esc(freeUrl(o.id))}"`}></iframe>`;
+    // Claude's free objects are isolated (Tim): always the route's page, under its policy (nothing from another host),
+    // never srcdoc (which the policy would not cover); sandboxed without allow-same-origin
+    case "free": return `<iframe class="free" sandbox="allow-scripts" title="${esc(o.title || o.name || "Claude's object")}" ${unsaved?.has(o.id) ? "data-" : ""}src="${esc(freeUrl(o.id))}?v=${hash(o.html ?? o.file ?? o.at ?? "")}"></iframe>`;   // a step not yet on the server: its page is asked for once it is
     default: return "";
   }
 }

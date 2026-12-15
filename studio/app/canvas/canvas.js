@@ -71,7 +71,8 @@ export function createCanvas(board) {
   }
 
   // ── drawing ──
-  const drawCtx = { byId, assetUrl: cstore.assetUrl, freeUrl: cstore.freeUrl };
+  const unsaved = new Set();                               // free objects put here and not yet on the server
+  const drawCtx = { byId, assetUrl: cstore.assetUrl, freeUrl: cstore.freeUrl, unsaved };
   function render({ fresh = false } = {}) {
     if (!C.page) return;
     const seen = new Set();
@@ -95,6 +96,8 @@ export function createCanvas(board) {
     for (const el of els.values()) el.remove();
     els.clear(); C.selected = []; drawSel();
   });
+  // a loose element's frame takes its element's height (its page tells it, §15): the object follows here, not as a step
+  on("loose-size", ({ frame, h }) => { const o = byId(frame.id); if (o && o.h !== h) { o.h = h; drawArrowsTied(); drawSel(); } });
   function drawArrowsTied() { for (const o of C.objects) if ((o.from || o.to) && els.get(o.id)) drawObject(els.get(o.id), o, drawCtx); }
   function markFrames() { for (const f of E.frames()) { const on = C.selected.includes(f.id); if (f.sel !== on) { f.sel = on; E.drawLabel(f); } } }
 
@@ -103,8 +106,12 @@ export function createCanvas(board) {
     if (!ops.length || !C.page) return null;
     for (const op of ops) if (op.put) op.put = { by: "studio", at: new Date().toISOString(), page: C.page.id, ...op.put };
     C.objects = applyOps(C.objects, ops.filter((o) => o.put || o.set || o.remove), C.page.id);
+    const free = ops.filter((o) => (o.put?.type === "free") || (o.set && byId(o.set.id)?.type === "free" && ("html" in o.set || "file" in o.set))).map((o) => (o.put || o.set).id);
+    for (const id of free) unsaved.add(id);
     render();
     const r = await cstore.ops(ops, { label });
+    // the server has them now: their pages are asked for (a free object is always its route's page, §10)
+    for (const id of free) { unsaved.delete(id); const f = els.get(id)?.querySelector("iframe.free[data-src]"); if (f && r && r.ok !== false && !r.error) { f.src = f.dataset.src; f.removeAttribute("data-src"); } }
     if (!r || r.ok === false || r.error) { toast(`Not kept: ${label}`, { kind: "err", detail: r?.error || "" }); await reload(); return r; }
     C.ownGen = Math.max(C.ownGen, r.gen || 0);
     if (r.history) { app.state.history = r.history; emit("history"); }
