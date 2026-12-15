@@ -82,6 +82,7 @@ function typingNow() {
 /** a redraw put off while typing happens when the typing ends */
 function afterTyping() { if (dirty && !busy) { dirty = false; draw(); } }
 function settle() { busy = Math.max(0, busy - 1); if (!busy && dirty) { dirty = false; draw(); } }
+function settle0() { if (!busy && dirty) { dirty = false; draw(); } }
 
 export function guardKeys(e) {
   if (e.metaKey || e.ctrlKey || e.altKey && !/^Arrow/.test(e.key)) return;
@@ -823,8 +824,10 @@ function wireLen(box) {
   const write = async (v) => {
     const pd = pending.get(f); if (pd) { clearTimeout(pd.timer); pending.delete(f); settle(); }
     if (written) return;
-    written = true; input.dataset.written = "1";
     const { props, word, words } = toProps(v);
+    // nothing moved (↑ past the last role of a list, the value typed again): nothing to write
+    if (!MIX(field) && JSON.stringify(props) === JSON.stringify(toProps(start()).props)) { endPreview(); input.value = input.defaultValue; cur = null; settle0(); return; }
+    written = true; input.dataset.written = "1";
     await commit(props, word, words);
   };
   const later = (v) => {

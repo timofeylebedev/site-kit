@@ -214,7 +214,8 @@ export function rolePath(scale, name) {
   return null;
 }
 
-/** a token op as edits of primitive values: [{ file, path, from, to }] (a role: its two ends; a colour: its value) */
+/** a token op as edits of primitive values: [{ file, path, from, to }] (a role: its two ends; a colour: its value);
+ *  a promise of them for a value or a step token (tokens/system.mjs) */
 export function tokenEdits(S, op, R) {
   const t = op.token || {};
   // an op already in a prototype that names a file or a path (store.mjs invalid() refuses them now) reads nothing
@@ -239,6 +240,11 @@ export function tokenEdits(S, op, R) {
     for (const k of ["from", "to"]) if (t[k] != null) out.push({ file: S.scale, path: ["range", k], from: getIn(scale, ["range", k]), to: t[k] });
     for (const k of ["from", "to"]) if (t.height?.[k] != null) out.push({ file: S.scale, path: ["range", "height", k], from: getIn(scale, ["range", "height", k]), to: t.height[k] });
     return out.filter((e) => e.from !== e.to);
+  }
+  // the system's other values that become tokens (comment 51): the tokens part writes them (tokens/system.mjs), loaded
+  // when asked so this works before that module exists; without it, the same refusal as any unknown kind
+  if (t.kind === "value" || t.kind === "step") {
+    return import("../tokens/system.mjs").then((m) => m.systemEdits(S, t, R), () => { throw new Error(`a token of kind ${t.kind} is not one the studio can write`); });
   }
   throw new Error(`a token of kind ${t.kind} is not one the studio can write`);
 }
@@ -377,7 +383,7 @@ export async function plan(S, ops = [], deps = {}) {
     const base = { id: op.id, label: op.label || null, by: op.by || null };
     try {
       if (isToken(op)) {
-        const edits = tokenEdits(S, op, R);
+        const edits = await tokenEdits(S, op, R);
         const t = op.token || {};
         const range = R.json(S.scale)?.range || {};
         const words = t.kind === "role" ? edits.map((e) => `${e.from} → ${e.to} px at ${e.path.at(-1) === 0 ? range.from ?? "the smallest screen" : range.to ?? "the largest screen"}`).join(", ") : edits.map((e) => `${e.from} → ${e.to}`).join(", ");
@@ -449,7 +455,7 @@ export async function writeTokens(S, ops, deps = {}) {
   const R = { read: rd, json: (f) => JSON.parse(rd(f)) };
   const edits = [];
   for (const op of tok) {
-    let list = []; try { list = tokenEdits(S, op, R); } catch {}
+    let list = []; try { list = await tokenEdits(S, op, R); } catch {}
     for (const e of list) { const same = edits.find((x) => x.file === e.file && x.path.join(".") === e.path.join(".")); if (same) same.to = e.to; else edits.push({ ...e }); }
   }
   const ids = tok.map((o) => o.id);
