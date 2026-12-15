@@ -9,7 +9,7 @@ Tim's comment was written in the studio (key «c», a click on the first card of
     npx site-kit studio reply <id> "Название — колонка «Название» в data/products.csv …" --url http://localhost:5322/
 
 - `1-tim-writes-for-claude.png`: the composer on the card with «For Claude» ticked.
-- `2-claude-answer-beside-pin.png`: the studio shows Claude's answer beside the pin (it arrived from the server, no reload); the Comments tab counts it under «For Claude», «1 reply, last by Claude». The pin sits on the card's picture: a click on the title picks the picture under it.
+- `2-claude-answer-beside-pin.png`: after the reply, the studio (opened again, the comments read from the server) shows Claude's answer beside the pin; the Comments tab counts it under «For Claude», «1 reply, last by Claude». The pin sits on the card's picture: a click on the title picks the picture under it.
 - `3-thread-opened.png`: the thread opened: Tim's question and Claude's answer (where the name comes from: data/products.csv → build/data.mjs → src/data/products.json → card() in src/templates/components.mjs; the Data tab can try a new name; the slug and address follow the name; which name to put).
 
 The comment was deleted after the pictures.
