@@ -501,9 +501,11 @@ describe("the canvas", { skip: !on && "set SITE_KIT_BROWSER=1" }, () => {
       const img = new Image(); img.onload = () => document.body.dataset.img = "loaded"; img.onerror = () => document.body.dataset.img = "failed"; img.src = "https://example.org/x.png";
     <\/script>`;
     const all = (await s.state()).objects, left = Math.min(...all.map((o) => o.x)), top = Math.min(...all.map((o) => o.y));
-    const requests = [];
-    const onReq = (r) => { if (/example\.org/.test(r.url())) requests.push(r.url()); };
-    s.page.on("request", onReq);
+    // Chromium names a request the policy stops (requestWillBeSent) and then fails it as blocked: none may get an answer
+    const requests = [], answered = [];
+    const onReq = (r) => { if (/example\.org/.test(r.url())) requests.push(r); };
+    const onRes = (r) => { if (/example\.org/.test(r.url())) answered.push(r.url()); };
+    s.page.on("request", onReq); s.page.on("response", onRes);
     const id = "x-isolationtest1";
     await s.page.evaluate(([id, html, x, y]) => window.__studio.canvas.commit([{ put: { id, type: "free", x, y, w: 300, h: 200, html, z: 60 } }], "A free object"), [id, html, left - 500, top]);
     await s.zoomTo([id], 120);
@@ -518,8 +520,10 @@ describe("the canvas", { skip: !on && "set SITE_KIT_BROWSER=1" }, () => {
     assert.match(got.blocked, /connect-src https:\/\/example\.org/, "the fetch is stopped by the route's policy");
     assert.match(got.blocked, /img-src https:\/\/example\.org/, "and the picture");
     assert.equal(await s.page.evaluate(() => { try { return window.frames.length >= 0 && document.querySelector("iframe.free").contentDocument; } catch { return "denied"; } }), null, "the studio's page cannot read it, nor it the studio's");
-    s.page.off("request", onReq);
-    assert.deepEqual(requests, [], "no request for another host left the browser");
+    await sleep(300);
+    s.page.off("request", onReq); s.page.off("response", onRes);
+    assert.deepEqual(answered, [], "no request for another host was answered");
+    for (const r of requests) assert.match(r.failure()?.errorText || "", /BLOCKED_BY_CSP|csp/i, `${r.url()} stopped by the policy, not sent`);
     await s.page.evaluate((id) => window.__studio.canvas.remove([id]), id);
   });
 });
