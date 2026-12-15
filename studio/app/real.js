@@ -277,7 +277,8 @@ async function start() {
     const files = [...new Set([...(r.tokens?.written || []), ...(r.data?.written || [])].map((w) => w.file))];
     const nVal = (r.tokens?.written?.length || 0), nCell = (r.data?.written?.length || 0);
     const said = [nVal ? plural(nVal, "token value") : "", nCell ? plural(nCell, "data cell") : ""].filter(Boolean).join(" and ") || "nothing";
-    Object.assign(step("tokens"), { state: "done", ms: performance.now() - t0, text: `Written by the studio: ${said} in ${files.map((f) => f.split("/").pop()).join(" and ") || "the site's files"}` });
+    const into = files.map((f) => f.split("/").pop()).join(" and ");
+    Object.assign(step("tokens"), { state: "done", ms: performance.now() - t0, text: nCell ? `Written by the studio: ${said} in ${into || "the site's files"}` : `Tokens written by the studio: ${plural(nVal, "value")} in ${into || "the tokens' files"}` });
     // a cell the studio could not write after all stays in the prototype: say so (it can go to Claude next time)
     if (r.data?.refused?.length) Object.assign(step("tokens"), { detail: r.data.refused.map((x) => `${x.id}: ${x.reason}`).join("\n") });
     if (!rest.length) {

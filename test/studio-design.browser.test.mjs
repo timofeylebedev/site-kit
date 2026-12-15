@@ -27,7 +27,8 @@ describe("the Design tab on the test site", { skip }, () => {
 
   test("Design is the first tab of the right panel", async () => {
     const tabs = await s.page.evaluate(() => [...document.querySelectorAll("#side-tabs button")].map((b) => [b.dataset.id, b.getAttribute("aria-selected")]));
-    assert.deepEqual(tabs, [["design", "true"], ["inspect", "false"]]);
+    // round 3: Comments is a tab of the right panel too (after Design and Inspect)
+    assert.deepEqual(tabs, [["design", "true"], ["inspect", "false"], ["comments", "false"]]);
   });
 
   test("a label picked on the board turns lavender: only it, in every frame, as one element op; ⌘Z takes it back", async () => {
