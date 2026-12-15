@@ -126,6 +126,18 @@ The contract is `CONTRACTS.md` §9 onwards (written before anyone builds on it).
   folder in `design/studio/comments/`, the README rewritten. `npm test` 265 pass / 0 fail.
 - Demo 9 again with a fresh agent that read only the guide (`round3/evidence/demos/09-comments-agent/fresh/`).
 
+- A fresh agent's notes from demo 9 (b1ba719): a style in a state from the command line (`proto style '.x:hover'` or
+  `--state hover`), the studio's address found the same way by every command (`SITE_KIT_STUDIO_URL` first), the guide
+  (an empty `--claude` list → `comments --open`; check a hover with `shoot --comment`; a note sized for the zoom).
+  Test in `studio-core.browser.test.mjs`, red without the change.
+- Demos 1-3 on qq (723051e, `round3/evidence/demos/01-canvas-page/`, `02-loose-card/`, `03-drawing-tools/`), and the two
+  bugs they found, each with a test red without its fix: a loose element resized on the canvas laid itself out again at
+  its old width (now `sk-loose-w`, CONTRACTS §15); a text drawn with T inside a frame could not be typed into and its
+  letters ran the shortcuts (now typed at once, one text op, CONTRACTS §13). `npm test` 265 pass / 0 fail; the browser
+  suite 130/130.
+- qq pinned to 723051e (03ba3e0): rules, build and check pass; all four builds identical to main
+  (`round3/evidence/builds/result-723051e.txt`). `round3/COMMENTS.md`: every comment with where it is done.
+
 ## Waiting for integration
 
 - r3-canvas: the qq hover check, 21 pages × 9 screens; review items 9 and 16; demos 1, 2, 3.
