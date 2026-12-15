@@ -36,8 +36,10 @@ It also checks ⌘-click, Esc and a real mouse. It stays in the kit (`test/studi
   `round3/evidence/hovercheck-round2-fixture.json`.
 - Red on qq's catalog at 390 × 844 with round 2's kit: 1,883 failures in one frame
   (`round3/evidence/hovercheck-round2-qq-catalog-390x844.json`).
-- Green on every qq page at all nine screens: see `round3/evidence/hovercheck-qq/` (the totals are in the PR
-  description).
+- Green on all 21 qq pages at all nine screens, 189 frames, 0 failures (kit `085fa5e`, the canvas branch before its
+  last merge): hover 50,364 of 50,364, click 50,364 of 50,364, the outline after a scroll 4,202 of 4,202, ⌘-click
+  2,896 of 2,896, Esc 6,532 of 6,532, a real mouse 9,588 of 9,588. One line per page and screen:
+  `round3/evidence/canvas/hovercheck-qq.txt`.
 
 ## Bugs
 
