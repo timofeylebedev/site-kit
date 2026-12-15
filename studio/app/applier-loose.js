@@ -9,23 +9,32 @@ const LOOSE_KEEP = new Set(["script", "style", "link", "template", "noscript"]);
 const LOOSE_ATTRS = ["class", "data-ground", "data-tone", "lang", "dir", "data-page"];
 const LOOSE_NEUTRAL = "display:block;margin:0;padding:0;border:0;width:auto;height:auto;min-height:0;min-width:0;max-width:none;max-height:none;position:static;inset:auto;transform:none;overflow:visible;grid-template:none;grid-area:auto;flex:none;gap:0;box-shadow:none;";
 
-/** move `el` into a shell of copies of its ancestors; everything else in the body goes. → the shell */
-export function looseShell(doc, el) {
+/** move `el` into a shell of copies of its ancestors; everything else in the body goes. → the shell
+ *  vw: the width of the frame it came from: the shell is laid out that wide (the frame shows the element's own width
+ *  of it, from the left), so the column's container queries see what they saw in the page and it looks as it did */
+export function looseShell(doc, el, { vw = 0 } = {}) {
   const chain = [];
   for (let p = el.parentElement; p && p !== doc.body && p !== doc.documentElement; p = p.parentElement) chain.unshift(p);
   const shell = doc.createElement("div");
   shell.setAttribute("data-sk-loose-shell", "");
-  shell.style.cssText = "display:flow-root;margin:0;padding:0;";
+  shell.style.cssText = `display:flow-root;margin:0;padding:0;${vw > 0 ? `width:${Math.round(vw)}px;` : ""}`;
   let at = shell;
+  const win = doc.defaultView;
   for (const a of chain) {
     const c = doc.createElement(a.localName);
     for (const n of LOOSE_ATTRS) if (a.hasAttribute(n)) c.setAttribute(n, a.getAttribute(n));
     c.style.cssText = LOOSE_NEUTRAL;
+    // laid out as in its frame: the side gutters stay (the column's width, its container queries, the element's own)
+    if (vw > 0) { const cs = win.getComputedStyle(a); c.style.paddingLeft = cs.paddingLeft; c.style.paddingRight = cs.paddingRight; c.style.maxWidth = cs.maxWidth; c.style.marginLeft = cs.marginLeft === "0px" ? "0" : "auto"; c.style.marginRight = cs.marginRight === "0px" ? "0" : "auto"; }
     at.appendChild(c); at = c;
   }
+  // its width as its page laid it out (a grid's track, a flex row): the innermost copy holds exactly that
+  if (vw > 0) { const w = el.getBoundingClientRect().width; if (w > 0 && at !== shell) { at.style.width = `${w}px`; at.style.marginLeft = "0"; at.style.marginRight = "0"; at.style.paddingLeft = "0"; at.style.paddingRight = "0"; at.style.maxWidth = "none"; } }
   // the icons' sprite and anything else that only holds definitions stays where it is
   const keep = (n) => n.nodeType === 1 && (LOOSE_KEEP.has(n.localName) || n.querySelector?.("symbol, defs") || n.localName === "svg" && !n.getBoundingClientRect().width);
   at.appendChild(el);
+  // its own margins lie outside it: the frame starts at its top edge
+  el.style.marginTop = "0"; el.style.marginBottom = "0";
   for (const n of [...doc.body.childNodes]) if (!keep(n)) n.remove();
   doc.body.appendChild(shell);
   const st = doc.createElement("style");
@@ -33,6 +42,8 @@ export function looseShell(doc, el) {
   st.textContent = "html,body{margin:0!important;padding:0!important;height:auto!important;min-height:0!important;overflow:hidden!important}html{scroll-behavior:auto!important}";
   doc.head.appendChild(st);
   doc.documentElement.setAttribute("data-sk-loose", "");
+  // the element at the frame's left edge
+  if (vw > 0) { const dx = el.getBoundingClientRect().left - shell.getBoundingClientRect().left; if (dx) shell.style.marginLeft = `${-Math.round(dx)}px`; }
   return shell;
 }
 
@@ -64,7 +75,7 @@ export async function looseStart(doc, win, id, route) {
     p.style.cssText = "font:13px/1.4 system-ui,sans-serif;color:#888;margin:12px";
     el = p; doc.body.appendChild(p);
   }
-  const shell = looseShell(doc, el);
+  const shell = looseShell(doc, el, { vw: +src.vw || 0 });
   looseSize(win, shell, id);
   return { el, shell };
 }
