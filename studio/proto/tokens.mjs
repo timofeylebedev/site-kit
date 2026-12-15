@@ -5,7 +5,8 @@
 // changed in the copy's token CSS becomes the declarations the pages lay over their own.
 //
 //   createTokens(S, { log }) → { check(tokenOps) → Promise<{ ok, message, css, changed, ms, cached }>, close() }
-//   applyTokenOps(texts, ops, S) → { scale, colours } | { error }      the ops applied to the two files' texts
+//   applyTokenOps(texts, ops, S) → { scale, colours, files } | { error }   the ops applied to the two files' texts; the
+//                                      value and step ops (studio/tokens/system.mjs) to the files they name: `files`
 //   tokenOpsOf(ops) → [token]                                          the token parts of a prototype's ops, in order
 //   cssOfDecls(decls) → ":root{--a:1px}@media …{:root{…}}"
 //
@@ -21,6 +22,7 @@ import { spawn } from "node:child_process";
 import { setIn, findKey } from "../jsonedit.mjs";
 import { declsOf, diffDecls } from "../patch.mjs";
 import { buildMessage } from "../server.mjs";
+import { applySystemTokens, systemFiles, SYSTEM_KINDS } from "../tokens/system.mjs";
 
 const HEX = /^#[0-9a-f]{6}([0-9a-f]{2})?$/i;
 const num = (v) => Math.round(v * 100) / 100;
@@ -31,7 +33,7 @@ export function tokenOpsOf(ops) {
   for (const op of [].concat(ops || [])) {
     if (!op || typeof op !== "object") continue;
     if (op.kind === "style") { if (op.scope === "token" && op.token) out.push(op.token); continue; }
-    if (op.kind === "role" || op.kind === "colour" || op.kind === "range") out.push(op);
+    if (op.kind === "role" || op.kind === "colour" || op.kind === "range" || SYSTEM_KINDS.includes(op.kind)) out.push(op);
   }
   return out;
 }
@@ -60,9 +62,17 @@ function colourPath(data, name, S) {
  */
 export function applyTokenOps(texts, ops, S = {}) {
   let { scale, colours } = texts;
+  const files = {};
   for (const t of tokenOpsOf(ops)) {
     try {
-      if (t.kind === "role") {
+      if (SYSTEM_KINDS.includes(t.kind)) {
+        // the rest of the system: its value at its path in its file (the scale's own steps among them)
+        const base = texts.read || ((f) => { try { return readFileSync(resolve(S.root || ".", f), "utf8"); } catch { return null; } });
+        const read = (f) => (f === S.scale ? scale : f === S.colours ? colours : f in files ? files[f] : base(f));
+        const r = applySystemTokens(read, [t], S);
+        if (r.error) return { error: r.error };
+        for (const [f, text] of Object.entries(r.files)) { if (f === S.scale) scale = text; else if (f === S.colours) colours = text; else files[f] = text; }
+      } else if (t.kind === "role") {
         if (!Array.isArray(t.px) || t.px.length !== 2 || !t.px.every(Number.isFinite)) return { error: `${t.name}: a role's ends are two numbers` };
         const p = rolePath(JSON.parse(scale), t.name);
         if (!p) return { error: `no role ${t.name} in ${S.scale || "the scale"}` };
@@ -85,7 +95,7 @@ export function applyTokenOps(texts, ops, S = {}) {
       } else return { error: `a token op of kind ${t.kind} is not known` };
     } catch (e) { return { error: e.message.replace(/^jsonedit: /, "") }; }
   }
-  return { scale, colours };
+  return { scale, colours, files };
 }
 
 /** declarations as CSS text, each in its selector and its at-rules, in the order given */
@@ -170,7 +180,7 @@ export function createTokens(S, { log = () => {}, timeout = 30000 } = {}) {
         ...[S.scale, S.colours].filter(Boolean).map((f) => dirname(f) + "/"),
       ];
     }
-    const set = new Set(["package.json", ...entries.flatMap(filesOf)].filter((f) => existsSync(abs(f))));
+    const set = new Set(["package.json", ...entries.flatMap(filesOf), ...systemFiles(S)].filter((f) => existsSync(abs(f))));
     for (const o of outputs) set.delete(o);                                  // the outputs are the build's to write
     return [...set];
   };
@@ -229,6 +239,14 @@ export function createTokens(S, { log = () => {}, timeout = 30000 } = {}) {
     prepare();
     if (S.scale) { mkdirSync(dirname(inCopy(S.scale)), { recursive: true }); if (readOr(inCopy(S.scale)) !== texts.scale) writeFileSync(inCopy(S.scale), texts.scale); }
     if (S.colours && texts.colours != null) { mkdirSync(dirname(inCopy(S.colours)), { recursive: true }); if (readOr(inCopy(S.colours)) !== texts.colours) writeFileSync(inCopy(S.colours), texts.colours); }
+    // the system's files: the ops' texts, or the site's own (an earlier check may have left its edit in the copy)
+    for (const f of systemFiles(S)) {
+      if (f === S.scale || f === S.colours) continue;
+      const want = texts.files?.[f] ?? readOr(abs(f));
+      if (want == null) continue;
+      mkdirSync(dirname(inCopy(f)), { recursive: true });
+      if (readOr(inCopy(f)) !== want) writeFileSync(inCopy(f), want);
+    }
     for (const o of outputs) rmSync(inCopy(o), { force: true });            // never diff what an earlier build left
     const b = await run(cmd);
     if (!b.ok) return b;

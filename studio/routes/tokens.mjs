@@ -3,6 +3,8 @@
 //   GET tokens/info[?proto=0]   the roles (both ends, kind, use), the ladder, the relations, the colours with their
 //                               groups, the contrast pairs with each ratio and pass or fail; the prototype's token ops
 //                               applied (each value also says what the site's own is), or the site's own with proto=0
+//                               `system`: the rest of the system, the adapter's groups (studio/tokens/system.mjs),
+//                               each token with its value now and the site's own
 //   GET tokens/uses?name=--x    the rules that read the token, with file, line, selector and at-rules; a rule that hands
 //                               it to other custom properties (`--g-fg: var(--c-ink)`) lists them in `via`, and the
 //                               rules that read that one are listed under `through` (two levels, so a colour reaches
@@ -15,6 +17,7 @@ import { rolesOf, ladderOf, rangeOf, relationsOf, problemsOf, cssVarOf } from ".
 import { pairsOf } from "../contrast.js";
 import { indexCss, usesOf } from "../cssindex.mjs";
 import { applyTokenOps, tokenOpsOf } from "../proto/tokens.mjs";
+import { systemOf } from "../tokens/system.mjs";
 
 /** the colours of the colours file: the adapter's reader, else every entry of `colors` (group by the name's stem) */
 export function coloursOf(json, readColours) {
@@ -95,14 +98,19 @@ export default function tokensRoutes(ctx) {
       const coloursText = S.colours ? readOr(S.colours) : null;
       const site = { scale: JSON.parse(scaleText), colours: coloursText ? JSON.parse(coloursText) : null };
       const ops = q("proto") === "0" ? [] : tokenOpsOf(protoOps());
-      let now = site, error = null;
+      let now = site, error = null, texts = null;
       if (ops.length) {
         const t = applyTokenOps({ scale: scaleText, colours: coloursText }, ops, S);
         if (t.error) error = t.error;
-        else now = { scale: JSON.parse(t.scale), colours: t.colours != null ? JSON.parse(t.colours) : null };
+        else { now = { scale: JSON.parse(t.scale), colours: t.colours != null ? JSON.parse(t.colours) : null }; texts = t; }
       }
       const info = infoOf({ scale: now.scale, colours: now.colours, site: ops.length && !error ? site : null, readColours: S.readColours, cfg });
-      return json(res, 200, { scaleFile: S.scale, coloursFile: S.colours, proto: { ops: ops.length, error }, ...info });
+      // the rest of the system: as the prototype has it, each token with the site's own value beside it
+      const own = systemOf(S, readOr);
+      const sys = texts ? systemOf(S, (f) => (f === S.scale ? texts.scale : f === S.colours ? texts.colours : f in texts.files ? texts.files[f] : readOr(f))) : own;
+      const siteValue = new Map(own.groups.flatMap((g) => g.tokens.map((t) => [g.id + " " + t.name, t.value])));
+      const system = sys.groups.map((g) => ({ ...g, tokens: g.tokens.map((t) => { const v = siteValue.get(g.id + " " + t.name); return { ...t, site: v ?? null, moved: v != null && v !== t.value }; }) }));
+      return json(res, 200, { scaleFile: S.scale, coloursFile: S.colours, proto: { ops: ops.length, error }, ...info, system, systemError: sys.error || null });
     },
     "GET tokens/uses": (req, res, { q }) => {
       const name = q("name") || "";
