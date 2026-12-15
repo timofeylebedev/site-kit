@@ -1,8 +1,11 @@
 # The studio, for an agent
 
-The person designs in the studio (the site's dev server, `/__studio/`). What they do there is a **prototype**: ops in
-`design/prototype/prototype.json` and drafts in `design/prototype/drafts/`, shown on every page of the dev server and
-never in the production build. Work for you arrives in one of three ways. Each has its own guide.
+The person designs in the studio (the site's dev server, `/__studio/`): a canvas of pages, each site page in frames
+at its screen sizes. What they change on a page there is a **prototype**: ops in `design/studio/prototype.json` and
+drafts in `design/studio/drafts/`, shown on every page of the dev server and never in the production build. The
+canvas itself (pages, frames, notes, shapes, pictures) is `design/studio/canvas/`. Git never tracks `design/studio/`
+(a site that still names round 2's places, `design/prototype/` and `design/comments/`, in its adapter keeps them).
+Work for you arrives in one of these ways. Each has its own guide.
 
 | What arrives | Where you see it | Read |
 |---|---|---|
@@ -10,6 +13,7 @@ never in the production build. Work for you arrives in one of three ways. Each h
 | A request to make something to look at: options of a section, a draft of a page, a new page | a comment for Claude, or the person in a session | `drafts.md` |
 | **Make it real**: the prototype is to become the site's code | a comment for Claude of kind `make-real`, with a folder in `design/requests/` | `real.md` |
 | «Send to Claude» with pictures | a folder in `design/requests/` (and a comment for Claude) | `../README.md`, «Picking up requests» |
+| Something to explain or show: a diagram, a flow, a note beside a frame, a page of your own | a comment, or the person in a session | `canvas.md` |
 
 The loop, whatever arrives:
 
@@ -28,3 +32,12 @@ Every command runs in the site's folder, with or without a dev server (the ones 
 so the board follows live; `--url` names one that is not on 5173). `npx site-kit studio --help` lists them all. The
 site's own rules (its CLAUDE.md) still hold: sizes from the scale, colours from the colours file, a branch and a PR for
 code.
+
+## Start here (a fresh agent)
+
+1. `npx site-kit studio comments --open --claude`: what is waiting for you. `npx site-kit studio comments <id>` for
+   one, with what the person saw when they wrote it (the frame, its size, its scroll, a held hover).
+2. `npx site-kit studio canvas pages`: the canvas as it is; `canvas ls <page>` for what is on a page.
+3. Read the guide for what arrived (the table above), do it with the commands, answer on the canvas or in the thread.
+4. Check what you made in a browser before you say so (`npx site-kit studio shoot … --selector`, or a picture of your
+   free object, `canvas.md`).

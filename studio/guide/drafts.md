@@ -3,7 +3,7 @@
 Tim asks for something to look at on the studio's board: «make three options of the hero», «add a section about
 delivery to the home page», «make a page for gift sets». The request comes from a comment for Claude on the board
 (`studio/guide/comments.md`) or from Tim in a session. What you make is a **prototype**: it lives in
-`design/prototype/drafts/` (the adapter's `studio.prototype` + `/drafts`), apart from the site's code, and the studio
+`design/studio/drafts/` (the adapter's `studio.prototype` + `/drafts`), apart from the site's code, and the studio
 shows it on the board at once, with no reload. It becomes the site's code only when Tim keeps it and makes it real.
 So never touch the site's templates, styles, data or tokens for this.
 
@@ -37,9 +37,9 @@ Each prints its folder, the file to edit, the address to see it and the command 
 
 ```
 studio option: option «Big title» of home (the section main#main > section.hero:nth-of-type(1))
-  folder   design/prototype/drafts/home-hero-big-title/
-  edit     design/prototype/drafts/home-hero-big-title/section.html (only this section; …)
-  styles   design/prototype/drafts/home-hero-big-title/style.css (optional: …)
+  folder   design/studio/drafts/home-hero-big-title/
+  edit     design/studio/drafts/home-hero-big-title/section.html (only this section; …)
+  styles   design/studio/drafts/home-hero-big-title/style.css (optional: …)
   see it   http://localhost:5173/?sk-draft=home-hero-big-title
   check    npx site-kit studio shoot --page draft:home-hero-big-title --selector '.hero'
 ```
@@ -128,7 +128,7 @@ they are on the board. Do not commit the drafts' folders unless Tim asks: they a
 ### What is where
 
 ```
-design/prototype/drafts/<id>/
+design/studio/drafts/<id>/
   draft.json     { id, kind: "draft" | "option" | "page", page, section: anchor | null, name, by, created,
                    seen, kept, needs: [], from? }       written by the commands; edit only through them
   section.html   an option of a section: that element's HTML

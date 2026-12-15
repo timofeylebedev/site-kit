@@ -86,6 +86,17 @@ test("without a dev server: a page, a note, a diagram, a frame, a free page, set
     assert.equal(existsSync(join(s.root, "design/studio/canvas/objects", box2.id + ".json")), false);
     assert.equal(objFile(s.root, arrow.id).to, undefined, "an arrow tied to a removed object lets go");
 
+    // made for a comment pinned on the canvas: it says so and sits beside the pin
+    const cid = "c-20261215-1900-why-this";
+    mkdirSync(join(s.root, "design/studio/comments"), { recursive: true });
+    writeFileSync(join(s.root, "design/studio/comments", cid + ".json"), JSON.stringify({ id: cid, by: "Tim", page: "", where: { canvas: pid, x: 3000, y: 2000 }, forClaude: true, status: "open", thread: [{ id: "t-1", by: "Tim", text: "why?" }] }));
+    const ans = await cli(s.cfg, "note", pid, "Because the column is narrow there", "--comment", cid);
+    assert.equal(ans.code, 0, ans.err.join("\n"));
+    const an = objFile(s.root, ans.id);
+    assert.equal(an.comment, cid);
+    assert.deepEqual([an.x, an.y], [3000 + 24 + 40, 2000], "beside the pin");
+    assert.equal((await cli(s.cfg, "note", pid, "x", "--comment", "c-20261215-1900-nope")).code, 1);
+
     // refusals say why, and write nothing
     const bad = await cli(s.cfg, "frame", pid, "nowhere/");
     assert.equal(bad.code, 1); assert.match(bad.err[0], /the site has no page «nowhere\/»/);
