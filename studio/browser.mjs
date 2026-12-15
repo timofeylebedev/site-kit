@@ -100,15 +100,27 @@ export function lockOf(dir, { now = Date.now(), processes = installers } = {}) {
   return { path, age, held, stale: !!why, why, processes: procs, removable };
 }
 
+// Playwright before 1.60 hangs while it unpacks a browser on Node 24.16 and later: the download reaches 100 % and the
+// install then waits for ever, holding its lock (measured, Dec 2026, a local server serving a real zip: 1.56.0 and
+// 1.59.1 hang on Node 24.16.0 and 26.15.0; 1.56.0 on 24.15.0 and 1.60.0 on 26.15.0 unpack in seconds). The
+// install then runs with Node 22 (npx -y node@22), and the message says that a later Playwright ends it.
+export function unpackHangs(playwright, node = process.versions.node) {
+  const [a, b] = String(playwright).split(".").map(Number);
+  const [n, m] = String(node).replace(/^v/, "").split(".").map(Number);
+  if (!(a === 1 && b < 60)) return false;
+  return n > 24 || (n === 24 && m >= 16);
+}
+
 /**
  * diagnose(cfg) → { ok, executable, problem, message, command, commands, … }
  *   problem: "no-playwright" | "no-browser" | "stale-lock" | "launch-failed" | null
  *   command: one line to paste in a terminal (it starts with cd into the site's folder); commands: its steps
- * opts (for tests): env, platform, home, now, processes () → [{ pid, command }]
+ * opts (for tests): env, platform, home, now, node (Node's version), processes () → [{ pid, command }]
  */
 export function diagnose(cfg, opts = {}) {
-  const { env = process.env, platform = process.platform, home = homedir(), now = Date.now(), processes = installers } = opts;
+  const { env = process.env, platform = process.platform, home = homedir(), now = Date.now(), node = process.versions.node, processes = installers } = opts;
   const root = cfg.root;
+  let hangs = false;                        // set once the site's Playwright is known: unpackHangs()
   const run = runner(root);
   // line: the one-line form (a frame's «missing», Send to Claude's toast); `run` false when the answer is to wait
   const done = (problem, message, steps, extra = {}, line = "", { run: runIt = true } = {}) => {
@@ -116,7 +128,7 @@ export function diagnose(cfg, opts = {}) {
     const command = commands.join(" && ");
     return { ok: !problem, executable: null, problem, message, command, commands, short: problem ? `${line}${runIt ? ` Run: ${command}` : ""}` : "", ...extra };
   };
-  const install = (dir) => `${dir.set ? `PLAYWRIGHT_BROWSERS_PATH=${dir.set === "0" ? "0" : sh(dir.dir)} ` : ""}${run.exec} playwright install chromium`;
+  const install = (dir) => `${dir.set ? `PLAYWRIGHT_BROWSERS_PATH=${dir.set === "0" ? "0" : sh(dir.dir)} ` : ""}${hangs ? "npx -y node@22 node_modules/playwright/cli.js" : `${run.exec} playwright`} install chromium`;
 
   // 1. the site's own Playwright (a peer dependency of the kit)
   let pwPkg, core, version = "?", browsers = null;
@@ -131,6 +143,7 @@ export function diagnose(cfg, opts = {}) {
     version = JSON.parse(readFileSync(corePkg, "utf8")).version;
     browsers = JSON.parse(readFileSync(join(core, "browsers.json"), "utf8")).browsers;
   } catch { /* an old or odd install: the launch's own error says the rest */ }
+  hangs = unpackHangs(version, node);
 
   // 2. a browser of one's own: PLAYWRIGHT_CHROMIUM wins over Playwright's download
   const own = env.PLAYWRIGHT_CHROMIUM;
@@ -157,6 +170,7 @@ export function diagnose(cfg, opts = {}) {
   if (dir.set) msg += ` (That folder comes from PLAYWRIGHT_BROWSERS_PATH.)`;
   if (exe || existsSync(folder)) msg += ` Its folder is there but ${complete ? "has no browser in it" : "was never finished (no INSTALLATION_COMPLETE): an install was interrupted"}.`;
   if (others.length) msg += ` Build ${others.join(", ")} is there: it belongs to another version of Playwright and is not used.`;
+  if (hangs) msg += ` On Node ${node}, Playwright ${version} hangs while it unpacks a browser (every Playwright before 1.60 does on Node 24.16 and later), so the install below runs with Node 22; a Playwright of 1.60 or later in the site ends it.`;
 
   // 4. the install's lock: one running now, or one left behind
   const lock = lockOf(dir.dir, { now, processes });
@@ -175,6 +189,12 @@ export function diagnose(cfg, opts = {}) {
     return done("stale-lock", `${msg} An earlier install left its lock behind: ${tilde(lock.path, home)} (${said}). ${blocks} ${pids.length ? "Stop that install, remove" : "Remove"} the lock, then install:`,
       [...(pids.length ? [`kill ${pids.join(" ")}`] : []), rm, install(dir)], extra,
       `${missing}, and an interrupted install left a stale lock, ${lock.path}: ${pids.length ? `stop process ${pids.join(", ")}, ` : ""}remove the lock, then install.`);
+  }
+  if (lock && hangs) {
+    const rm = `${lock.removable ? "" : "sudo "}rm -rf ${sh(lock.path)}`;
+    return done("stale-lock", `${msg} An install is running right now (it holds ${tilde(lock.path, home)}${pids.length ? `, process ${procs(lock.processes)}` : ""}), and on this Node it will not finish. ${pids.length ? "Stop it, remove" : "Remove"} its lock, then install:`,
+      [...(pids.length ? [`kill ${pids.join(" ")}`] : []), rm, install(dir)], extra,
+      `${missing}; the install running now (${lock.path}) will not finish on Node ${node}: ${pids.length ? `stop process ${pids.join(", ")}, ` : ""}remove the lock, then install with Node 22.`);
   }
   if (lock) {
     return done("no-browser", `${msg} An install is running right now (it holds ${tilde(lock.path, home)}, touched ${ago(Math.max(0, lock.age))} ago${pids.length ? `, process ${procs(lock.processes)}` : ""}): wait until it finishes, then reload the studio (the dev server need not restart). If it was started for another site or does not finish, stop it${pids.length ? ` (kill ${pids.join(" ")})` : ""} and run:`,

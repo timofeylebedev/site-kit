@@ -14,7 +14,9 @@ browser then clears from the prototype what the code now does.
 - **Start it.** `npm run studio` in the site (or `npm run dev`: Vite prints `➜ Studio: http://localhost:5173/__studio/`
   under its own address). Pictures (snapshots of sleeping frames, requests, «make it real») need Playwright's
   Chromium once per computer: `npx playwright install chromium` (the studio says so, with the exact command, when it
-  is missing or an install was left half done).
+  is missing or an install was left half done). Playwright before 1.60 hangs while it unpacks a browser on Node 24.16
+  and later (the download reaches 100 % and nothing follows): use Playwright 1.60 or later in the site; until then
+  the studio's command installs with Node 22 (`npx -y node@22 node_modules/playwright/cli.js install chromium`).
 - **Development only.** The plugin serves only (`apply: "serve"`); its second half, `apply: "build"`, only refuses a
   page that carries the dev-only source map. A site's production build does not change at all: `dist/` is the same
   byte for byte with and without the studio, with a prototype present and right after a dev session (qq's PR shows the
