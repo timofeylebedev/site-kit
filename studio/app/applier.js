@@ -178,9 +178,33 @@
     restore(previewUndo); previewUndo = [];                              // the preview's text sits on top: off first, on again below
     const missing = styleComponents(ops);
     sheetEl("data-sk-tokens").textContent = payload.tokensCss || "";
+    moveSteps();
     if (previewSpec) preview(previewSpec);
     return { applied: ops.length, missed: applied.filter((a) => !a.undo).map((a) => a.id), missingRules: missing };
   }
+
+  // a layout step the prototype moved (a step op: the page has the width written in, so no declaration changes):
+  // the page's own container rules of that width put back with the new one (applier-media.js); undone first, so an
+  // op that goes takes its rules back with it
+  let stepsUndo = null, stepsKey = "";
+  function moveSteps(force) {
+    const steps = typeof stepsOfMedia === "function" ? stepsOfMedia(payload.tokensMedia) : {};
+    const key = JSON.stringify(steps);
+    if (key === stepsKey && !force) return;
+    try { if (stepsUndo) stepsUndo(); } catch {}
+    stepsUndo = null; stepsKey = key;
+    if (Object.keys(steps).length && typeof moveRules === "function") { try { stepsUndo = moveRules(doc.styleSheets, { steps }); } catch (e) { console.warn("studio: a moved step could not be shown", e); } }
+  }
+  // the page's stylesheets may come after the first apply (a module's <style>, a <link> still loading): moved again then
+  let stepsSoon = 0;
+  const stepsAgain = () => { if (stepsKey === "{}" || stepsKey === "") return; clearTimeout(stepsSoon); stepsSoon = setTimeout(() => moveSteps(true), 30); };
+  try {
+    new MutationObserver((list) => { for (const m of list) for (const n of m.addedNodes) {
+      if (n.nodeName === "LINK") n.addEventListener("load", stepsAgain, { once: true });
+      if ((n.nodeName === "STYLE" || n.nodeName === "LINK") && !Object.keys(n.dataset || {}).some((k) => k.startsWith("sk"))) stepsAgain();
+    } }).observe(doc.head, { childList: true });
+    window.addEventListener("load", stepsAgain);
+  } catch {}
 
   // ── preview: values shown while scrubbing, never saved; { ops: [element or component style ops], vars: { "--x": "12px" } } ──
   let previewUndo = [], previewVars = [];
@@ -242,6 +266,6 @@
   import("/@vite/client").then(({ createHotContext }) => {
     const hot = createHotContext("/__site-kit-proto");
     hot.on("site-kit:proto", (data) => { if (!data || data.gen !== payload.gen) refetch(); });
-    hot.on("vite:afterUpdate", () => { restore(previewUndo); previewUndo = []; styleComponents((payload.ops || []).filter((o) => !skip.has(o.id))); if (previewSpec) preview(previewSpec); });
+    hot.on("vite:afterUpdate", () => { restore(previewUndo); previewUndo = []; styleComponents((payload.ops || []).filter((o) => !skip.has(o.id))); stepsUndo = null; moveSteps(true); if (previewSpec) preview(previewSpec); });
   }).catch(() => {});
 })();

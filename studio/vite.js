@@ -102,10 +102,10 @@ export function studio(options = {}) {
           // with the panels' parts (CONTRACTS.md §18, comment 47): a state held in a frame, a data cell changed; and a loose
           // element alone in its frame (§15)
           const opt = (f) => readFile(resolve(DIRS.app, f), "utf8").catch(() => "");
-          const [anchor, applier, hold, data, loose] = await Promise.all([readFile(resolve(DIRS.kit, "anchor.js"), "utf8"), readFile(resolve(DIRS.app, "applier.js"), "utf8"), opt("applier-hold.js"), opt("applier-data.js"), opt("applier-loose.js")]);
+          const [anchor, applier, hold, data, loose, media] = await Promise.all([readFile(resolve(DIRS.kit, "anchor.js"), "utf8"), readFile(resolve(DIRS.app, "applier.js"), "utf8"), opt("applier-hold.js"), opt("applier-data.js"), opt("applier-loose.js"), opt("applier-media.js")]);
           const plain = (t) => t.replace(/^export\s+(?=(const|function|let|async\s+function|class)\b)/gm, "");
           res.writeHead(200, { "content-type": "text/javascript; charset=utf-8", "cache-control": "no-store" });
-          res.end(`(function () {\n${plain(anchor)}\n${plain(hold)}\n${plain(data)}\n${plain(loose)}\n${applier}\n})();\n`);
+          res.end(`(function () {\n${plain(anchor)}\n${plain(hold)}\n${plain(data)}\n${plain(loose)}\n${plain(media)}\n${applier}\n})();\n`);
           return;
         }
         // the page and its modules: only files inside studio/app/ and scale/, and the kit's browser modules

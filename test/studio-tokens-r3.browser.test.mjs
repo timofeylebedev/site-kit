@@ -195,3 +195,56 @@ test("Tokens, round 3: the rest of the system (51) and motion (50), each value i
     assert.deepEqual(s.errors, []);
   } finally { await s.close(); }
 });
+
+test("Tokens, round 3: a step op moves the board's frames (the page has its width written in): 43rem → 40rem, and back when it goes", { skip: !on && "set SITE_KIT_BROWSER=1", timeout: 240000 }, async () => {
+  const s = await open();
+  const { page } = s;
+  try {
+    const any = "scrub::any";                                              // the «any screen» frame of the home page
+    const live = () => page.waitForFunction(() => { const f = window.__studio.board.byId("scrub::any"), d = f && f.doc(); return d && d.readyState === "complete" && d.querySelector(".list__grid"); }, null, { timeout: 30000 });
+    const colRem = () => s.inFrame(any, (doc) => { const g = doc.querySelector(".list__grid"), c = g.closest(".col"), cs = doc.defaultView.getComputedStyle(c); return (c.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight)) / 16; });
+    const cols = () => s.inFrame(any, (doc) => doc.defaultView.getComputedStyle(doc.querySelector(".list__grid")).gridTemplateColumns.split(" ").length);
+    // the screen at which the column (the container) is `rem` wide: found by measuring, the gutter is fluid
+    const screenFor = async (rem) => {
+      let w = Math.round(rem * 16 + 60);
+      for (let i = 0; i < 6; i++) {
+        await page.evaluate((w) => window.__studio.dock.setScreen(w, 900), w);
+        await live();
+        await page.waitForFunction((w) => { const f = window.__studio.board.byId("scrub::any"); return f && f.doc()?.documentElement.clientWidth === w; }, w, { timeout: 10000 });
+        const got = await colRem();
+        if (Math.abs(got - rem) < 0.25) return w;
+        w = Math.round(w + (rem - got) * 16 * 1.05);
+      }
+      throw new Error(`no screen with a ${rem}rem column`);
+    };
+    await live();
+    const w41 = await screenFor(41), w39 = await screenFor(39);
+    const at = async (w) => { await page.evaluate((w) => window.__studio.dock.setScreen(w, 900), w); await page.waitForFunction((w) => window.__studio.board.byId("scrub::any")?.doc()?.documentElement.clientWidth === w, w, { timeout: 10000 }); return cols(); };
+    assert.equal(await at(w41), 1, "below M (43rem): one column at 41rem");
+    assert.equal(await at(w39), 1);
+
+    // M at 40rem in the prototype: the frame's container rules of 43rem now read 40rem
+    const res = await page.evaluate(() => window.__studio.proto.edit([{ kind: "style", scope: "token", token: { kind: "step", name: "M", value: "40rem" }, label: "--M: 43rem → 40rem" }], { label: "--M: 43rem → 40rem" }));
+    assert.equal(res.ok, true, JSON.stringify(res));
+    assert.deepEqual(ops(s.root).map((o) => o.token), [{ kind: "step", name: "M", value: "40rem" }]);
+    assert.deepEqual(await page.evaluate(() => window.__studio.proto.tokens.media), { "--M": { from: "(width >= 43rem)", to: "(width >= 40rem)" } });
+    await page.evaluate((w) => window.__studio.dock.setScreen(w, 900), w41);
+    await until(async () => (await cols()) === 2);
+    assert.equal(await at(w39), 1, "still one column at 39rem: the step moved to 40rem, not further");
+    assert.equal(await at(w41), 2, "two columns at 41rem");
+    // the wide step is untouched: 58rem still three columns only from 58rem
+    assert.equal(await at(1440), 3);
+    // a reload of the frame (its stylesheets anew) takes the moved step again from the page's payload
+    await page.evaluate(() => window.__studio.board.byId("scrub::any").doc().defaultView.location.reload());
+    await at(w41); await live();
+    await until(async () => (await cols()) === 2);
+
+    // the op taken away: the frame's rules back as they were
+    await page.evaluate(() => window.__studio.proto.remove(window.__studio.proto.ops.map((o) => o.id), { label: "take M back" }));
+    await until(async () => (await cols()) === 1);
+    assert.equal(await at(w39), 1);
+    assert.equal(await s.inFrame(any, (doc) => [...doc.styleSheets].some((sh) => { try { return [...sh.cssRules].some((r) => /40rem/.test(r.cssText)); } catch { return false; } })), false, "no rule of 40rem is left");
+    assert.deepEqual(s.changed().filter((f) => !f.startsWith("design/studio") && !f.startsWith("design/prototype")), [], "the site's own files are never written");
+    assert.deepEqual(s.errors, []);
+  } finally { await s.close(); }
+});

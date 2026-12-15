@@ -564,7 +564,10 @@ function stripVars() {
   const sys = {}, steps = {};
   for (const [name, v] of T.sysDraft) {
     const g = sysGroupOf(name); if (!g) continue;
-    if (g.kind === "step") { const t = g.tokens.find((x) => x.name === name); if (t && t.value !== v) steps[t.value] = v; }
+    const t = g.tokens.find((x) => x.name === name);
+    if (g.kind === "step") { if (t && t.value !== v) steps[t.value] = v; }
+    // a fade's curve: its stops drawn into the variable(s) the site's build writes from it (extra.vars: { "--fade-x": colour })
+    else if (g.kind === "fade") { if (t && bezierOf(v)) for (const [css, c] of Object.entries(t.extra?.vars || (t.css ? { [t.css]: t.extra?.color } : {}))) sys[css] = fadeOf({ ...t, extra: { ...t.extra, color: c } }, v).replace(/^linear-gradient\(to bottom, /, "").replace(/\)$/, ""); }
     else if (name.startsWith("--")) sys[name] = v;
   }
   if (!roles.length && !Object.keys(colours).length && !Object.keys(sys).length) T.strip.endVars();

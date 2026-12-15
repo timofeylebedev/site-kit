@@ -14,67 +14,8 @@
 // applier, with the prototype's moved @custom-media).
 import { app, on, esc, store } from "./state.js";
 
-const norm = (t) => String(t || "").replace(/\s+/g, "").toLowerCase();
-/** the opposite of a range condition: (width >= 48em) ↔ (width < 48em) */
-const opposite = (c) => { const m = norm(c).match(/^\((width|height)(>=|<=|>|<)([^)]+)\)$/); return m ? `(${m[1]}${{ ">=": "<", "<": ">=", ">": "<=", "<=": ">" }[m[2]]}${m[3]})` : null; };
-const TRUE = "(min-width: 0px)", FALSE = "(max-width: -1px)";
-
-/** every grouping rule of a list of stylesheets (container and media): [{ list, i, rule, kind, cond }] */
-function groupRules(sheets) {
-  const out = [];
-  const walk = (list) => {
-    for (let i = 0; i < list.cssRules.length; i++) {
-      const r = list.cssRules[i];
-      const kind = r.constructor?.name === "CSSContainerRule" ? "container" : r.constructor?.name === "CSSMediaRule" ? "media" : null;
-      if (kind) out.push({ list, i, rule: r, kind, cond: kind === "container" ? r.conditionText : r.media.mediaText });
-      if (r.cssRules) walk(r);
-      else if (r.styleSheet) { try { walk(r.styleSheet); } catch {} }      // an @import's sheet
-    }
-  };
-  for (const sh of sheets) { let ok = true; try { void sh.cssRules; } catch { ok = false; } if (ok) walk(sh); }
-  return out;
-}
-
-/**
- * the rules of these stylesheets moved, without touching anything else: the widths of container queries
- * (steps: { "43rem": "44rem" }) and conditions forced ({ "(width >= 48em)": "on" | "off" }). A rule's condition
- * cannot be set, so each is deleted and inserted again with the new one. → restore(): every rule back as it was.
- * Pure over the sheets given: the caller keeps the restore function (the strip: one per frame; the board's applier
- * may do the same with the payload's moved @custom-media).
- */
-export function moveRules(sheets, { steps = {}, conditions = {} } = {}) {
-  const widths = Object.entries(steps).filter(([a, b]) => a && b && a !== b);
-  const conds = Object.entries(conditions).filter(([, v]) => v === "on" || v === "off").map(([c, v]) => ({ c: norm(c), o: opposite(c), v }));
-  const done = [];                                                  // [{ list, rule (the new one), text (the old) }]
-  if (widths.length || conds.length) for (const g of groupRules([...sheets]).reverse()) {   // from the end: indexes stay good
-    let cond = g.cond;
-    if (g.kind === "container" && widths.length) for (const [a, b] of widths) cond = cond.replace(new RegExp(`(?<![\\d.])${a.replace(/[.]/g, "\\.")}`, "g"), b);
-    if (g.kind === "media" && conds.length) {
-      let t = norm(cond);
-      for (const { c, o, v } of conds) {
-        if (t.includes(c)) t = t.split(c).join(v === "on" ? TRUE : FALSE);
-        if (o && t.includes(o)) t = t.split(o).join(v === "on" ? FALSE : TRUE);
-      }
-      if (t !== norm(cond)) cond = t;
-    }
-    if (cond === g.cond) continue;
-    const text = g.rule.cssText, body = text.slice(text.indexOf("{"));
-    // a container rule's conditionText holds its name in Chromium ("col (width >= 43rem)"); not everywhere
-    const name = g.rule.containerName || "";
-    const head = g.kind === "container" ? `@container ${name && !cond.trim().startsWith(name + " ") ? name + " " : ""}${cond}` : `@media ${cond}`;
-    try { g.list.deleteRule(g.i); g.list.insertRule(head + " " + body, g.i); done.push({ list: g.list, rule: g.list.cssRules[g.i], text }); }
-    catch { try { g.list.insertRule(text, g.i); } catch {} }
-  }
-  const restore = () => {
-    for (const d of done.reverse()) {
-      const i = [...d.list.cssRules].indexOf(d.rule); if (i < 0) continue;
-      try { d.list.deleteRule(i); d.list.insertRule(d.text, i); } catch {}
-    }
-    done.length = 0;
-  };
-  restore.count = done.length;
-  return restore;
-}
+import { moveRules } from "./applier-media.js";
+export { moveRules };
 
 export function createStrip(host) {
   const S = { page: store.get("tokens-strip-page", app.state.pages[0]?.path || ""), shown: store.get("tokens-strip-shown", true), vars: null, steps: {}, conditions: {}, names: new Set() };

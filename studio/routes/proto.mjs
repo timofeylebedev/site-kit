@@ -46,7 +46,7 @@ export default (ctx) => {
   return {
     "GET proto": async (req, res) => {
       const p = store.read(), t = await ctx.tokensCss();
-      return json(res, 200, { gen: ctx.pgen(), file: store.file, ops: p.ops, tokens: { ok: t.ok !== false, message: t.message || null, css: t.css || "" }, history: ctx.history() });
+      return json(res, 200, { gen: ctx.pgen(), file: store.file, ops: p.ops, tokens: { ok: t.ok !== false, message: t.message || null, css: t.css || "", media: t.media || {} }, history: ctx.history() });
     },
     "GET proto/page": async (req, res, { q }) => json(res, 200, await ctx.payload(q("page") || "")),
     "POST proto/ops": async (req, res, { body }) => {
