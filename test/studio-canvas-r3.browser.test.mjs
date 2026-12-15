@@ -27,7 +27,7 @@ describe("the canvas", { skip: !on && "set SITE_KIT_BROWSER=1" }, () => {
     });
   });
 
-  test("it opens on the home page's canvas page: its frames are objects; no dots, logo, separators or board status; Pages is a tab (4, 5, 28, 29, 2)", async () => {
+  test("it opens on the home page's canvas page: its frames are objects; no dots, logo, separators or board status; no frame row above the layers' search; Pages is a tab (4, 5, 28, 29, 27, 2)", async () => {
     const st = await s.state();
     assert.equal(st.page.id, "site-home");
     const frames = st.objects.filter((o) => o.type === "frame");
@@ -39,8 +39,10 @@ describe("the canvas", { skip: !on && "set SITE_KIT_BROWSER=1" }, () => {
       brand: !!document.querySelector(".brand, .brand__mark"), seps: document.querySelectorAll(".top .sep").length,
       meta: !!document.querySelector("#board-meta, #board-btn"), pages: !!document.querySelector('#left-tabs [data-id="pages"]'),
       selects: document.querySelectorAll(".top select, #toolbar select").length,
+      // round 2's row above the layers' search: the frame icon, the page's dropdown and the width («# Favourites ˅ 320»)
+      frameRow: !!document.querySelector(".ly-head, .ly-page, .ly-screen"), search: !!document.querySelector(".ly-search input"),
     }));
-    assert.deepEqual(chrome, { bg: "none", brand: false, seps: 0, meta: false, pages: true, selects: 0 });
+    assert.deepEqual(chrome, { bg: "none", brand: false, seps: 0, meta: false, pages: true, selects: 0, frameRow: false, search: true });
     // the temporary board of round 2 is never written; nothing is written by opening either
     assert.ok(!existsSync(join(s.root, "design/studio/canvas/pages")) || readdirSync(join(s.root, "design/studio/canvas/pages")).length === 0);
     assert.deepEqual(s.errors, []);
