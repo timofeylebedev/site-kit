@@ -112,14 +112,27 @@ The contract is `CONTRACTS.md` §9 onwards (written before anyone builds on it).
 - Fixed after the panels builder's notes: hiding the panels closes a list open in them (eed62b8); a component set's
   frame hugs its set instead of cutting it at 900 px (72fedaa). Both with a test that fails without the fix.
 
+- r3-tokens merged (27a007a, eb05c46): comment 51's evidence on qq's tokens branch (0 pixels and 0 values apart
+  beyond noise at every page and screen; the HTML the same but for the hashed names; the audit's 64 problems the same
+  as on main), demo 6, CONTRACTS §5 (a19196a).
+- The independent review (16 findings) and its fixes, each with a test that fails without it: canvas ids checked and
+  unique (e7437df), body limits, data files only, the free object sandboxed (a3c57dc), the migration once and
+  snapshots per worktree (4966a7d), the start on IPv6 and a kit set aside during install (0b38b3f), the CLI's port
+  range and CONTRACTS' shapes (24a5caf).
+- Demo 8 found a real bug: a data edit did not follow into qq's cards because the typesetter puts word joiners into
+  the text (08127f4, `test/studio-data-typeset.browser.test.mjs`); then the whole demo, Make it real included
+  (`round3/evidence/demos/08-data-tab/`).
+- r3-fixes merged: `site-kit studio comments <id>` says what was seen, `studio shoot --comment <id>`, the comments'
+  folder in `design/studio/comments/`, the README rewritten. `npm test` 265 pass / 0 fail.
+- Demo 9 again with a fresh agent that read only the guide (`round3/evidence/demos/09-comments-agent/fresh/`).
+
 ## Waiting for integration
 
-- r3-canvas: the qq hover check, 21 pages × 9 screens (home and coffee/keniya-kisii: 0 failures at all 9, the rest
-  running); demos 1, 2, 3.
-- r3-tokens: comment 51's evidence (pixels, HTML, hover check, audit) and its qq PR; demo 6.
+- r3-canvas: the qq hover check, 21 pages × 9 screens; review items 9 and 16; demos 1, 2, 3.
 
 ## Next
 
-1. Merge the last builder commits; the full browser suite.
-2. Re-pin qq to the final kit commit; the four byte-identical builds; qq's rules, build and check; the PR bodies.
-3. The independent review; the advisor; the report.
+1. Merge r3-canvas; the full browser suite.
+2. Re-pin qq to the final kit commit; the four byte-identical builds; qq's rules, build and check; the PR bodies;
+   the tokens PR stacked on the pin PR.
+3. The advisor; the report.
