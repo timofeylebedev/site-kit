@@ -202,8 +202,9 @@ test("Tokens, round 3: a step op moves the board's frames (the page has its widt
   try {
     const any = "scrub::any";                                              // the «any screen» frame of the home page
     const live = () => page.waitForFunction(() => { const f = window.__studio.board.byId("scrub::any"), d = f && f.doc(); return d && d.readyState === "complete" && d.querySelector(".list__grid"); }, null, { timeout: 30000 });
-    const colRem = () => s.inFrame(any, (doc) => { const g = doc.querySelector(".list__grid"), c = g.closest(".col"), cs = doc.defaultView.getComputedStyle(c); return (c.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight)) / 16; });
-    const cols = () => s.inFrame(any, (doc) => doc.defaultView.getComputedStyle(doc.querySelector(".list__grid")).gridTemplateColumns.split(" ").length);
+    // null while the frame is between two documents (a screen change or a payload reloads it): the caller waits again
+    const colRem = () => s.inFrame(any, (doc) => { const g = doc.querySelector(".list__grid"), c = g?.closest(".col"); if (!c || !doc.defaultView) return null; const cs = doc.defaultView.getComputedStyle(c); return (c.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight)) / 16; }).catch(() => null);
+    const cols = () => s.inFrame(any, (doc) => { const g = doc.querySelector(".list__grid"); return g && doc.defaultView ? doc.defaultView.getComputedStyle(g).gridTemplateColumns.split(" ").length : null; }).catch(() => null);
     // the screen at which the column (the container) is `rem` wide: found by measuring, the gutter is fluid
     const screenFor = async (rem) => {
       let w = Math.round(rem * 16 + 60);
@@ -211,7 +212,7 @@ test("Tokens, round 3: a step op moves the board's frames (the page has its widt
         await page.evaluate((w) => window.__studio.dock.setScreen(w, 900), w);
         await live();
         await page.waitForFunction((w) => { const f = window.__studio.board.byId("scrub::any"); return f && f.doc()?.documentElement?.clientWidth === w; }, w, { timeout: 10000 });
-        const got = await colRem();
+        let got = null; for (let k = 0; k < 50 && got == null; k++) { got = await colRem(); if (got == null) await page.waitForTimeout(100); }
         if (Math.abs(got - rem) < 0.25) return w;
         w = Math.round(w + (rem - got) * 16 * 1.05);
       }
@@ -219,7 +220,7 @@ test("Tokens, round 3: a step op moves the board's frames (the page has its widt
     };
     await live();
     const w41 = await screenFor(41), w39 = await screenFor(39);
-    const at = async (w) => { await page.evaluate((w) => window.__studio.dock.setScreen(w, 900), w); await page.waitForFunction((w) => window.__studio.board.byId("scrub::any")?.doc()?.documentElement?.clientWidth === w, w, { timeout: 10000 }); return cols(); };
+    const at = async (w) => { await page.evaluate((w) => window.__studio.dock.setScreen(w, 900), w); await page.waitForFunction((w) => window.__studio.board.byId("scrub::any")?.doc()?.documentElement?.clientWidth === w, w, { timeout: 10000 }); let n = null; for (let k = 0; k < 50 && n == null; k++) { n = await cols(); if (n == null) await page.waitForTimeout(100); } return n; };
     assert.equal(await at(w41), 1, "below M (43rem): one column at 41rem");
     assert.equal(await at(w39), 1);
 
