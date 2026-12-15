@@ -210,7 +210,7 @@ test("Tokens, round 3: a step op moves the board's frames (the page has its widt
       for (let i = 0; i < 6; i++) {
         await page.evaluate((w) => window.__studio.dock.setScreen(w, 900), w);
         await live();
-        await page.waitForFunction((w) => { const f = window.__studio.board.byId("scrub::any"); return f && f.doc()?.documentElement.clientWidth === w; }, w, { timeout: 10000 });
+        await page.waitForFunction((w) => { const f = window.__studio.board.byId("scrub::any"); return f && f.doc()?.documentElement?.clientWidth === w; }, w, { timeout: 10000 });
         const got = await colRem();
         if (Math.abs(got - rem) < 0.25) return w;
         w = Math.round(w + (rem - got) * 16 * 1.05);
@@ -219,7 +219,7 @@ test("Tokens, round 3: a step op moves the board's frames (the page has its widt
     };
     await live();
     const w41 = await screenFor(41), w39 = await screenFor(39);
-    const at = async (w) => { await page.evaluate((w) => window.__studio.dock.setScreen(w, 900), w); await page.waitForFunction((w) => window.__studio.board.byId("scrub::any")?.doc()?.documentElement.clientWidth === w, w, { timeout: 10000 }); return cols(); };
+    const at = async (w) => { await page.evaluate((w) => window.__studio.dock.setScreen(w, 900), w); await page.waitForFunction((w) => window.__studio.board.byId("scrub::any")?.doc()?.documentElement?.clientWidth === w, w, { timeout: 10000 }); return cols(); };
     assert.equal(await at(w41), 1, "below M (43rem): one column at 41rem");
     assert.equal(await at(w39), 1);
 
