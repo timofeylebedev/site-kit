@@ -14,7 +14,7 @@ describe("the layers panel", { skip }, () => {
   let s;
   before(async () => {
     s = await openStudio();
-    await s.page.click('#left-tabs [data-id="layers"]');            // the left panel's tab (comments registers first)
+    if (await s.page.isVisible('#left-tabs [data-id="layers"]')) await s.page.click('#left-tabs [data-id="layers"]');            // the left panel's tab (comments registers first)
     await s.page.waitForSelector(".ly-row", { timeout: 20000 });
   }, { timeout: 90000 });
   after(async () => { await s?.close(); });

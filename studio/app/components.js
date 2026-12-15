@@ -18,6 +18,7 @@
 // declarations here. Every change is a component op of the prototype (app.proto.edit), applied in these frames at once
 // (and previews through "proto-preview"); then every instance is measured and clipped again, so all kinds show the new
 // value at every screen together.
+import { sets, renderSet } from "./components-set.js";
 import { app, api, on, emit, esc, store, toast } from "./state.js";
 import { shell } from "./shell.js";
 import { find } from "../kit/anchor.js";
@@ -632,3 +633,6 @@ export const componentsView = {
   data: () => data, commit, setTarget: (t) => setTarget(t), kindTarget, elementTarget, baseTarget,
 };
 app.components = componentsView;
+// the canvas's set frames (CONTRACTS.md §13, comments 13, 38): a frame object with src.set calls renderSet
+componentsView.sets = sets;
+componentsView.renderSet = renderSet;

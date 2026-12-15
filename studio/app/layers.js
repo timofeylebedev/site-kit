@@ -8,6 +8,7 @@
 // The tree is the DOM of one live frame (the selection's, else the first live frame of the chosen page), built lazily
 // (a node's children only when it is opened) and drawn as a virtual list: qq's catalog has some 2500 elements. Anchors
 // (anchor.js) are made only when one is needed (hover, click, drop), never for the whole tree.
+import { mountComponentsList } from "./components-list.js";
 import { app, on, esc, store } from "./state.js";
 import { shell } from "./shell.js";
 import { anchorOf, describe, find } from "../kit/anchor.js";
@@ -580,13 +581,35 @@ function mount(pane) {
   L.pane = pane;
   pane.classList.add("ly");
   pane.innerHTML = `
+    <section class="ly-comps" aria-label="Components"></section>
+    <div class="ly-grip" role="separator" aria-orientation="horizontal" aria-label="Share the height between the components and the layers" tabindex="0"></div>
     <div class="ly-search"><svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><circle cx="7" cy="7" r="4.5"/><path d="m10.5 10.5 3 3"/></svg><input type="search" placeholder="Find a layer" aria-label="Find a layer by name, class, text or tag" spellcheck="false" autocomplete="off"><span class="ly-count" hidden></span></div>
     <div class="ly-scroll" tabindex="0" role="tree" aria-label="Layers">
       <div class="ly-sizer"><div class="ly-list"></div><div class="ly-line" hidden></div></div>
       <p class="ly-empty" hidden></p>
     </div>`;
+  // the components on top, the tree below (comment 12): the line between them shares the height (kept)
+  const comps = pane.querySelector(".ly-comps"), grip = pane.querySelector(".ly-grip");
+  mountComponentsList(comps);
+  // at most the pane's height less room for the tree (the pane is measured once shown: hidden, it has none)
+  const setH = (h) => { const ph = pane.clientHeight; h = Math.round(Math.max(64, ph ? Math.min(Math.max(80, ph - 120), h) : h)); pane.style.setProperty("--comps-h", h + "px"); return h; };
+  setH(store.get("layers:comps-h", 200));
+  grip.addEventListener("pointerdown", (e) => {
+    if (e.button !== 0 || comps.dataset.open === "false") return;
+    e.preventDefault(); grip.setPointerCapture(e.pointerId);
+    const y0 = e.clientY, h0 = comps.getBoundingClientRect().height;
+    const move = (ev) => setH(h0 + ev.clientY - y0);
+    const up = (ev) => { grip.removeEventListener("pointermove", move); grip.removeEventListener("pointerup", up); store.set("layers:comps-h", setH(h0 + ev.clientY - y0)); redraw(); };
+    grip.addEventListener("pointermove", move); grip.addEventListener("pointerup", up);
+  });
+  grip.addEventListener("keydown", (e) => {
+    if (e.key !== "ArrowUp" && e.key !== "ArrowDown") return;
+    e.preventDefault(); e.stopPropagation();
+    store.set("layers:comps-h", setH(comps.getBoundingClientRect().height + (e.key === "ArrowUp" ? -24 : 24))); redraw();
+  });
+  comps.addEventListener("lc-fold", () => redraw());
   L.pick = null; L.screen = null;                                     // no frame row above the search (comment 27): the tree follows the selection and the canvas
-  L.q = pane.querySelector("input"); L.count = pane.querySelector(".ly-count");
+  L.q = pane.querySelector(".ly-search input"); L.count = pane.querySelector(".ly-count");
   L.scroller = pane.querySelector(".ly-scroll"); L.sizer = pane.querySelector(".ly-sizer"); L.list = pane.querySelector(".ly-list");
   L.line = pane.querySelector(".ly-line"); L.empty = pane.querySelector(".ly-empty");
   L.rowId = store.get("layers-row", null);
