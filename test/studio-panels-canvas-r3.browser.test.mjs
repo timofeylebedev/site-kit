@@ -83,6 +83,53 @@ describe("the panels on the canvas", { skip }, () => {
     await s.page.keyboard.press("Escape");
   });
 
+  test("a component dragged from the Assets tab: on the empty canvas a canvas object, inside a frame a real element (24)", async () => {
+    await s.page.click('#left-tabs [data-id="assets"]');
+    await s.page.waitForSelector(".as-tile.as-comp", { timeout: 20000 });
+    const name = await s.page.evaluate(() => (document.querySelector('.as-tile.as-comp[data-id="btn"]') || document.querySelector(".as-tile.as-comp")).dataset.id);
+    const all = (await s.state()).objects, left = Math.min(...all.map((o) => o.x)), top = Math.min(...all.map((o) => o.y));
+    const narrow = all.filter((o) => o.type === "frame" && !o.src?.set).sort((a, b) => a.w - b.w)[0];
+    await s.zoomTo([narrow.id], 200);
+    await sleep(300);
+    // the drag starts on the tile itself: what the canvas gets is what the Assets tab put on the drag
+    const drag = (x, y) => s.page.evaluate(([x, y, name]) => {
+      const tile = document.querySelector(`.as-tile.as-comp[data-id="${name}"]`), dt = new DataTransfer();
+      tile.dispatchEvent(new DragEvent("dragstart", { bubbles: true, cancelable: true, dataTransfer: dt }));
+      const carried = dt.getData("application/x-sk-asset");
+      const cv = document.getElementById("canvas"), at = { clientX: x, clientY: y, bubbles: true, cancelable: true, dataTransfer: dt };
+      cv.dispatchEvent(new DragEvent("dragenter", at)); const over = !cv.dispatchEvent(new DragEvent("dragover", at)); cv.dispatchEvent(new DragEvent("drop", at));
+      tile.dispatchEvent(new DragEvent("dragend", { bubbles: true, dataTransfer: dt }));
+      return { over, carried: carried ? JSON.parse(carried) : null };
+    }, [x, y, name]);
+    const e = await s.emptyNear(left - 150, top + 100);
+    const d0 = await drag(e.x, e.y);
+    assert.ok(d0.carried, "the tile puts application/x-sk-asset on the drag");
+    assert.deepEqual([d0.carried.kind, d0.carried.id], ["component", name]);
+    assert.match(d0.carried.html, /^<[a-z]/, "the component's own markup goes with it");
+    assert.equal(d0.over, true, "the canvas takes the drag");
+    const st = await s.waitObjects((o) => o.some((x) => x.type === "element" && x.src?.from === `component:${name}`), "a canvas object");
+    const loose = st.objects.find((x) => x.type === "element" && x.src?.from === `component:${name}`);
+    assert.equal(loose.page, await pageId(), "on the open canvas page");
+    assert.equal(loose.src.html, d0.carried.html);
+    assert.equal(s.prototype().ops.filter((o) => o.op === "insert").length, 0, "nothing went into the site's pages");
+    const ops0 = s.prototype().ops.length;
+    const mid = await s.screenOf(narrow.x + narrow.w / 2, narrow.y + Math.min(narrow.h, 800) * 0.4);
+    const inFrame = await s.page.evaluate(([x, y]) => !!document.elementFromPoint(x, y)?.closest("#canvas"), [mid.x, mid.y]);
+    assert.ok(inFrame, "the point is over the frame");
+    await drag(mid.x, mid.y);
+    await s.until(() => s.prototype().ops.length === ops0 + 1, { what: "the insert" });
+    const op = s.prototype().ops.at(-1);
+    assert.equal(op.op, "insert");
+    assert.equal(op.html, d0.carried.html);
+    const made = () => s.page.evaluate(([fid, id]) => window.__studio.board.byId(fid)?.iframe?.contentDocument?.querySelectorAll(`[data-sk-p="${id}:0"]`).length ?? -1, [narrow.id, op.id]);
+    await s.until(async () => (await made()) === 1, { what: "the element in the frame's page" });
+    await s.page.evaluate(() => window.__studio.app.undo("undo"));
+    await s.until(() => s.prototype().ops.length === ops0, { what: "undone" });
+    assert.equal(await made(), 0, "undone in the page too");
+    await s.page.evaluate((id) => window.__studio.canvas.remove([id]), loose.id);
+    await s.page.click('#left-tabs [data-id="layers"]');
+  });
+
   test("a comment on an empty spot of the canvas belongs to the open page by its id (3)", async () => {
     const id = await pageId();
     const c = await s.page.evaluate(() => {
