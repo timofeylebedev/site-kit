@@ -73,7 +73,7 @@ export default (ctx) => {
       const origin = `http://${req.headers.host}`;
       res.writeHead(200, {
         "content-type": "text/html; charset=utf-8", "cache-control": "no-store",
-        "content-security-policy": `default-src 'none'; script-src 'unsafe-inline' ${origin}; style-src 'unsafe-inline' ${origin}; img-src data: blob: ${origin}; font-src data: ${origin}; media-src data: blob: ${origin}; connect-src 'none'; form-action 'none'; base-uri 'none'`,
+        "content-security-policy": `default-src 'none'; script-src 'unsafe-inline' ${origin}; style-src 'unsafe-inline' ${origin}; img-src data: blob: ${origin}; font-src data: ${origin}; media-src data: blob: ${origin}; connect-src 'none'; form-action 'none'; base-uri 'none'; sandbox allow-scripts`,   // opened on its own too, it runs on no origin of the studio's
         "x-content-type-options": "nosniff",
       });
       return res.end(/<html[\s>]/i.test(html) ? html : freeHead + html);

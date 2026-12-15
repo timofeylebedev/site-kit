@@ -213,6 +213,7 @@ test("the canvas routes: pages, ops as one undo step each, the studio hears, a f
     const fr = await fetch(s.base + "canvas/free/x-free000001");
     assert.equal(fr.status, 200);
     assert.match(fr.headers.get("content-security-policy"), /default-src 'none'.*connect-src 'none'/);
+    assert.match(fr.headers.get("content-security-policy"), /sandbox allow-scripts/, "opened on its own, still on no origin of the studio's");
     assert.match(await fr.text(), /<p id=hi>/);
     assert.equal((await fetch(s.base + "canvas/free/../../server.mjs")).status, 404);
     // an asset: stored under a safe name, served with a policy that runs nothing
@@ -221,6 +222,11 @@ test("the canvas routes: pages, ops as one undo step each, the studio hears, a f
     const ar = await fetch(s.base + "canvas/" + a.src);
     assert.equal(ar.status, 200); assert.equal(await ar.text(), "png!"); assert.match(ar.headers.get("content-security-policy"), /sandbox/);
     assert.equal((await s.post("canvas/asset", { name: "x.html", data: "PGgxPg==" })).ok, false);
+    // a picture of 3.2 MB (4.3 million characters of JSON) goes in; one over 10 MB is told the limit (413)
+    const big = await s.post("canvas/asset", { name: "big.png", data: Buffer.alloc(3.2e6, 7).toString("base64") });
+    assert.equal(big.ok, true, big.error);
+    const huge = await s.post("canvas/asset", { name: "huge.png", data: Buffer.alloc(11e6, 7).toString("base64") });
+    assert.equal(huge.status, 413); assert.match(huge.error, /10 MB/);
     // refused ops say why and change nothing
     const bad = await s.post("canvas/ops", { ops: [{ remove: "o-nothing0001" }] });
     assert.equal(bad.status, 400); assert.match(bad.error, /no object/);
