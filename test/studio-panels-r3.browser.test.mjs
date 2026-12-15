@@ -55,6 +55,20 @@ describe("round 3's panels on the test site", { skip }, () => {
     await s.press("Escape");
   });
 
+  test("a flex container's gap lists only the gap tokens (8)", async () => {
+    await s.page.evaluate(() => { const st = window.__studio, f = st.board.live().find((x) => x.page === "" && x.w === 1440); st.app.sel.set([[f, f.doc().querySelector(".hero__links")]]); });
+    await s.waitPanel(/hero/, { tab: "design" });
+    await s.page.waitForSelector('.dz [data-f="gap"] .dz-dd');
+    await s.page.click('.dz [data-f="gap"] .dz-dd');
+    await s.page.waitForSelector(".dz-pop [role=option]");
+    const list = await s.page.evaluate(() => ({ head: document.querySelector(".dz-pop .dz-lh")?.textContent, roles: [...document.querySelectorAll(".dz-pop [role=option]")].map((b) => b.dataset.v) }));
+    assert.match(list.head, /^Gap roles/);
+    assert.deepEqual(list.roles, ["grid/gap"], "only the gap roles of the scale (not block/pad, page/gutter, section/pad-y)");
+    await s.press("Escape");
+    await s.clickIn(HOME, ".btn", { index: 0 });
+    await s.waitPanel(/btn/, { tab: "design" });
+  });
+
   test("a custom CSS property on the selected element (6): written as an element op, shown in every frame", async () => {
     await s.page.click('.dz [data-act="add-prop"]');
     await s.page.fill(".dz-np-name", "outline");
