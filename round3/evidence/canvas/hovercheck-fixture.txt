@@ -1,7 +1,18 @@
-studio hovercheck: the dev server at http://127.0.0.1:5311/
-✓ // 390×844: 54 elements on 2 screens; hover 54/54, click 54/54, outline after a scroll 9/9, ⌘-click 1/1, Esc 11/11, real mouse 16/16; 9 with no point of their own (7 filled by children, 1 under another, 2 unreachable) (3.1 s)
-✓ // 1440×900: 54 elements on 2 screens; hover 54/54, click 54/54, outline after a scroll 9/9, ⌘-click 1/1, Esc 9/9, real mouse 16/16; 9 with no point of their own (6 filled by children, 1 under another, 2 unreachable) (2.7 s)
-✓ /about/ 390×844: 23 elements on 1 screens; hover 23/23, click 23/23, outline after a scroll 0/0, ⌘-click 0/0, Esc 6/6, real mouse 8/8; 6 with no point of their own (6 filled by children, 0 under another, 0 unreachable) (1.1 s)
-✓ /about/ 1440×900: 23 elements on 2 screens; hover 23/23, click 23/23, outline after a scroll 0/0, ⌘-click 0/0, Esc 6/6, real mouse 8/8; 6 with no point of their own (6 filled by children, 0 under another, 0 unreachable) (1.5 s)
-
-✓ 4 frames, 154 elements: hover 154/154, click 154/154, outline after a scroll 18/18, ⌘-click 2/2, Esc 32/32, real mouse 48/48; 30 with no point of their own (25 filled by children, 2 under another, 4 unreachable); 0 failures in 9 s → /tmp/claude-0/s/288889322930/scratchpad/hc1/hovercheck.json
+# The hover check on the test site (its about page now moves by itself: tiles rise into view, a cell turns a layer in every 1.5 s)
+## with the check from before 2b36659, the cell turning: it stops on a key that is gone
+page.evaluate: TypeError: Cannot read properties of undefined (reading 'getBoundingClientRect')
+## with the check from before 2b36659, the cell still (only the rise)
+✓ /about/ 390×844: 86 elements on 3 screens; hover 88/88, click 88/88, outline after a scroll 11/11, ⌘-click 0/0, Esc 11/11, real mouse 18/18; 7 with no point of their own (7 filled by children, 0 under another, 0 unreachable) (4.8 s)
+✓ /about/ 1440×900: 85 elements on 3 screens; hover 86/86, click 86/86, outline after a scroll 12/12, ⌘-click 0/0, Esc 15/15, real mouse 24/24; 8 with no point of their own (8 filled by children, 0 under another, 0 unreachable) (5.0 s)
+✗ /about/ 844×390: 86 elements on 5 screens; hover 87/87, click 87/87, outline after a scroll 18/18, ⌘-click 0/0, Esc 17/17, real mouse 34/35; 7 with no point of their own (7 filled by children, 0 under another, 0 unreachable) (6.5 s)
+    mouse: div.moves__list «Kenya KisiiLot 1Ethiopia BekeleL» → picked 429,614,771,49
+    mouse-click: div.moves__list «Kenya KisiiLot 1Ethiopia BekeleL» → picked article.tile
+✗ 3 frames, 257 elements: hover 261/261, click 261/261, outline after a scroll 41/41, ⌘-click 0/0, Esc 43/43, real mouse 76/77; 22 with no point of their own (22 filled by children, 0 under another, 0 unreachable); 2 failures (mouse 1, mouse-click 1) in 17
+## with 2b36659 (the point taken again just before the mouse, a step on a changing page tried again)
+✓ / 390×844: 54 elements on 2 screens; hover 54/54, click 54/54, outline after a scroll 9/9, ⌘-click 1/1, Esc 11/11, real mouse 16/16; 9 with no point of their own (7 filled by children, 1 under another, 2 unreachable) (4.6 s)
+✓ / 1440×900: 54 elements on 2 screens; hover 54/54, click 54/54, outline after a scroll 9/9, ⌘-click 1/1, Esc 9/9, real mouse 16/16; 9 with no point of their own (6 filled by children, 1 under another, 2 unreachable) (4.1 s)
+✓ / 844×390: 56 elements on 3 screens; hover 56/56, click 56/56, outline after a scroll 12/12, ⌘-click 1/1, Esc 10/10, real mouse 24/24; 7 with no point of their own (5 filled by children, 1 under another, 1 unreachable) (5.7 s)
+✓ /about/ 390×844: 86 elements on 3 screens; hover 88/88, click 88/88, outline after a scroll 11/11, ⌘-click 0/0, Esc 11/11, real mouse 18/18; 7 with no point of their own (7 filled by children, 0 under another, 0 unreachable) (6.2 s)
+✓ /about/ 1440×900: 85 elements on 3 screens; hover 86/86, click 86/86, outline after a scroll 12/12, ⌘-click 0/0, Esc 15/15, real mouse 24/24; 8 with no point of their own (8 filled by children, 0 under another, 0 unreachable) (6.3 s)
+✓ /about/ 844×390: 86 elements on 5 screens; hover 87/87, click 87/87, outline after a scroll 18/18, ⌘-click 0/0, Esc 17/17, real mouse 34/34 (the page moved: 0 points taken again, 0 steps tried again, 1 gone); 7 with no point of their own (7 filled by children, 0 under another, 0 unreachable) (9.5 s)
+✓ 6 frames, 421 elements: hover 425/425, click 425/425, outline after a scroll 71/71, ⌘-click 3/3, Esc 73/73, real mouse 132/132; 47 with no point of their own (40 filled by children, 3 under another, 5 unreachable); 0 failures in 37 s → /tmp/claude-0/s/288889322930/scratchpad/fx/new/hovercheck.json
