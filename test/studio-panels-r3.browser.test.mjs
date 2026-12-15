@@ -195,7 +195,10 @@ describe("round 3's panels on the test site", { skip }, () => {
     assert.equal(r.on.token, "grid/gap");
     // with the real keys and pointer: ⌥ held over the second card's link while the first card's link is selected
     const want = await s.page.evaluate(() => { const f = window.__studio.board.live().find((x) => x.page === "" && x.w === 1440); const l = f.doc().querySelectorAll(".card__link"); window.__studio.app.sel.set([[f, l[0]]]); return l.length; });
-    const p = await s.pointOf(HOME, ".card__link", { index: 1 });
+    // the element the pointer picks over the second card's title (its link, or what lies on it, as a badge): the
+    // measurement is between the selection and whatever the pointer is over
+    const over = await s.inFrame(HOME, (doc) => { const l = doc.querySelectorAll(".card__link")[1], r = l.getBoundingClientRect(); const hit = doc.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); const cls = "." + [...hit.classList][0]; return { cls, index: [...doc.querySelectorAll(cls)].indexOf(hit) }; });
+    const p = await s.pointOf(HOME, over.cls, { index: over.index });
     await s.page.keyboard.down("Alt");
     await s.page.mouse.move(p.x, p.y);
     await s.page.mouse.move(p.x + 1, p.y);
