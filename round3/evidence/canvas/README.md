@@ -11,7 +11,8 @@ Each result names the kit commit it was taken with. The qq runs used qq's dev se
   `svg.i-on`, 8 under `a.tabbar__item`, 4 under `nav.tabbar`, 3 under an `svg`, 1 under `div.nav__in`, 1 under
   `a.footer__soc`). It replaces `round3/evidence/panels/hovercheck-r3-qq-catalog-390x844.json` (commit 3adc862), a failing run
   (hover 304/1205) taken against qq's installed round-2 kit, not round 3.
-- `hovercheck-qq-home-why.txt`: why qq's home failed before 2b36659 (the old check's run at 3df2a85's parent tree, ed46e4b → d2c2989; the new check's at the tree committed as 2b36659, 844×390, 768×1024, 390×844):
+- `hovercheck-qq-home-why.txt`: why qq's home failed before 2b36659 (the old check's run on the canvas branch before 74b6aa1, with the vw/vh work not yet committed; the new check's at
+  the tree committed as 2b36659; 844×390, 768×1024, 390×844):
   the points were stale (the reel's cards rose, the wall turned a photo over), the picker was right.
 - `hovercheck-fixture.txt`: the test site's about page that moves by itself, with the check before 2b36659 (fails) and
   after (passes): the tree committed as 2b36659 (the fixture's case itself added in 085fa5e).
