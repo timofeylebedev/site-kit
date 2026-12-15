@@ -74,7 +74,7 @@ So the same build gives either picture; the difference is not the CSS's. Re-runs
 
 ## 3. The audit
 
-`npm run audit` on the branch (Chromium, this kit) ran 252 page × screen checks and found 64 problems.
+`npm run audit` on the branch (Chromium, this kit) (21 pages at its 12 sizes) found 64 problems.
 
 I then ran the same audit on main's build and on the branch's, for the three pages with problems (home, account, beans). Both give the same 64, page by page and kind by kind:
 - 50 «text cut off» in the home page's wall of facts;
