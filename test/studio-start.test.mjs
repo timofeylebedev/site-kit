@@ -12,7 +12,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { spawn, execFileSync, spawnSync } from "node:child_process";
 import { createRequire } from "node:module";
-import { clearPorts, fixBrowser, kitMatchesLock, portTaken, listeners } from "../studio/start.mjs";
+import { clearPorts, fixBrowser, kitMatchesLock, portTaken, listeners, bootstrapDiffers } from "../studio/start.mjs";
 import { diagnose } from "../studio/browser.mjs";
 import { migrate } from "../studio/migrate.mjs";
 import { settingsOf } from "../studio/settings.mjs";
@@ -174,6 +174,15 @@ if (a[0] === "run") execSync(JSON.parse(require("fs").readFileSync("package.json
     // the second start: nothing to install, one line less
     const r2 = spawnSync(process.execPath, [join(KIT, "studio/bootstrap.mjs"), "--no-open"], { cwd: root, encoding: "utf8", env: { ...process.env, SK_NPM: npm } });
     assert.deepEqual(r2.stdout.trim().split("\n"), ["kit start: studio start --no-open predev=true"]);
+    // an install that fails (offline) puts the kit that was there back: the site still builds (independent review)
+    rmSync(join(root, "node_modules/.site-kit-installed"));
+    const offline = join(root, "offline-npm.mjs");
+    writeFileSync(offline, `#!/usr/bin/env node\nprocess.exit(1);\n`); execFileSync("chmod", ["+x", offline]);
+    const r3 = spawnSync(process.execPath, [join(KIT, "studio/bootstrap.mjs"), "--no-open"], { cwd: root, encoding: "utf8", env: { ...process.env, SK_NPM: offline } });
+    assert.equal(r3.status, 1);
+    assert.match(r3.stdout, /npm install failed \(exit 1\); the kit that was there is back in place/);
+    assert.ok(existsSync(join(root, "node_modules/site-kit/bin/site-kit.mjs")), "the kit is still in node_modules");
+    assert.ok(!existsSync(join(root, "node_modules/.site-kit-before-install")));
   } finally { rmSync(root, { recursive: true, force: true }); }
 });
 
@@ -235,4 +244,30 @@ test("the whole start on the test site: an old studio on the port and another si
     assert.match(out, new RegExp(`Stopped a studio of this site left running on port ${P} \\(process ${old.pid}\\)\\.`));
     assert.match(out, new RegExp(`The studio: http://localhost:${P}/__studio/`));
   } finally { p.kill("SIGTERM"); old.kill(); next.kill(); await sleep(300); s.cleanup(); rmSync(other, { recursive: true, force: true }); }
+});
+
+test("a port is taken when anything listens on it, on IPv4 or on IPv6 (a Mac's Vite listens on ::1 only)", async (t) => {
+  const net = await import("node:net");
+  const listen = (host) => new Promise((ok, bad) => { const srv = net.createServer(); srv.once("error", bad); srv.listen(0, host, () => ok(srv)); });
+  const v4 = await listen("127.0.0.1"), p4 = v4.address().port;
+  assert.equal(await portTaken(p4), true);
+  assert.equal(await portTaken(p4, ["::1"]), false, "asked only on IPv6, a server on IPv4 alone is not there");
+  v4.close();
+  let v6; try { v6 = await listen("::1"); } catch (e) { t.skip(`no IPv6 here (${e.code})`); return; }
+  const p6 = v6.address().port;
+  assert.equal(await portTaken(p6, ["127.0.0.1"]), false, "a server on ::1 alone: not seen on IPv4 (round 2's check)");
+  assert.equal(await portTaken(p6), true, "seen by the start's check");
+  v6.close();
+});
+
+test("the start says when the site's copy of the bootstrap is not the kit's", () => {
+  const root = tmp("sk-start-copy-");
+  try {
+    writeFileSync(join(root, "package.json"), JSON.stringify({ scripts: { studio: "node build/studio.mjs" } }));
+    mkdirSync(join(root, "build"));
+    writeFileSync(join(root, "build/studio.mjs"), readFileSync(join(KIT, "studio/bootstrap.mjs")));
+    assert.equal(bootstrapDiffers(root), null);
+    writeFileSync(join(root, "build/studio.mjs"), "// an older copy\n");
+    assert.equal(bootstrapDiffers(root), "build/studio.mjs");
+  } finally { rmSync(root, { recursive: true, force: true }); }
 });
