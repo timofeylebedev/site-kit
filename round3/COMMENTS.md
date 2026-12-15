@@ -51,8 +51,15 @@ after a scroll» step.
 style removes `::before` and `::after` from hit testing. The card's stretched title link is one of these, so
 everything under it is its own. Test: `test/studio-pick.browser.test.mjs`, «pick: every part of a card with a
 stretched link is its own». Red and green as in 43; on qq's catalog at 390 × 844, 1,205 of 1,205 hovers are right
-(`round3/evidence/panels/hovercheck-r3-qq-catalog-390x844.json`). One consequence you might reverse: a plain click on
-a card's title now selects the element under the pointer, its picture, and ⌘-click reaches the link.
+(`round3/evidence/canvas/hovercheck-qq-catalog-390x844.json`). The hover check now also lists, by name, every element
+no pointer reaches and every one only ⌘-click reaches (`unreachable`, `underOnly`), and a test on the test site's
+cards is red with round 2's picker (hover 30 of 54) and green now (`hovercheck-stretched-link-red-green.txt`).
+
+Two consequences you might reverse:
+- A plain click on a card's title now selects the element under the pointer (its picture, or on a Special card the
+  row laid over the link), and ⌘-click reaches the link.
+- An element lying wholly under a row that lets clicks through, at the same depth, has no pointer route in edit mode:
+  129 such elements on qq's catalog at 390 × 844. They are reached from Layers, or with Esc from a child.
 
 **34. ⌘-click selects the deepest element.** `studio/app/pick.js`; the same test as 32.
 
