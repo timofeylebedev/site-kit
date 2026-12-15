@@ -29,7 +29,8 @@ The loop, whatever arrives:
 5. **Close the thread**: `done <id> "<what changed>"` once it is made and checked, `resolve` when nothing changes.
 
 Every command runs in the site's folder, with or without a dev server (the ones that write go through a running one,
-so the board follows live; `--url` names one that is not on 5173). `npx site-kit studio --help` lists them all. The
+so the board follows live; they find a studio of this site on ports 5173–5178 themselves, and `--url
+http://localhost:<port>/`, or `SITE_KIT_STUDIO_URL` once, names one on another port). `npx site-kit studio --help` lists them all. The
 site's own rules (its CLAUDE.md) still hold: sizes from the scale, colours from the colours file, a branch and a PR for
 code.
 
@@ -37,7 +38,9 @@ code.
 
 1. `npx site-kit studio comments --open --claude`: what is waiting for you. `npx site-kit studio comments <id>` for
    one, with what the person saw when they wrote it (the frame, its size, its scroll, a held hover).
-2. `npx site-kit studio canvas pages`: the canvas as it is; `canvas ls <page>` for what is on a page.
+2. `npx site-kit studio canvas pages`: the canvas as it is (its last line says whether it went through the running
+   studio; if the person's studio is on a port outside 5173–5178, `export SITE_KIT_STUDIO_URL=http://localhost:<port>/`
+   first); `canvas ls <page>` for what is on a page.
 3. Read the guide for what arrived (the table above), do it with the commands, answer on the canvas or in the thread.
 4. Check what you made before you say so: `npx site-kit studio canvas shot <page>` for anything on the canvas (a
    picture of the page as the studio draws it), `npx site-kit studio shoot … --selector` for a page of the site.

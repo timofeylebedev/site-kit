@@ -180,7 +180,7 @@ export async function run(sub, args, cfg) {
     if (verb === "pages") {
       const list = await cv.pages();
       if (flags.json) { console.log(JSON.stringify(list, null, 2)); return 0; }
-      for (const p of list) console.log(`${p.id.padEnd(22)} ${String(p.count ?? "").padStart(3)} objects  ${p.name}${p.virtual ? "  (the site's page, not changed yet)" : p.site != null ? "  (the site's page)" : ""}${p.missing ? `  — ${p.missing}` : ""}`);
+      for (const p of list) console.log(`${p.id.padEnd(22)} ${String(p.count ?? "").padStart(3)} objects  ${p.name}${p.site != null ? `  /${p.site}` : ""}${p.virtual ? "  (the site's page, not changed yet)" : p.site != null ? "  (the site's page)" : ""}${p.missing ? `  — ${p.missing}` : ""}`);
       console.log(cv.where ? `(through the studio at ${cv.where})` : `(no dev server of this site is running: read from ${S.canvas}/)`);
       return 0;
     }

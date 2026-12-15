@@ -26,7 +26,7 @@ it used: «(through the studio at …)» or «(no dev server … read from …)�
 every option.
 
 ```sh
-npx site-kit studio canvas pages                                   # the pages: site-catalog, site-home, … and the person's own
+npx site-kit studio canvas pages                                   # the pages: site-catalog /catalog/, … (a site page with its path, for `frame`) and the person's own
 npx site-kit studio canvas ls site-catalog                         # what is on one: id, type, x, y, w, h, name
 npx site-kit studio canvas ls site-catalog --json                  # the same, every field
 ```
@@ -52,17 +52,21 @@ Types for `add`: `note` (`--text`, `--color` for its paper; it shows its text: t
 `--size`, `--color`), `rect`, `ellipse`, `polygon`, `star` (`--fill`, `--stroke`, `--sides`; a shape's `--name` is
 its layer name, as in Figma, and is not drawn: to label a box, use a note, or a text on it), `section` (a region; give objects `--parent <section id>`), `image` and `video` (`--src` a file
 or a path of the site), `free` (`--html <file>`, or `--html -` to read it from stdin), `element` (`--html`, `--page`:
-markup drawn by that page's CSS, as a loose element). Every type takes `--w --h`.
+markup drawn by that page's CSS, as a loose element). Every type takes `--w --h`. A line break in `--text` is a real
+newline (`--text $'Catalog\ncatalog/'` in bash). Fields for `set`: an arrow's `label`, `stroke`, `strokeWidth`,
+`head` (end, both, none), `from` / `to`; a note's `text`, `color`; any object's `x y w h name hidden`; `canvas ls
+<page> --json` shows every field an object has.
 
 **Sizes and colours.** Defaults: a note 240 × 160 on yellow paper, a text 360 × 40 at 24px, a rect 200 × 120,
 `--gap` 80 beside `--near` (40 by a comment's pin). The canvas's ground is dark (#161718): text and arrows are
 #e8e8ea by default, as the person's own tools draw them, and a colour you choose must read on that ground. An arrow's
-label is small mono type on the ground at the arrow's middle: keep it to a few words, and leave the boxes room
-(`--gap` 140 or more for a label).
+label is small mono type on the ground at the arrow's middle: keep it to a few words, and leave the boxes room for it,
+about 8 px a letter plus 60 (`--gap` 160 for a 12-letter label).
 
 **Look at what you made.** `npx site-kit studio canvas shot <page>` writes a picture of the page as the studio draws
-it, fitted, without the panels (`--out <file.png>`, `--w --h` for the window; it needs the studio running). Open the
-picture and check it reads before you tell the person it is there.
+it, fitted, without the panels, at twice the window's size (`--out <file.png>`, `--w --h` for the window, default
+1600 × 1000, `--dpr`; it needs the studio running). A long row fitted into 1600 gets small: give a wider window
+(`--w 2400 --h 800`). Open the picture and check it reads before you tell the person it is there.
 
 ## Where things go
 
