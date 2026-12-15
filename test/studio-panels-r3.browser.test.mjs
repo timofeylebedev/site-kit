@@ -157,6 +157,26 @@ describe("round 3's panels on the test site", { skip }, () => {
     await undoAll();
   });
 
+  test("the set beside a selected element draws its icons: the page's sprite comes with it", async () => {
+    await s.inFrame(HOME, (doc) => {
+      const NS = "http://www.w3.org/2000/svg";
+      const sp = doc.createElementNS(NS, "svg"); sp.id = "zz-sprite"; sp.setAttribute("style", "display:none");
+      sp.innerHTML = '<symbol id="zz-i" viewBox="0 0 10 10"><rect width="10" height="10"/></symbol>';
+      doc.body.prepend(sp);
+      const ic = doc.createElementNS(NS, "svg"); ic.setAttribute("class", "zz-icon"); ic.setAttribute("width", "10"); ic.setAttribute("height", "10");
+      ic.innerHTML = '<use href="#zz-i"/>';
+      doc.querySelector(".btn").appendChild(ic);
+    });
+    await s.page.evaluate(() => { const st = window.__studio, f = st.board.live().find((x) => x.page === "" && x.w === 1440); st.app.sel.set([[f, f.doc().querySelector(".btn")]]); });
+    const box = await s.page.waitForFunction(() => {
+      const d = document.querySelector(".dz-comp [data-spec] iframe")?.contentDocument, u = d?.querySelector("[data-sk-cell] .zz-icon use");
+      return u && JSON.stringify({ symbol: !!d.getElementById("zz-i"), w: u.getBBox().width });
+    }, null, { timeout: 15000 }).then((h) => h.jsonValue()).then(JSON.parse);
+    assert.deepEqual(box, { symbol: true, w: 10 }, "the icon is drawn from the page's sprite");
+    await s.inFrame(HOME, (doc) => { doc.getElementById("zz-sprite")?.remove(); doc.querySelector(".zz-icon")?.remove(); });
+    await s.page.evaluate(() => window.__studio.app.sel.clear());
+  });
+
   test("a data op (47): every card with the item follows at once, and taking it away puts the name back", async () => {
     const names = () => s.page.evaluate(() => window.__studio.board.live().filter((f) => f.page === "").map((f) => [...f.doc().querySelectorAll(".card__link")].map((a) => a.textContent.trim())));
     const before = await names();

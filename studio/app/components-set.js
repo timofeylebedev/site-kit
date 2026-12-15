@@ -88,6 +88,9 @@ export function specimenInto(doc, inst, { variants = [{ label: "", modifiers: []
   return grid;
 }
 
+/** an <svg> of symbols only (an icon sprite): what the page's <use> icons draw from */
+const isSprite = (n) => n.localName === "svg" && n.querySelector("symbol") && !n.querySelector(":scope > :not(symbol, defs)");
+
 /** the frame's styles as they are now: every sheet's rules (the prototype's changes made in the CSSOM included) */
 function stylesOf(doc) {
   let out = "";
@@ -115,6 +118,7 @@ export function specimenFrame(frame, el, spec, box) {
   const ready = new Promise((ok) => ifr.addEventListener("load", () => {
     if (dead) return ok(null);
     const d = ifr.contentDocument; if (!d) return ok(null);
+    for (const sp of doc.querySelectorAll("svg")) if (isSprite(sp)) d.body.appendChild(d.importNode(sp, true));   // the icons' symbols
     const grid = specimenInto(d, el, spec);                             // copies of the live element, adopted here
     // the frame is the page's screen (its vh holds the sizes): kinds whose row would run past it are left to the
     // Components view, never cut in half, never a blank box under what is shown (the first kind always stays)
@@ -167,7 +171,8 @@ export function renderSet(container, setId, { w = 1440, h = 900 } = {}) {
     // everything but the set goes: the page's own sections, its fixed bars
     const anchorEl = d.createElement("div"); anchorEl.setAttribute("style", NEUTRAL);
     if (keepShell.outer) anchorEl.appendChild(keepShell.outer); else anchorEl.appendChild(host);
-    for (const n of [...d.body.children]) if (n.tagName !== "SCRIPT" && n.tagName !== "STYLE") n.remove();
+    // (the page's icon sprite stays: the set's icons are <use> of its symbols)
+    for (const n of [...d.body.children]) if (n.tagName !== "SCRIPT" && n.tagName !== "STYLE" && !isSprite(n)) n.remove();
     d.body.appendChild(anchorEl);
     d.body.style.cssText += ";margin:0;min-height:0;overflow:hidden;";
     const grid = specimenInto(d, copy, { variants: variantsOf(comp), states: statesOfComp(comp), block: comp.name, width: instW });
