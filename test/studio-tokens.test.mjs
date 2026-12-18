@@ -70,7 +70,7 @@ function site() {
   const cfg = {
     root, name: "fixture", paths: { scale: "design/scale.json", styles: "src/styles" },
     colours: { file: "design/colors.json" }, css: { tokens: ["src/styles/base/tokens.gen.css"] },
-    studio: {},
+    studio: { prototype: "design/prototype", comments: "design/comments" },   // round 2's places, named (the default is design/studio: test/studio-canvas.test.mjs)
   };
   const S = settingsOf(cfg);
   // the site has built its tokens once, as `npm run tokens` would before dev

@@ -1,7 +1,7 @@
 // site-kit studio proto [--json]                         the prototype's ops (what is changed, not yet in the code)
 // site-kit studio proto remove <o-id> [<o-id> …]         take ops out of the prototype
 // site-kit studio proto clear                            throw the whole prototype away
-// site-kit studio style <page> '<selector>' 'prop=value' … [--all] [--component] [--label "…"]
+// site-kit studio style <page> '<selector>' 'prop=value' … [--all] [--state hover] [--component] [--label "…"]
 // site-kit studio token <role> <px at 320> <px at 1440>  ·  site-kit studio token <colour> <#hex>
 // site-kit studio text <page> '<selector>' "<text>"
 //
@@ -9,7 +9,8 @@
 // option: they go through the running dev server (its api/proto/ops), so the studio's undo journal has them and every
 // open frame shows them at once; with no dev server running, one is started for the command. A selector is resolved
 // to an anchor in the rendered page (the element's source and data item), so the change stays on its element when the
-// page is rebuilt or the element moves. `--all`: every element the selector matches; `--component`: the selector is a
+// page is rebuilt or the element moves. `--all`: every element the selector matches; `--state hover` (or a selector
+// ending in «:hover», «:focus-visible», «:active»): the change shows only in that state; `--component`: the selector is a
 // rule of the site's CSS and the change lands on that rule (every instance). A value that is one of the site's tokens
 // is recorded as that token; any other value is allowed and marked off the system.
 import { readFileSync, existsSync, statSync, readdirSync } from "node:fs";
@@ -17,11 +18,11 @@ import { join } from "node:path";
 import { settingsOf, SLUG } from "../settings.mjs";
 import { indexCss, locate } from "../cssindex.mjs";
 import { rolesOf, cssVarOf, ladderOf } from "../../scale/scale.js";
-import { findServer, startVite } from "../cli.mjs";
+import { findServer, startVite, studioUrls } from "../cli.mjs";
 
 const USAGE = `site-kit ${SLUG} proto [--json]                     the prototype's ops
 site-kit ${SLUG} proto remove <o-id> …              take ops out          site-kit ${SLUG} proto clear   all of it
-site-kit ${SLUG} style <page> '<selector>' 'prop=value' … [--all] [--component [--at '@media (--name)']] [--label "…"]
+site-kit ${SLUG} style <page> '<selector>' 'prop=value' … [--all] [--state hover] [--component [--at '@media (--name)']] [--label "…"]
 site-kit ${SLUG} token <role> <px at the narrowest> <px at the widest>   ·   site-kit ${SLUG} token <colour> <#hex>
 site-kit ${SLUG} text <page> '<selector>' "<text>"
   pages as in the adapter («catalog/», «/» for the home page); quote every prop=value (var(…) has parentheses);
@@ -33,6 +34,7 @@ function parse(args) {
     const a = args[i], m = /^--([a-z]+)(?:=(.*))?$/.exec(a);
     if (!m) { pos.push(a); continue; }
     if (["url", "label", "by"].includes(m[1])) opt[m[1]] = m[2] != null ? m[2] : args[++i];
+    else if (m[1] === "state") opt.state = m[2] != null ? m[2] : i + 1 < args.length ? args[++i] : true;   // bare: refused later
     else opt[m[1]] = true;
   }
   return { pos, opt };
@@ -84,7 +86,7 @@ function cssFiles(S) {
 
 async function server(cfg, opt) {
   let url = typeof opt.url === "string" ? opt.url.replace(/\/?$/, "/") : null, own = null;
-  if (!url) url = await findServer(["http://localhost:5173/", "http://localhost:5174/", "http://127.0.0.1:5173/"]);
+  if (!url) url = await findServer(studioUrls(cfg.root), cfg.root);
   if (!url) { own = await startVite(cfg.root); url = own.url; }
   return { url, close: async () => own && own.close() };
 }
@@ -127,6 +129,7 @@ export async function run(sub, args, cfg) {
       const [page, selector, ...words] = pos;
       if (page == null || !selector || !words.length) { console.error(USAGE); return 2; }
       const props = propsOf(S, words);
+      if (opt.component && opt.state != null) { console.error(`${SLUG} style: --state is for an element; for a component, name its rule in that state (--component '${selector}:${typeof opt.state === "string" ? opt.state.replace(/^:/, "") : "hover"}')`); return 2; }
       if (opt.component) {
         // the rule as written: outside any at-rule, or inside the ones `--at` names («@media (--mouse)»); a selector
         // written only inside one at-rule is taken there
@@ -136,7 +139,15 @@ export async function run(sub, args, cfg) {
         if (!hit || !hit.file) { console.error(`${SLUG} style: no rule «${selector}»${at.length ? ` in ${at.join(" › ")}` : ""} in the site's CSS (${(S.styles || []).join(", ")})${hits.length ? `; found in: ${hits.map((h) => `${h.file}:${h.line}${h.at.length ? " " + h.at.join(" › ") : ""}`).join(", ")} (name one with --at)` : ""}`); return 1; }
         ops = [{ kind: "style", scope: "component", rule: { selector: hit.selector, file: hit.file, line: hit.line, at: hit.at }, props, label: label || `${selector}: ${Object.keys(props).join(", ")} (component)` }];
       } else {
-        ops = [{ kind: "style", scope: "element", targets: [{ page: pageOf(S, page), selector, all: !!opt.all }], props, label: label || `${selector}: ${Object.entries(props).map(([p, v]) => `${p} → ${v.token || v.value}`).join(", ")}` }];
+        // --state hover: the change shows only in that state (and while a frame holds it, CONTRACTS.md §18)
+        const STATES = ["hover", "focus", "focus-visible", "focus-within", "active", "checked", "disabled"];   // the applier's
+        if (opt.state === true) { console.error(`${SLUG} style: --state needs one of: ${STATES.join(", ")}`); return 2; }
+        let state = typeof opt.state === "string" ? opt.state.replace(/^:/, "") : null, sel = selector;
+        const tail = new RegExp(`:(${STATES.join("|")})$`).exec(sel);
+        if (tail && state && state !== tail[1]) { console.error(`${SLUG} style: «${selector}» ends in :${tail[1]} but --state says ${state}: say one`); return 2; }
+        if (tail) { state = tail[1]; sel = sel.slice(0, tail.index); }
+        if (state != null && !STATES.includes(state)) { console.error(`${SLUG} style: no state «${state}»: one of ${STATES.join(", ")}`); return 2; }
+        ops = [{ kind: "style", scope: "element", targets: [{ page: pageOf(S, page), selector: sel, all: !!opt.all }], props, ...(state ? { state } : {}), label: label || `${sel}${state ? ":" + state : ""}: ${Object.entries(props).map(([p, v]) => `${p} → ${v.token || v.value}`).join(", ")}` }];
       }
     } else if (sub === "token") {
       const [name, a, b] = pos;

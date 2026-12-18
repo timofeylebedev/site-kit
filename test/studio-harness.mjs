@@ -26,6 +26,9 @@ import { createHash } from "node:crypto";
 import { execFile } from "node:child_process";
 import { createServer as netServer } from "node:net";
 
+// the studio lists the person's sites in ~/.site-kit (projects, CONTRACTS.md §20): never the tester's own home
+process.env.SITE_KIT_HOME ||= mkdtempSync(join(tmpdir(), "kit-home-"));
+
 export const on = process.env.SITE_KIT_BROWSER === "1";
 export const KIT = resolve(import.meta.dirname, "..");
 export const FIXTURE = join(KIT, "test/fixtures/studio-site");
@@ -138,13 +141,14 @@ const PIXEL = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQ
  *     viewport  the studio's window (default 1440 × 900)
  *     snaps     let the server take real pictures of sleeping frames (default false: a blank picture, no second browser)
  *     live      wait for the frames to go live (default true)
+ *     port      the dev server's port (default: a free one)
  * Returns the helpers below; `close()` stops everything and deletes the copy.
  */
-export async function openStudio({ files, viewport = { width: 1440, height: 900 }, snaps = false, live = true, site } = {}) {
+export async function openStudio({ files, viewport = { width: 1440, height: 900 }, snaps = false, live = true, site, canvas = false, port } = {}) {
   site = site || makeSite({ files });
   let dev = null, browser = null;
   try {
-    dev = await serveSite(site);
+    dev = await serveSite(site, { port });
     browser = await launchBrowser(site);
     const context = await browser.newContext({ viewport });
     const page = await context.newPage();
@@ -152,7 +156,7 @@ export async function openStudio({ files, viewport = { width: 1440, height: 900 
     page.on("pageerror", (e) => errors.push(`page error: ${e.message}`));
     page.on("console", (m) => { if (m.type() === "error" && !/Failed to load resource/.test(m.text())) errors.push(`console: ${m.text()}`); });
     if (!snaps) await page.route(/\/__studio\/api\/snap\b/, (r) => r.fulfill({ status: 200, contentType: "image/png", body: PIXEL }));
-    const s = helpers({ site, dev, browser, context, page, errors });
+    const s = helpers({ site, dev, browser, context, page, errors, canvas });
     s.before = fingerprint(site.root);
     await s.open();
     if (live) await s.waitLive();
@@ -165,13 +169,15 @@ export async function openStudio({ files, viewport = { width: 1440, height: 900 
   }
 }
 
-function helpers({ site, dev, browser, context, page, errors }) {
+function helpers({ site, dev, browser, context, page, errors, canvas }) {
   const s = {
     site, root: site.root, dev, url: dev.url, browser, context, page, errors, logs: dev.logs,
     studioUrl: dev.url.replace(/\/$/, "") + ROUTE,
 
-    /** open (or reopen) the studio and wait for its script to start */
-    async open(query = "") {
+    /** open (or reopen) the studio and wait for its script to start. Round 3: the studio opens a canvas page; round
+     *  2's tests see the board they were written for, the temporary board of the default board (`?board=default`,
+     *  CONTRACTS.md §13: never saved); openStudio({ canvas: true }) opens the canvas as a person does. */
+    async open(query = canvas ? "" : "?board=default") {
       await page.goto(s.studioUrl + query);
       await page.waitForFunction(() => window.__studio && window.__studio.board, null, { timeout: 20000 });
     },
@@ -373,6 +379,7 @@ function helpers({ site, dev, browser, context, page, errors }) {
 
 /** what the harness relies on in the studio's page: if one of these changes, change the helpers above */
 export const STUDIO_SURFACE = [
+  "the studio opened at ?board=default: round 2's board as a temporary canvas page (openStudio({ canvas: true }): the canvas)",
   "window.__studio.board: frames(), byId(id), view { k, tx, ty }, apply(), zoomToFrames(frames)",
   "a frame: id ('board:<page>:<w>x<h>'), page, w, h, kind ('board' | 'scrub'), state ('live'), hidden, wantLive, el, hit (the overlay), doc(), win()",
   "window.__studio.app.sel { items: [{ frame, el }], primary } (round 2), else app.selection { frame, el } (round 1)",

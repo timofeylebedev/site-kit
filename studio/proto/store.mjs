@@ -10,11 +10,12 @@
 //     forPage(page) → ops that a page's applier needs (its element, text and structure ops; every component op)
 //     tokenOps() → the token ops, in order
 //   }
-// `record(label, [{ file, before, after }])` is the server's undo journal (server.mjs); the CLI passes none.
+// `record(label, [{ file, before, after }], { by })` is the server's undo journal (server.mjs); the CLI passes none.
 import { readFileSync, writeFileSync, existsSync, mkdirSync, renameSync } from "node:fs";
 import { resolve, dirname, join } from "node:path";
 import { randomBytes } from "node:crypto";
 import { forPage } from "./ops.js";
+import { dataFiles } from "../data.mjs";
 
 export const EMPTY = { version: 1, ops: [] };
 
@@ -29,7 +30,7 @@ export function format(proto) {
 
 export { pagesOf } from "./ops.js";
 
-const KINDS = new Set(["style", "structure", "text"]);
+const KINDS = new Set(["style", "structure", "text", "data"]);
 const SCOPES = new Set(["element", "component", "token"]);
 const STRUCT = new Set(["duplicate", "move", "delete", "insert"]);
 
@@ -56,6 +57,14 @@ export function invalid(op) {
     if (op.op === "insert" && typeof op.html !== "string") return "insert needs html";
   }
   if (op.kind === "text" && (!op.target || typeof op.text !== "string")) return "a text change needs a target and the text";
+  // a data cell (comment 47): the generated file and the field, the text it had and the new one
+  if (op.kind === "data") {
+    for (const k of ["file", "field", "from", "value"]) if (typeof op[k] !== "string") return `a data change needs ${k} (text)`;
+    if (!/^[\w@.-][\w@./-]*$/.test(op.file) || op.file.split("/").includes("..")) return "a data change's file is a relative path of the site";
+    for (const k of ["table", "ik"]) if (op[k] != null && typeof op[k] !== "string") return `a data change's ${k} is text`;
+    if (op.key != null && (typeof op.key !== "object" || typeof op.key.field !== "string")) return "a data change's key is { field, value }";
+  }
+  if (op.state != null && !(typeof op.state === "string" && /^[a-z][a-z-]{0,30}$/.test(op.state))) return "a state is a word (hover, focus, …)";
   return null;
 }
 
@@ -65,13 +74,13 @@ export function createStore(S, { record = null } = {}) {
   const text = () => (existsSync(abs) ? readFileSync(abs, "utf8") : format(EMPTY));
   const read = () => { try { const p = JSON.parse(text()); return { version: p.version || 1, ops: Array.isArray(p.ops) ? p.ops : [] }; } catch (e) { throw new Error(`${rel} is not readable JSON: ${e.message}`); } };
   /** write atomically (the dev server's watcher never reads half a file) and record the step */
-  const save = (proto, label) => {
-    const before = text(), after = format(proto);
+  const save = (proto, label, by = "studio") => {
+    const existed = existsSync(abs), before = text(), after = format(proto);
     if (before === after) return false;
     mkdirSync(dirname(abs), { recursive: true });
     const tmp = abs + "." + process.pid + ".tmp";
     writeFileSync(tmp, after); renameSync(tmp, abs);
-    if (record) record(label, [{ file: rel, before, after }]);
+    if (record) record(label, [{ file: rel, before: existed ? before : null, after }], { by });
     return true;
   };
   return {
@@ -79,6 +88,8 @@ export function createStore(S, { record = null } = {}) {
     add(ops, label, { by = "studio" } = {}) {
       const list = [].concat(ops);
       for (const op of list) { const why = invalid(op); if (why) return { ok: false, message: why }; }
+      // a data change only ever names one of the site's data files (never package.json or the system's own files)
+      if (list.some((op) => op.kind === "data")) { const files = dataFiles(S); const bad = list.find((op) => op.kind === "data" && !files.includes(op.file)); if (bad) return { ok: false, message: `${bad.file} is not a data file of the site` }; }
       const p = read(), at = new Date().toISOString();
       // an id the page chose (it applied the op in its frames before the server answered) is kept when it is new
       const ok = (id) => typeof id === "string" && /^o-[\w-]{4,40}$/.test(id) && !p.ops.some((x) => x.id === id);
@@ -89,7 +100,7 @@ export function createStore(S, { record = null } = {}) {
       const again = new Set(added.map(tokenKey).filter(Boolean));
       if (again.size) p.ops = p.ops.filter((o) => !again.has(tokenKey(o)));
       p.ops.push(...added);
-      save(p, label || added[0].label || "Edit");
+      save(p, label || added[0].label || "Edit", by);
       return { ok: true, ops: added };
     },
     remove(ids, label) {

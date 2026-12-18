@@ -70,7 +70,7 @@ function site() {
 }
 const sha = (root) => ["design/scale.json", "design/colors.json", "src/tokens.gen.css"].map((f) => createHash("sha256").update(readFileSync(join(root, f))).digest("hex")).join(" ");
 const until = async (fn, ms = 15000) => { const t0 = Date.now(); while (!fn()) { if (Date.now() - t0 > ms) throw new Error("timed out: " + fn); await new Promise((ok) => setTimeout(ok, 50)); } };
-const ops = (root) => { const p = join(root, "design/prototype/prototype.json"); return existsSync(p) ? JSON.parse(readFileSync(p, "utf8")).ops : []; };
+const ops = (root) => { const p = join(root, "design/studio/prototype.json"); return existsSync(p) ? JSON.parse(readFileSync(p, "utf8")).ops : []; };
 
 test("the Tokens view: a role and a colour into the prototype, refusals in their rows, undo", { skip: !on && "set SITE_KIT_BROWSER=1", timeout: 120000 }, async () => {
   const root = site(), before = sha(root);

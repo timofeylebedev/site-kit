@@ -12,7 +12,7 @@
 //
 // window.__skProto = { apply(payload), preview(spec), endPreview(), applied(), payload() } — the studio calls these in
 // its frames for instant feedback while a value is scrubbed, before the server has written anything.
-/* global ATTR, find, anchorOf, stampPlaces */
+/* global ATTR, find, anchorOf, stampPlaces, looseStart */
 (function () {
   if (window.__skProto) return;
   const doc = document;
@@ -27,6 +27,7 @@
 
   // ── what is applied now ──
   let applied = [];                         // [{ id, sig, undo }] structure and text ops, in order
+  let dataUndo = null;                      // the data ops' undo (applier-data.js)
   let compUndo = [];                        // component patches: [{ rule, prop, value, priority }] as they were
   let previewSpec = null;
   // what an op does, not when or by whom: the server adds `at` and `by` to an op the studio applied a moment before, and
@@ -85,6 +86,7 @@
   }
 
   // ── styles ──
+  const PSEUDO = new Set(["hover", "focus", "focus-visible", "focus-within", "active", "checked", "disabled"]);
   const decl = (props) => Object.entries(props || {}).map(([p, v]) => `${p}: ${v.value} !important;`).join(" ");
   function styleElements(ops) {
     for (const el of doc.querySelectorAll(`[${ATTR.style}]`)) el.removeAttribute(ATTR.style);
@@ -93,7 +95,11 @@
       if (op.kind !== "style" || op.scope !== "element") continue;
       let hit = 0;
       for (const a of op.targets || []) { const el = find(doc, a); if (el) { el.setAttribute(ATTR.style, ((el.getAttribute(ATTR.style) || "") + " " + op.id).trim()); hit++; } }
-      if (hit) css.push(`[${ATTR.style}~="${op.id}"] { ${decl(op.props)} }`);
+      if (!hit) continue;
+      // a change in a state (CONTRACTS.md §18): shown while the frame holds the state, and on the real state too
+      const st = typeof op.state === "string" && /^[a-z][a-z-]{0,30}$/.test(op.state) ? op.state : null;
+      const sel = `[${ATTR.style}~="${op.id}"]`;
+      css.push(st ? `${sel}[data-sk-hold~="${st}"]${PSEUDO.has(st) ? `, ${sel}:${st}` : ""} { ${decl(op.props)} }` : `${sel} { ${decl(op.props)} }`);
     }
     return css.join("\n");
   }
@@ -163,13 +169,42 @@
     for (let i = applied.length - 1; i >= same; i--) { try { applied[i].undo && applied[i].undo(); } catch {} }
     applied = applied.slice(0, same);
     for (const op of struct.slice(same)) applied.push({ id: op.id, sig: sigOf(op), undo: applyOne(op) });
+    // a data cell changed (comment 47): every text of that item on the page, after the structure (applier-data.js)
+    try { if (dataUndo) dataUndo(); } catch {}
+    dataUndo = null;
+    const data = ops.filter((o) => o.kind === "data");
+    if (data.length && typeof applyData === "function") { try { dataUndo = applyData(doc, data); } catch (e) { console.warn("studio: a data change could not be applied", e); } }
     sheetEl("data-sk-proto").textContent = styleElements(ops);
     restore(previewUndo); previewUndo = [];                              // the preview's text sits on top: off first, on again below
     const missing = styleComponents(ops);
     sheetEl("data-sk-tokens").textContent = payload.tokensCss || "";
+    moveSteps();
     if (previewSpec) preview(previewSpec);
     return { applied: ops.length, missed: applied.filter((a) => !a.undo).map((a) => a.id), missingRules: missing };
   }
+
+  // a layout step the prototype moved (a step op: the page has the width written in, so no declaration changes):
+  // the page's own container rules of that width put back with the new one (applier-media.js); undone first, so an
+  // op that goes takes its rules back with it
+  let stepsUndo = null, stepsKey = "";
+  function moveSteps(force) {
+    const steps = typeof stepsOfMedia === "function" ? stepsOfMedia(payload.tokensMedia) : {};
+    const key = JSON.stringify(steps);
+    if (key === stepsKey && !force) return;
+    try { if (stepsUndo) stepsUndo(); } catch {}
+    stepsUndo = null; stepsKey = key;
+    if (Object.keys(steps).length && typeof moveRules === "function") { try { stepsUndo = moveRules(doc.styleSheets, { steps }); } catch (e) { console.warn("studio: a moved step could not be shown", e); } }
+  }
+  // the page's stylesheets may come after the first apply (a module's <style>, a <link> still loading): moved again then
+  let stepsSoon = 0;
+  const stepsAgain = () => { if (stepsKey === "{}" || stepsKey === "") return; clearTimeout(stepsSoon); stepsSoon = setTimeout(() => moveSteps(true), 30); };
+  try {
+    new MutationObserver((list) => { for (const m of list) for (const n of m.addedNodes) {
+      if (n.nodeName === "LINK") n.addEventListener("load", stepsAgain, { once: true });
+      if ((n.nodeName === "STYLE" || n.nodeName === "LINK") && !Object.keys(n.dataset || {}).some((k) => k.startsWith("sk"))) stepsAgain();
+    } }).observe(doc.head, { childList: true });
+    window.addEventListener("load", stepsAgain);
+  } catch {}
 
   // ── preview: values shown while scrubbing, never saved; { ops: [element or component style ops], vars: { "--x": "12px" } } ──
   let previewUndo = [], previewVars = [];
@@ -198,9 +233,23 @@
     if (!keepSpec) previewSpec = null;
   }
 
-  window.__skProto = { apply, preview, endPreview: () => endPreview(false), applied: () => applied.map((a) => ({ id: a.id, ok: !!a.undo })), payload: () => payload, anchorOf, find };
+  // ── a state held in the frame while it is edited (CONTRACTS.md §18): hold(anchor, "hover"), hold(null) lets go ──
+  let release = null;
+  function hold(anchor, state) {
+    try { if (release) release(); } catch {}
+    release = null;
+    if (!anchor || !state || typeof holdState !== "function") return false;
+    const el = anchor.nodeType === 1 ? anchor : find(doc, anchor);
+    if (!el) return false;
+    release = holdState(doc, el, state);
+    return true;
+  }
+  window.__skProto = { apply, preview, endPreview: () => endPreview(false), applied: () => applied.map((a) => ({ id: a.id, ok: !!a.undo })), payload: () => payload, anchorOf, find, hold };
   const result = apply();
   if (result.missed && result.missed.length) console.warn(`studio: ${result.missed.length} change(s) of the prototype found no element here`, result.missed);
+  // a loose element (§15): the page as it is, then its one element alone in the frame (applier-loose.js)
+  const looseId = params.get("sk-loose");
+  if (looseId && typeof looseStart === "function") looseStart(doc, window, looseId, ROUTE).catch((e) => console.warn("studio: the loose element could not be shown", e));
 
   // ── live: Vite's socket says the prototype changed, or a stylesheet was swapped (component patches go again) ──
   let fetching = 0;
@@ -217,6 +266,6 @@
   import("/@vite/client").then(({ createHotContext }) => {
     const hot = createHotContext("/__site-kit-proto");
     hot.on("site-kit:proto", (data) => { if (!data || data.gen !== payload.gen) refetch(); });
-    hot.on("vite:afterUpdate", () => { restore(previewUndo); previewUndo = []; styleComponents((payload.ops || []).filter((o) => !skip.has(o.id))); if (previewSpec) preview(previewSpec); });
+    hot.on("vite:afterUpdate", () => { restore(previewUndo); previewUndo = []; styleComponents((payload.ops || []).filter((o) => !skip.has(o.id))); stepsUndo = null; moveSteps(true); if (previewSpec) preview(previewSpec); });
   }).catch(() => {});
 })();

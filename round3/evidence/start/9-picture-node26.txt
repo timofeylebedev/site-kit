@@ -1,0 +1,2 @@
+$ curl 'http://localhost:5173/__studio/api/snap?page=catalog/&w=1440&h=900'   (19:09:30, Node 26, the studio not restarted)
+200 image/jpeg 26796 bytes 1.245611s

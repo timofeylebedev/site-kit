@@ -1,7 +1,10 @@
-// Comments on the canvas (CONTRACTS.md §7, §8): C arms the tool, a click on an element or a spot of a frame opens a
-// small composer there, and the comment is pinned to that element (its anchor) in every live frame of its page. A
-// click on a pin opens its thread: the answers (Tim's and Claude's), a reply box, Resolve or Reopen and «For Claude».
-// The Comments panel on the left lists them by page. The files are design/comments/<id>.json (studio/comments.mjs);
+// Comments on the canvas (CONTRACTS.md §7, §8, §16): C arms the tool, a click on an element or a spot of a frame opens
+// a small composer there, and the comment is pinned beside that element (its anchor) in every live frame of its page,
+// never over it (comment 3); a click on the empty canvas pins it to that spot of the canvas page, a click on a frame's
+// label to the frame (`where`). Each remembers what the person saw (`context`, comment 37: the frame, its address and
+// size, the mode, the scroll, a held state, the zoom) and opening it from the panel shows that again. A click on a pin
+// opens its thread: the answers (Tim's and Claude's), a reply box, Resolve or Reopen and «For Claude»; Claude's last
+// answer shows as a card beside its pin. The Comments panel is a tab of the right panel (comment 1), listed by page. The files are design/studio/comments/<id>.json (studio/comments.mjs);
 // an agent answers through the CLI, the server's watcher says so ({ type: "comments" }), and the page reads them again,
 // so an answer shows here without a reload.
 import { app, api, on, toast, store, esc } from "./state.js";
@@ -24,7 +27,21 @@ const gone = new Map();           // id → true: its element is in none of the 
 const upgraded = new Set();       // comments whose CSS path was turned into a full anchor
 const docs = new WeakSet();       // frame documents whose scroll redraws the pins
 
-const pageTitle = (p) => String(p).startsWith("draft:") ? p.slice(6) : (app.state.pages.find((x) => x.path === p) || {}).title || "/" + p;
+const pageTitle = (p) => String(p).startsWith("draft:") ? p.slice(6) : String(p).startsWith("canvas:") ? "Canvas" : (app.state.pages.find((x) => x.path === p) || {}).title || "/" + p;
+let holdNow = null;               // the state the Design tab holds now ({ anchor, state, frame }): a comment remembers it
+let restored = null;              // a state held again to show a comment as it was seen: { win } (let go with its thread)
+let homes = new Map();            // comment id → the frame id where Claude's answer card shows (one frame, not all)
+/** the canvas page open now (the canvas's; round 2's board is one page, "board") */
+const canvasId = () => { try { const p = app.canvas?.page?.(); return (typeof p === "string" ? p : p?.id) || "board"; } catch { return "board"; } };
+const zoomNow = () => app.board?.view?.k || 1;
+/** a point of the screen on the canvas (world coordinates) */
+function toWorld(cx, cy) {
+  if (app.canvas?.toCanvas) return app.canvas.toCanvas(cx, cy);
+  const r = app.board.canvas.getBoundingClientRect(), v = app.board.view;
+  return { x: (cx - r.left - v.tx) / v.k, y: (cy - r.top - v.ty) / v.k };
+}
+/** the pin's size in a frame's (or the world's) own pixels: 24 on the screen, at most 64 (comments.css) */
+const pinSize = () => Math.min(24 / zoomNow(), 64);
 const numOf = (c) => list.indexOf(c) + 1;
 const byId = (id) => list.find((c) => c.id === id);
 // resolved is put away; done (Claude made the change) stays in view, with its ✓, until Tim resolves it
@@ -84,14 +101,13 @@ function placeIn(c, f) {
   const doc = f.doc(), win = f.win();
   if (!doc || !win) return null;
   const p = c.point;
+  if (c.where) return null;                                              // on the canvas or an object: drawCanvas
   if (c.anchor) {
     const el = find(doc, c.anchor);
     if (el) {
       const r = el.getBoundingClientRect();
       if (!r.width && !r.height) return { el, hidden: true };            // not shown at this screen
-      const x = r.left + (p && p.dx != null ? clamp(p.dx, 0, r.width) : Math.min(8, r.width / 2));
-      const y = r.top + (p && p.dy != null ? clamp(p.dy, 0, r.height) : Math.min(8, r.height / 2));
-      return { x, y, el };
+      return { ...beside(r, win, stackOf(c, f, el)), el };
     }
   }
   // a spot, or an element that is gone: the page's own point keeps the pin where it was, in the frames of the screen
@@ -104,9 +120,51 @@ function placeIn(c, f) {
   return { gone: true };
 }
 
+/** where a pin goes beside its element's box (comment 3: never over it): right of its top right corner, else left of
+ *  its top left one, else above or below its right end, and only when none fits in the frame, inside its corner. Pins
+ *  of one element stack. x, y: the pin's bottom left (comments.css lifts it by its height) */
+function beside(r, win, i = 0) {
+  const s = pinSize(), gap = s / 4, step = s + s / 8;
+  const W = win.innerWidth, H = Math.max(win.innerHeight, win.document.documentElement.scrollHeight - win.scrollY);
+  if (r.right + gap + s <= W) return { x: r.right + gap, y: r.top + s + i * step, side: "right" };
+  if (r.left - gap - s >= 0) return { x: r.left - gap - s, y: r.top + s + i * step, side: "left" };
+  const x = Math.max(r.left, r.right - s - i * step);
+  if (r.top - gap - s >= -win.scrollY) return { x, y: r.top - gap, side: "above" };
+  if (r.bottom + gap + s <= H) return { x, y: r.bottom + gap + s, side: "below" };
+  return { x: r.right - s - gap - i * step, y: r.top + s + gap, side: "inside" };
+}
+/** the place of a comment among those on the same element in this frame (they stack beside it) */
+function stackOf(c, f, el) {
+  const doc = f.doc();
+  const same = list.filter((x) => x.page === c.page && x.anchor && !x.where && shownOnBoard(x) && (x === c || find(doc, x.anchor) === el));
+  return Math.max(0, same.indexOf(c));
+}
+/** Claude's last answer, while it is the last word on an open comment and its thread is not open */
+const claudeSaid = (c) => { const e = c.thread.at(-1); return !closed(c) && e?.by === "Claude" && thread?.id !== c.id ? e : null; };
+/** a card beside a pin with Claude's answer (CONTRACTS.md §16); one per comment, in its home frame */
+function noteFor(layer, c, x, y, keep) {
+  const e = claudeSaid(c);
+  let n = keep.get(c.id);
+  if (!e) return;
+  if (n) keep.delete(c.id);
+  else {
+    n = document.createElement("button");
+    n.type = "button"; n.className = "cnote"; n.dataset.for = c.id;
+    n.addEventListener("pointerdown", (ev) => { ev.stopPropagation(); ev.preventDefault(); });
+    n.addEventListener("click", (ev) => { ev.stopPropagation(); openThread(c.id, null); });
+    layer.appendChild(n);
+  }
+  const txt = e.text.replace(/\s+/g, " ").trim();
+  const html = `<b>Claude</b> ${esc(txt.length > 140 ? txt.slice(0, 140) + "…" : txt)}${e.ops?.length ? `<span class="cnote__ops">${e.ops.length} change${e.ops.length > 1 ? "s" : ""} in the prototype</span>` : ""}`;
+  if (n.dataset.html !== html) { n.innerHTML = html; n.dataset.html = html; }
+  const s = pinSize();
+  n.style.left = x + s + s / 4 + "px"; n.style.top = y - s + "px";
+}
+
 function drawFrame(f) {
   // pins are kept and moved, never redrawn: a pin replaced between a press and its release would lose the click
   const old = new Map([...f.hl.querySelectorAll(".cpin:not(.is-new)")].map((n) => [n.dataset.id, n]));
+  const notes = new Map([...f.hl.querySelectorAll(".cnote")].map((n) => [n.dataset.for, n]));
   const seen = {};
   if (f.state === "live") {
     const page = app.board.pageKey(f);
@@ -131,13 +189,65 @@ function drawFrame(f) {
       const left = at.x + "px", top = at.y + "px";
       if (pin.style.left !== left) pin.style.left = left;
       if (pin.style.top !== top) pin.style.top = top;
+      pin.dataset.side = at.side || "";
+      if (homes.get(c.id) === f.id) noteFor(f.hl, c, at.x, at.y, notes);
       const label = c.status === "done" ? "✓" : String(numOf(c));
       if (pin.textContent !== label) pin.textContent = label;
       pin.title = `#${numOf(c)} ${c.thread[0]?.text.slice(0, 80) || ""}${at.gone ? " (its element is not on the page)" : ""}`;
     }
   }
   for (const n of old.values()) n.remove();
+  for (const n of notes.values()) n.remove();
   return seen;
+}
+
+/** the comments on the canvas itself (`where`): a spot of the open canvas page, or a point on an object */
+function placeOnCanvas(c) {
+  const w = c.where; if (!w) return null;
+  if (w.canvas != null) return w.canvas === canvasId() ? { x: w.x, y: w.y } : null;
+  const f = app.board.byId?.(w.object);
+  if (f?.el) return { x: (f.x ?? f.el.offsetLeft) + w.dx, y: (f.y ?? f.el.offsetTop) + w.dy };
+  const o = app.canvas?.byId?.(w.object);
+  return o && Number.isFinite(o.x) ? { x: o.x + w.dx, y: o.y + w.dy } : null;
+}
+function drawCanvas() {
+  const layer = app.board?.world; if (!layer) return;
+  const old = new Map([...layer.querySelectorAll(":scope > .cpin.is-canvas:not(.is-new)")].map((n) => [n.dataset.id, n]));
+  const notes = new Map([...layer.querySelectorAll(":scope > .cnote")].map((n) => [n.dataset.for, n]));
+  for (const c of list) {
+    if (!c.where || !shownOnBoard(c)) continue;
+    const at = placeOnCanvas(c); if (!at) continue;
+    let pin = old.get(c.id);
+    if (pin) old.delete(c.id);
+    else {
+      pin = document.createElement("button");
+      pin.type = "button"; pin.dataset.id = c.id;
+      pin.addEventListener("pointerdown", (e) => { e.stopPropagation(); e.preventDefault(); });
+      pin.addEventListener("click", (e) => { e.stopPropagation(); openThread(c.id, null); });
+      layer.appendChild(pin);
+    }
+    const cls = `cpin is-canvas is-${stateOf(c)}${thread?.id === c.id ? " is-open" : ""}`;
+    if (pin.className !== cls) pin.className = cls;
+    pin.style.left = at.x + "px"; pin.style.top = at.y + "px";
+    const label = c.status === "done" ? "✓" : String(numOf(c));
+    if (pin.textContent !== label) pin.textContent = label;
+    pin.title = `#${numOf(c)} ${c.thread[0]?.text.slice(0, 80) || ""}`;
+    noteFor(layer, c, at.x, at.y, notes);
+  }
+  for (const n of old.values()) n.remove();
+  for (const n of notes.values()) n.remove();
+}
+/** the one frame where a comment's answer card shows: the frame it was written in, else one of its size, else the first */
+function homesNow() {
+  const live = app.board.frames().filter((f) => f.state === "live" && !f.hidden);
+  const out = new Map();
+  for (const c of list) {
+    if (c.where || !claudeSaid(c)) continue;
+    const mine = live.filter((f) => app.board.pageKey(f) === c.page);
+    const f = mine.find((x) => x.id === c.context?.frame) || mine.find((x) => c.frame && x.w === c.frame.w && x.h === c.frame.h) || mine[0];
+    if (f) out.set(c.id, f.id);
+  }
+  return out;
 }
 /** a comment the CLI pinned by a CSS path: once the studio finds its element, the full anchor is stored */
 async function upgrade(c, el, page) {
@@ -150,6 +260,8 @@ async function upgrade(c, el, page) {
 
 function drawPins() {
   const seen = new Map();
+  homes = homesNow();
+  drawCanvas();
   for (const f of app.board.frames()) {
     const s = drawFrame(f);
     for (const [id, ok] of Object.entries(s)) seen.set(id, seen.get(id) || ok);
@@ -175,6 +287,7 @@ function arm(on = !armed) {
   if (on && app.mode !== "edit") { toast("Comments are placed in edit mode: press E, then C", { ms: 2400 }); return; }
   armed = on;
   document.body.classList.toggle("sk-commenting", armed);
+  if (armed && shell.currentRight?.() !== "comments") shell.showRight("comments");     // as in Figma: the comments beside
   if (!armed) closeComposer();
   drawButton();
 }
@@ -196,20 +309,48 @@ function claim({ frame, el, e, x, y }) {
       point = { ...point, dx: x - r.left, dy: y - r.top };
     }
   }
-  openComposer({ frame, page, anchor, point, about, cx: e.clientX, cy: e.clientY, fx: x, fy: y });
+  let path = page;
+  try { path = win ? win.location.pathname + win.location.search : page; } catch {}
+  const state = holdNow && holdNow.anchor && (!holdNow.frame || holdNow.frame === frame.id) ? { anchor: holdNow.anchor, state: holdNow.state } : undefined;
+  const context = { frame: frame.id, page, path, w: frame.w, h: frame.h, mode: app.mode === "live" ? "live" : "edit", scroll: { x: sx, y: sy }, state, zoom: zoomNow() };
+  // the pin of the composer where the comment's own pin will be: beside its element
+  let fx = x, fy = y;
+  if (anchor && el && win) { const b = beside(el.getBoundingClientRect(), win, list.filter((c) => c.anchor && !c.where && c.page === page && find(frame.doc(), c.anchor) === el && shownOnBoard(c)).length); fx = b.x; fy = b.y; }
+  openComposer({ frame, page, anchor, point, about, context, cx: e.clientX, cy: e.clientY, fx, fy });
   return true;
+}
+/** C, then a click on the empty canvas: a spot of the canvas page; on a frame's label: a point on that frame */
+function claimCanvas({ e }) {
+  if (!armed) return false;
+  if (composer) closeComposer();
+  const at = toWorld(e.clientX, e.clientY), id = canvasId();
+  openComposer({ frame: null, layer: app.board.world, page: `canvas:${id}`, anchor: null, point: null, where: { canvas: id, x: at.x, y: at.y },
+    context: { page: `canvas:${id}`, mode: app.mode === "live" ? "live" : "edit", zoom: zoomNow() }, cx: e.clientX, cy: e.clientY, fx: at.x, fy: at.y, what: "a spot on the canvas" });
+  return true;
+}
+function claimLabel(e) {
+  if (!armed || e.button !== 0) return;
+  const lab = e.target.closest?.(".lab"); if (!lab) return;
+  const f = app.board.frames().find((x) => x.lab === lab); if (!f) return;
+  e.stopPropagation(); e.preventDefault(); e.__skComment = true;   // (the closer below lets this press be)
+  if (composer) closeComposer();
+  const at = toWorld(e.clientX, e.clientY);
+  const fx0 = f.x ?? f.el.offsetLeft, fy0 = f.y ?? f.el.offsetTop;
+  const page = app.board.pageKey(f);
+  openComposer({ frame: null, layer: app.board.world, page, anchor: null, point: null, where: { object: f.id, dx: at.x - fx0, dy: at.y - fy0 },
+    context: { frame: f.id, page, w: f.w, h: f.h, mode: app.mode === "live" ? "live" : "edit", zoom: zoomNow() }, cx: e.clientX, cy: e.clientY, fx: at.x, fy: at.y, what: `the frame ${f.w}×${f.h}` });
 }
 
 function openComposer(o) {
   const pin = document.createElement("div");
   pin.className = "cpin is-new";
   pin.style.left = o.fx + "px"; pin.style.top = o.fy + "px";
-  o.frame.hl.appendChild(pin);
+  (o.layer || o.frame.hl).appendChild(pin);
   const el = document.createElement("div");
   el.className = "cpop ccompose";
   el.setAttribute("role", "dialog"); el.setAttribute("aria-label", "New comment");
   const forClaude = store.get("comments:for-claude", false);
-  el.innerHTML = `<div class="cpop__where">${esc(pageTitle(o.page))} · ${o.anchor ? esc(o.about?.name || o.anchor.tag) : "a spot on the page"}</div>
+  el.innerHTML = `<div class="cpop__where">${esc(pageTitle(o.page))} · ${o.anchor ? esc(o.about?.name || o.anchor.tag) : esc(o.what || "a spot on the page")}${o.context?.state ? ` · ${esc(o.context.state.state)}` : ""}</div>
     <textarea class="cpop__text" rows="2" placeholder="Add a comment" aria-label="Comment"></textarea>
     <div class="cpop__row"><label class="cpop__claude"><input type="checkbox"${forClaude ? " checked" : ""}> For Claude</label>
     <span class="cpop__hint"><kbd>↵</kbd> send · <kbd>⇧↵</kbd> new line</span>
@@ -223,7 +364,7 @@ function openComposer(o) {
     const text = ta.value.trim();
     if (!text) return;
     send.disabled = true; ta.disabled = true;
-    const res = await api("comments", { page: o.page, anchor: o.anchor, point: o.point, frame: { w: o.frame.w, h: o.frame.h }, text, by: "Tim", forClaude: box.checked });
+    const res = await api("comments", { page: o.page, anchor: o.anchor, point: o.point, frame: o.frame ? { w: o.frame.w, h: o.frame.h } : null, where: o.where, context: o.context, text, by: "Tim", forClaude: box.checked });
     const c = took(res);
     if (!c) { send.disabled = false; ta.disabled = false; return; }
     closeComposer();
@@ -255,6 +396,8 @@ function place(el, x, y) {
 // ── a thread ──
 function pinOf(id, frameId) {
   const all = app.board.frames().filter((f) => f.state === "live").map((f) => [f, f.hl.querySelector(`.cpin[data-id="${CSS.escape(id)}"]`)]).filter(([, p]) => p);
+  const onCanvas = app.board.world?.querySelector(`:scope > .cpin[data-id="${CSS.escape(id)}"]`);
+  if (onCanvas) all.unshift([{ id: null }, onCanvas]);
   const canvas = app.board.canvas.getBoundingClientRect();
   const inView = ([, p]) => { const r = p.getBoundingClientRect(); return r.right > canvas.left && r.left < canvas.right && r.bottom > canvas.top && r.top < canvas.bottom; };
   return (all.find(([f, p]) => f.id === frameId && inView([f, p])) || all.find(inView) || [])[1] || null;
@@ -266,7 +409,9 @@ function openThread(id, frame) {
   drawThread({ focus: true });
   drawPanel();
 }
+function letGo() { if (restored) { try { restored.win.__skProto?.hold?.(null); } catch {} restored = null; } }
 function closeThread() {
+  letGo();
   if (!thread) return;
   thread.el?.remove(); thread = null;
   drawPins(); drawPanel();
@@ -329,7 +474,7 @@ async function reply() {
   ta.disabled = true;
   const r = await api("comments/reply", { id: c.id, text, by: "Tim" });
   ta.disabled = false;
-  if (took(r)) { $(".cpop__text", thread.el).value = ""; $("[data-act=reply]", thread.el).disabled = true; $(".cpop__text", thread.el).focus(); }
+  if (took(r) && thread?.el) { $(".cpop__text", thread.el).value = ""; $("[data-act=reply]", thread.el).disabled = true; $(".cpop__text", thread.el).focus(); }
 }
 function positionThread() {
   if (!thread?.el) return;
@@ -344,19 +489,38 @@ async function focusComment(id) {
   const c = byId(id); if (!c) return;
   const b = app.board;
   if (shell.currentView() !== "board") shell.showView("board");
+  letGo();
+  if (c.where) {                                             // on the canvas: that canvas page, the spot in the middle
+    if (c.where.canvas != null && c.where.canvas !== canvasId() && app.canvas?.open) { await app.canvas.open(c.where.canvas); await sleep(60); }
+    const at = placeOnCanvas(c);
+    if (!at) { toast("This comment's place is not on the open canvas page", { ms: 3000 }); return; }
+    const r = b.canvas.getBoundingClientRect(), k = c.context?.zoom || b.view.k;
+    b.view.k = k; b.view.tx = r.width / 2 - at.x * k; b.view.ty = r.height / 2 - at.y * k;
+    b.apply();
+    await sleep(30);
+    openThread(c.id, null);
+    return;
+  }
   const frames = b.frames().filter((f) => !f.hidden && (b.pageKey(f) === c.page || f.page === c.page));
   if (!frames.length) { toast(`«${pageTitle(c.page)}» is not on this board: its comments show when a board holds it`, { ms: 3200 }); return; }
   // the frame it was made in; else the widest up to a desktop's (a comment from the CLI names no frame)
   const fixed = frames.filter((x) => x.kind !== "scrub");
-  const f = fixed.find((x) => c.frame && x.w === c.frame.w && x.h === c.frame.h)
+  const f = frames.find((x) => x.id === c.context?.frame) || fixed.find((x) => c.frame && x.w === c.frame.w && x.h === c.frame.h)
     || fixed.filter((x) => x.w <= 1440).sort((a, b) => b.w - a.w)[0] || fixed[0] || frames[0];
   b.zoomToFrames([f]);
   for (let t = 0; t < 80 && f.state !== "live"; t++) await sleep(100);
   const doc = f.doc(), win = f.win();
   if (doc && win) {
     const el = c.anchor && find(doc, c.anchor);
-    if (el) el.scrollIntoView({ block: "center", behavior: "instant" });
+    const sc = c.context?.scroll;
+    // what the person saw (comment 37): the frame scrolled as it was (when the element is still in that view)
+    const inView = (y) => { if (!el) return true; const r = el.getBoundingClientRect(), top = r.top + win.scrollY; return top + r.height > y && top < y + win.innerHeight; };
+    if (sc && c.context.frame === f.id && inView(sc.y)) win.scrollTo({ left: sc.x, top: sc.y, behavior: "instant" });
+    else if (el) el.scrollIntoView({ block: "center", behavior: "instant" });
     else if (c.point) win.scrollTo({ top: Math.max(0, c.point.y - win.innerHeight / 2), behavior: "instant" });
+    // a state it was written in, held again until the thread closes
+    const st = c.context?.state;
+    if (st && win.__skProto?.hold) { try { if (win.__skProto.hold(st.anchor, st.state)) restored = { win }; } catch {} }
   }
   await sleep(30);
   openThread(c.id, f);
@@ -408,10 +572,12 @@ export function initComments() {
   shell.sheet("comments.css");
   const b = app.board;
   b.claim(claim);
+  b.claimEmpty?.(claimCanvas);
+  addEventListener("pointerdown", claimLabel, true);
   shell.key("c", () => arm(), { help: "Comment: click an element or a spot (Esc to stop)" });
   shell.key("escape", () => { if (composer) { closeComposer(); return; } if (thread) { closeThread(); return; } if (!armed) return false; arm(false); }, { frames: true });
   $("#comment-btn")?.addEventListener("click", () => arm());
-  shell.left("comments", { title: "Comments", order: 20, mount: (el) => { panel = el; el.classList.add("cpanel"); drawPanel(); } });
+  shell.right("comments", { title: "Comments", order: 30, mount: (el) => { panel = el; el.classList.add("cpanel"); drawPanel(); } });
 
   on("server", (ev) => { if (ev.type === "comments" || (ev.type === "files" && /comments\//.test(ev.file || ""))) reload(); });
   on("frame-live", (f) => {
@@ -420,6 +586,9 @@ export function initComments() {
     drawFrame(f);
   });
   on("proto", () => setTimeout(drawPins, 80));
+  on("hold", (h) => { holdNow = h || null; });
+  on("canvas-page", () => drawPins());
+  on("canvas-objects", () => drawPins());
   on("view", () => positionThread());
   on("mode", (m) => { if (m !== "edit" && armed) arm(false); });
   // layouts move (fonts, scripts, the site's own reveals): the pins follow, as the highlights do
@@ -427,8 +596,8 @@ export function initComments() {
   setInterval(() => { if (panel && !panel.hidden && list.length) drawPanel(); }, 60000);   // «5 min» ages
   // a click outside a thread or the composer puts it away (an empty composer only: written words are kept)
   addEventListener("pointerdown", (e) => {
-    if (thread?.el && !thread.el.contains(e.target) && !e.target.closest?.(".cpin, .crow")) closeThread();
-    if (composer && !composer.el.contains(e.target) && !$("textarea", composer.el).value.trim()) closeComposer();
+    if (thread?.el && !thread.el.contains(e.target) && !e.target.closest?.(".cpin, .crow, .cnote")) closeThread();
+    if (composer && !e.__skComment && !composer.el.contains(e.target) && !$("textarea", composer.el).value.trim()) closeComposer();
   }, true);
   load({ quiet: true });
   app.comments = { load, list: () => list, focus: focusComment, arm, open: openThread };

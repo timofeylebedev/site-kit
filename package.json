@@ -1,6 +1,6 @@
 {
   "name": "site-kit",
-  "version": "0.1.0",
+  "version": "0.3.0",
   "description": "Tim's shared kit for static sites: the design system's checks and review page, the typesetter, pictures, browser helpers and the lessons learned, as code",
   "type": "module",
   "bin": {

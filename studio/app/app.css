@@ -1,4 +1,5 @@
-/* The studio: a calm dark workspace (the board), a toolbar, an inspector on the right and the scale docked below. */
+/* The studio: a calm dark workspace (the canvas), a top bar, panels left and right, the scale docked below. The
+   canvas's own pieces (objects, handles, the tool bar, the pages) are in canvas/canvas.css. */
 :root {
   color-scheme: dark;
   --bg: #161718;            /* the canvas */
@@ -42,11 +43,8 @@ code, .mono { font-family: var(--mono); font-size: 11px; }
 .top__left, .top__right { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .top__right { justify-content: flex-end; }
 .top__mid { display: flex; align-items: center; gap: 8px; }
-.brand { display: flex; align-items: center; gap: 8px; white-space: nowrap; min-width: 0; }
-.brand__mark { width: 18px; height: 18px; border-radius: 5px; background: linear-gradient(135deg, var(--accent), #7b61ff); box-shadow: inset 0 0 0 1px rgba(255,255,255,.15); flex: none; }
-.brand__name { font-weight: 600; letter-spacing: .01em; }
-.brand__site { color: var(--muted); overflow: hidden; text-overflow: ellipsis; }
-.sep { width: 1px; height: 20px; background: var(--line); margin: 0 4px; flex: none; }
+#project-btn { font-weight: 600; max-width: 240px; }
+#project-btn #site { overflow: hidden; text-overflow: ellipsis; }
 .meta { color: var(--faint); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
 .tb { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 9px; border: 0; border-radius: var(--r); background: none; cursor: default; white-space: nowrap; }
 .tb:hover:not(:disabled) { background: var(--hover); }
@@ -84,12 +82,13 @@ body.no-left .left { visibility: hidden; }
 .view--board { display: grid; grid-template-rows: minmax(0, 1fr) auto; overflow: hidden !important; }
 body:not([data-view="board"]) .board-only { display: none; }
 .mount-err { padding: 16px; color: var(--warn); }
-.canvas { grid-row: 1; position: relative; overflow: hidden; outline: none; background:
-  radial-gradient(circle, rgba(255,255,255,.045) 1px, transparent 1.2px) 0 0 / var(--dots, 24px) var(--dots, 24px), var(--bg);
-  background-position: var(--dots-x, 0) var(--dots-y, 0); touch-action: none; }
+.canvas { grid-row: 1; position: relative; overflow: hidden; outline: none; background: var(--bg); touch-action: none; }   /* no dots (comment 4) */
 .canvas.panning, .canvas.panning * { cursor: grabbing !important; }
 .canvas.space, .canvas.space * { cursor: grab !important; }
-.world { position: absolute; left: 0; top: 0; transform-origin: 0 0; will-change: transform; }
+/* the world is its own compositing layer only while it moves: still, the frames are drawn again at the zoom they are
+   seen at, so they stay sharp (comment 18) */
+.world { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+.world.moving { will-change: transform; }
 .labels { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
 .over { position: absolute; inset: 0; pointer-events: none; overflow: hidden; z-index: 8; }   /* marquee, drag ghosts: screen space */
 .empty { position: absolute; inset: 0; display: grid; place-items: center; color: var(--faint); font-size: 13px; text-align: center; }
@@ -119,8 +118,9 @@ body.live .canvas.space .frame .hit, body.live .canvas.panning .frame .hit { poi
 .hl.sel { border-width: calc(2px / var(--k, 1)); box-shadow: 0 0 0 calc(1px / var(--k, 1)) rgba(255,255,255,.5); }
 .hl.sel.src { border-width: calc(2.5px / var(--k, 1)); }
 .hl.hover.ghost { border-style: dashed; background: none; }
-.hl .tag { position: absolute; left: calc(-2px / var(--k, 1)); bottom: 100%; margin-bottom: calc(2px / var(--k, 1)); background: var(--accent); color: #fff; font: 600 calc(11px / var(--k, 1))/1.5 var(--font); padding: 0 calc(5px / var(--k, 1)); border-radius: calc(3px / var(--k, 1)); white-space: nowrap; }
-.hl.below .tag { bottom: auto; top: 100%; margin: calc(2px / var(--k, 1)) 0 0; }
+/* an element's size under its outline, centred, with the same gap as a frame's (comment 30); above it at the frame's foot */
+.hl .tag { position: absolute; left: 50%; transform: translateX(-50%); top: 100%; margin-top: calc(8px / var(--k, 1)); background: var(--accent); color: #fff; font: 600 calc(11px / var(--k, 1))/1.5 var(--font); padding: 0 calc(5px / var(--k, 1)); border-radius: calc(3px / var(--k, 1)); white-space: nowrap; }
+.hl.above .tag { top: auto; bottom: 100%; margin: 0 0 calc(8px / var(--k, 1)); }
 .lab { position: absolute; left: 0; top: 0; white-space: nowrap; font-size: 11px; line-height: 14px; color: var(--muted); display: flex; gap: 5px; align-items: baseline; font-variant-numeric: tabular-nums; overflow: hidden; pointer-events: auto; cursor: default; }
 .lab > span:last-of-type, .lab > i:last-child { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .lab .dot { flex: none; }

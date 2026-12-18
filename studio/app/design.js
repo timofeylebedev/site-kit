@@ -9,12 +9,18 @@
 // same kind, a raw value to the next ladder step; dragging a field's label scrubs; a typed value off the ladder or the
 // palette is kept and marked off the system. While a value moves, the frames show a preview; one op is written when it
 // settles (release, Enter, leaving the field, or a short pause after the last arrow), so a held key is one undo step.
-import { app, esc, on } from "./state.js";
+import { initMeasure } from "./design-measure.js";
+import { app, esc, on, emit } from "./state.js";
 import { shell } from "./shell.js";
 import { matchedRules, declaredVar, withRules } from "./inspect.js";
 import { cssVarOf } from "../scale/scale.js";
 import { describe } from "../kit/anchor.js";
 import * as M from "./design-model.js";
+import { selectHTML, wireSelect, openColour, openList, closePopover } from "./controls.js";
+import { holdState, statesOf } from "./applier-hold.js";
+import { elementKind, gapRoles, sizeRoles, overridesOf, customProps, CSS_PROPS, withoutProp, isPropName } from "./design-more.js";
+import { variantsOf, statesOfComp, specimenFrame } from "./components-set.js";
+import { componentOf, components, load as loadComponents } from "./components-data.js";
 
 let root = null;            // the pane
 let T = null;               // what the tab edits now: { mode: "board" | "component", items, ctxs, rule, title } | null
@@ -29,7 +35,21 @@ const INHERITS = new Set(["color", "font-size", "font-weight", "letter-spacing",
 /** the tab: registered by main.js before Inspect (order 10), so it is the right panel's first tab */
 export function registerDesign() {
   shell.sheet("design.css");
+  shell.sheet("controls.css");
   shell.right("design", { title: "Design", order: 10, mount });
+  initMeasure();                                                   // ⌥: the distances, named by their tokens (10, 40)
+  shell.key("mod+alt+m", () => goToMain() || false, { help: "Go to main component", view: "*" });
+  // the canvas's right-click menu (CONTRACTS.md §13, §19): «Go to main component» on an element of a component
+  const addMenu = () => {
+    const menu = app.canvas?.menu; if (!menu?.add || addMenu.done) return; addMenu.done = true;
+    menu.add("component", (ctx) => {
+      const el = ctx?.el || ctx?.element || app.sel?.primary?.el;
+      const c = el ? componentOf(el) : null;
+      return c ? [{ label: `Go to main component · ${c.comp.name}`, key: "⌥⌘M", run: () => goToMain(el) }] : [];
+    });
+  };
+  on("ready", () => { addMenu(); loadComponents(); });
+  on("canvas-page", addMenu);
 }
 
 function mount(el) {
@@ -49,6 +69,7 @@ function mount(el) {
   on("scale", schedule); on("colours", schedule); on("external", schedule);
   on("component-target", (t) => { compTarget = t; if (inComponents()) schedule(); });
   on("view-shown", () => schedule());
+  on("components-data", schedule);
   draw();
 }
 
@@ -63,6 +84,7 @@ function typingNow() {
 /** a redraw put off while typing happens when the typing ends */
 function afterTyping() { if (dirty && !busy) { dirty = false; draw(); } }
 function settle() { busy = Math.max(0, busy - 1); if (!busy && dirty) { dirty = false; draw(); } }
+function settle0() { if (!busy && dirty) { dirty = false; draw(); } }
 
 export function guardKeys(e) {
   if (e.metaKey || e.ctrlKey || e.altKey && !/^Arrow/.test(e.key)) return;
@@ -84,6 +106,10 @@ export function guardKeys(e) {
 const roleByVar = () => new Map(app.scale.roles.map((r) => [cssVarOf(r), r]));
 const colourByVar = () => new Map((app.state.colours || []).map((c) => [c.css || `--c-${c.name}`, c]));
 const tracking = () => Object.entries(app.state.scale?.type?.tracking || {}).map(([name, value]) => ({ name: `tracking/${name}`, css: `--track-${name}`, value: String(value) }));
+
+/** an element still in a page that is there (a frame mid-reload keeps its old elements connected to a document
+ *  that has no window any more) */
+const liveItem = (i) => !!(i.el && i.el.isConnected && i.el.ownerDocument.defaultView);
 
 /** the context of one element: its frame's window, its computed style, how to read its rules */
 function ctxOf(frame, el, { compRules = null } = {}) {
@@ -305,11 +331,13 @@ function targetNow() {
     if (!el && hit) ctx.w = hit.doc.defaultView.innerWidth, ctx.h = hit.doc.defaultView.innerHeight;
     return { mode: "component", rule: { selector: rule.selector, file: rule.file, line: rule.line, at: rule.at || [] }, name: t.name || rule.selector, label: t.label || null, found: !!hit, ctxs: [ctx], items: [] };
   }
-  const items = app.sel ? app.sel.items.filter((i) => i.el && i.el.isConnected) : [];
+  const items = app.sel ? app.sel.items.filter(liveItem) : [];
   if (!items.length) return null;
   const primary = app.sel.primary && items.includes(app.sel.primary) ? app.sel.primary : items[items.length - 1];
   const ordered = [primary, ...items.filter((i) => i !== primary)];
-  return { mode: "board", items: ordered, ctxs: ordered.map((i) => ctxOf(i.frame, i.el)) };
+  syncHold(ordered);
+  let comp = null; try { comp = componentOf(primary.el); } catch {}
+  return { mode: "board", items: ordered, ctxs: ordered.map((i) => ctxOf(i.frame, i.el)), state: held?.state || null, comp };
 }
 
 /** the shared value of a field across the selection, or M.MIXED */
@@ -333,7 +361,7 @@ function draw() {
   T.vals = V; T.all = vals;
   const disp = V.display === M.MIXED ? "" : V.display.value;
   const flexy = /flex|grid/.test(disp);
-  root.innerHTML = head() + `
+  root.innerHTML = head() + componentSection() + `
     <section class="sect dz-sect" aria-label="Layout"><h3>Layout</h3>
       <div class="dz-row2">
         ${enumField("display", "Display", V.display, ["block", "flex", "grid", "inline", "inline-block", "inline-flex", "inline-grid", "contents", "none"])}
@@ -363,7 +391,8 @@ function draw() {
     </section>
     <section class="sect dz-sect" aria-label="Visibility"><h3>Visibility</h3>
       <div class="dz-row2">${hideField(V.hidden)}${pctField("opacity", "Opacity", V.opacity)}</div>
-    </section>`;
+    </section>
+    ${customSection()}`;
   wire();
   restoreFocus(keep);
 }
@@ -397,7 +426,9 @@ function head() {
   const names = [...new Set(T.items.map((i) => (i.about || describe(i.el)).name))];
   return `<div class="sect dz-head">
     <div class="dz-name">${esc(n > 1 ? (names.length === 1 ? `${n} × ${names[0]}` : `${n} elements`) : about.name)}</div>
-    <div class="dz-where">${n > 1 ? `primary: ${esc(about.name)} · ` : ""}<span class="dz-cls">&lt;${esc(p.el.tagName.toLowerCase())}&gt;${[...p.el.classList].filter((c) => !/^(is-|has-|js-)/.test(c)).slice(0, 3).map((c) => " ." + esc(c)).join("")}</span> · ${p.frame.w} × ${p.frame.h}${ops ? ` · <button type="button" class="dz-link" data-act="inspect" title="The prototype's changes on this element (Inspect)"><span class="dz-pdot"></span>${ops} change${ops > 1 ? "s" : ""}</button>` : ""}</div>
+    ${kindRow(p.el)}
+    <div class="dz-where">${n > 1 ? `primary: ${esc(about.name)} · ` : ""}<span class="dz-cls">${[...p.el.classList].filter((c) => !/^(is-|has-|js-)/.test(c)).slice(0, 3).map((c) => "." + esc(c)).join(" ") || "no class"}</span> · ${p.frame.w} × ${p.frame.h}${ops ? ` · <button type="button" class="dz-link" data-act="inspect" title="The prototype's changes on this element (Inspect)"><span class="dz-pdot"></span>${ops} change${ops > 1 ? "s" : ""}</button>` : ""}</div>
+    ${stateRow(p)}
     ${rep ? `<p class="dz-rep" title="Made from data: an edit on the board changes this one only">${esc(rep)}</p>` : ""}
     ${about.script ? `<p class="dz-note">Written by a script: named by its place in the page.</p>` : ""}
     ${about.made ? `<p class="dz-note">Made in the prototype (a copy or an insert).</p>` : ""}
@@ -422,10 +453,13 @@ function lenField(f, label, v, { group = "space", wide = false, aria, keyLabel }
   </div>`;
 }
 
+const ENUMS = {};                    // field → its options, for wiring the custom select
 function enumField(f, label, v, options) {
   const cur = MIX(v) ? "" : v.declared && options.some((o) => (Array.isArray(o) ? o[0] : o) === v.declared) ? v.declared : v.value;
-  return `<label class="dz-f dz-enum" data-f="${f}"><span class="dz-l">${esc(label)}</span>
-    <select aria-label="${esc(label)}">${MIX(v) ? `<option value="" selected>Mixed</option>` : ""}${options.map((o) => { const [val, txt] = Array.isArray(o) ? o : [o, o]; return `<option value="${esc(val)}"${val === cur ? " selected" : ""}>${esc(txt)}</option>`; }).join("")}${!MIX(v) && cur && !options.some((o) => (Array.isArray(o) ? o[0] : o) === cur) ? `<option value="${esc(cur)}" selected>${esc(cur)}</option>` : ""}</select></label>`;
+  const list = options.map((o) => (Array.isArray(o) ? { value: o[0], label: o[1] } : { value: o, label: o }));
+  if (!MIX(v) && cur && !list.some((o) => o.value === cur)) list.push({ value: cur, label: cur });
+  ENUMS[f] = list;
+  return `<div class="dz-f dz-enum" data-f="${f}"><span class="dz-l">${esc(label)}</span>${selectHTML({ value: cur, options: list, aria: label, mixed: MIX(v) })}</div>`;
 }
 
 function segField(f, label, v, options) {
@@ -450,9 +484,9 @@ function gapFields(V, disp) {
   const same = !MIX(V.rowGap) && !MIX(V.colGap) && M.valueKey(V.rowGap) === M.valueKey(V.colGap);
   if (same || /flex/.test(disp)) {
     const col = /column/.test(MIX(V.direction) ? "" : V.direction.value || "");
-    return lenField(same ? "gap" : col ? "row-gap" : "column-gap", "Gap", same ? V.rowGap : col ? V.rowGap : V.colGap, { aria: "Gap", keyLabel: "Gap" });
+    return lenField(same ? "gap" : col ? "row-gap" : "column-gap", "Gap", same ? V.rowGap : col ? V.rowGap : V.colGap, { aria: "Gap", keyLabel: "Gap", group: "gap" });
   }
-  return lenField("row-gap", "Rows", V.rowGap, { aria: "Gap between rows", keyLabel: "↕" }) + lenField("column-gap", "Columns", V.colGap, { aria: "Gap between columns", keyLabel: "↔" });
+  return lenField("row-gap", "Rows", V.rowGap, { aria: "Gap between rows", keyLabel: "↕", group: "gap" }) + lenField("column-gap", "Columns", V.colGap, { aria: "Gap between columns", keyLabel: "↔", group: "gap" });
 }
 
 function paddingFields(V) {
@@ -464,11 +498,12 @@ function paddingFields(V) {
     <div class="dz-grid4">${ks.map((k) => lenField(k.replace("pad-", "padding-"), lbl[k][1], V[k], { aria: lbl[k][1], keyLabel: lbl[k][0] })).join("")}</div></div>`;
 }
 
+const SIZE_MODES = [{ value: "fixed", label: "Fixed" }, { value: "fill", label: "Fill" }, { value: "hug", label: "Hug" }];
 function sizeField(ax, key, v) {
   const mode = MIX(v) ? "" : v.mode;
   return `<div class="dz-size" data-ax="${ax}">
     ${lenField(ax, ax === "width" ? "Width" : "Height", v, { group: "size", aria: ax === "width" ? "Width" : "Height", keyLabel: key })}
-    <select class="dz-mode" data-mode-for="${ax}" aria-label="${ax === "width" ? "Width" : "Height"}: fixed, fill or hug">${mode === "" ? `<option value="" selected>Mixed</option>` : ""}${[["fixed", "Fixed"], ["fill", "Fill"], ["hug", "Hug"]].map(([m, t]) => `<option value="${m}"${m === mode ? " selected" : ""}>${t}</option>`).join("")}</select></div>`;
+    <div class="dz-mode" data-mode-for="${ax}">${selectHTML({ value: mode, options: SIZE_MODES, aria: `${ax === "width" ? "Width" : "Height"}: fixed, fill or hug`, mixed: mode === "" })}</div></div>`;
 }
 
 function colourField(f, label, v) {
@@ -508,6 +543,182 @@ function hideField(v) {
   return `<div class="dz-f dz-hide" data-f="hide"><button type="button" class="dz-eye" aria-pressed="${hidden}" title="${hidden ? "Hidden (display: none): click to show" : "Shown: click to hide (display: none)"}">${hidden ? "◌ Hidden" : "◉ Shown"}</button></div>`;
 }
 
+// ── round 3: the element's kind (7), a held state (35), its component (23, 39, 22), custom properties (6) ──
+
+/** the kind of HTML element in words, with its tag: «Link · <a> → catalog/» */
+function kindRow(el) {
+  const attrs = {}; for (const a of el.attributes) if (!/^data-sk/.test(a.name)) attrs[a.name] = a.value;
+  const k = elementKind({ tag: el.tagName, attrs });
+  return `<div class="dz-kindrow"><span class="dz-kword">${esc(k.word)}</span><code class="dz-tag">&lt;${esc(k.tag)}&gt;</code>${k.detail ? `<span class="dz-kdetail" title="${esc(k.detail)}">${esc(k.detail)}</span>` : ""}</div>`;
+}
+
+let held = null;            // { state, key, items: [{ frame, el, release }] } a state held in the selection's frames
+const keyOf = (items) => items.map((i) => JSON.stringify(i.anchor)).join("|");
+/** a state is held on the selected elements; a new selection lets it go, a reloaded frame holds it again */
+function syncHold(items) {
+  if (!held) return;
+  if (held.key !== keyOf(items)) { release(); return; }
+  const same = held.items.length === items.length && held.items.every((h, i) => h.el === items[i].el);
+  if (!same) { const st = held.state; release(); holdOn(items, st); }
+}
+function release() {
+  if (!held) return;
+  for (const h of held.items) { try { h.release(); } catch {} }
+  held = null;
+  emit("hold", null);
+}
+function holdOn(items, state) {
+  const out = [];
+  for (const it of items) {
+    const win = it.el.ownerDocument.defaultView, sk = win && win.__skProto;
+    let rel;
+    if (sk && typeof sk.hold === "function") { sk.hold(it.el, state); rel = () => { try { sk.hold(null); } catch {} }; }
+    else rel = holdState(it.el.ownerDocument, it.el, state);
+    out.push({ frame: it.frame, el: it.el, release: rel });
+  }
+  held = { state, key: keyOf(items), items: out };
+}
+/** hold a state on the selection (null: back to the default); the panel then reads and edits that state */
+export function setState(state) {
+  const items = app.sel ? app.sel.items.filter(liveItem) : [];
+  release();
+  if (state && items.length) holdOn(items, state);
+  emitHold();
+  draw();
+}
+function emitHold() { try { const h = heldState(); emit("hold", h); } catch {} }
+/** what is held now: { anchor, state, frame } (a comment remembers it: §16) */
+export function heldState() { return held ? { state: held.state, anchor: app.sel?.primary?.anchor || null, frame: held.items[0]?.frame?.id || null } : null; }
+
+function stateRow(p) {
+  let states = [];
+  try { states = statesOf(p.el.ownerDocument, p.el); } catch {}
+  if (held && !states.includes(held.state)) states.push(held.state);
+  if (!states.length) return "";
+  const opts = stateOpts = [{ value: "", label: "Default" }, ...states.map((s) => ({ value: s, label: STATE_WORD[s] || s }))];
+  return `<div class="dz-f dz-enum dz-staterow${held ? " is-held" : ""}" data-f="state"><span class="dz-l">State</span>${selectHTML({ value: held?.state || "", options: opts, aria: "State to show and edit" })}</div>
+    ${held ? `<p class="dz-held">The frame holds <b>${esc(STATE_WORD[held.state] || held.state)}</b>: edits land in that state.</p>` : ""}`;
+}
+let stateOpts = [];
+const STATE_WORD = { hover: "Hover", "focus-visible": "Focus (keyboard)", focus: "Focus", active: "Pressed", "focus-within": "Focus within", checked: "Checked", open: "Open" };
+
+/** the element's component: name, part, its variants and states as the real thing, what differs from it */
+function componentSection() {
+  if (T.mode !== "board" || !T.comp) return "";
+  const c = T.comp, ops = app.proto ? app.proto.opsOn(T.items[0].anchor) : [];
+  const diffs = overridesOf(ops);
+  return `<section class="sect dz-sect dz-comp" aria-label="Component"><h3><span class="dz-cicon" aria-hidden="true">◇</span>${esc(c.comp.name)}${c.part ? `<span class="dz-cpart">› ${esc(c.part.replace(c.comp.name + "__", ""))}</span>` : ""}${c.modifiers.length ? `<span class="dz-cmods">${c.modifiers.map((m) => esc(m.replace(c.comp.name, ""))).join(" ")}</span>` : ""}
+      <button type="button" class="dz-link dz-gomain" data-act="main" title="Go to main component (⌥⌘M)">Main ↗</button></h3>
+    <div class="dz-spec" data-spec aria-label="${esc(c.comp.name)}: its variants and states, drawn by the site"></div>
+    ${diffs.length ? `<div class="dz-diffs"><div class="dz-sub"><span>Differs from the component</span><button type="button" class="dz-link" data-act="reset-all" title="Reset every change to the component">Reset all</button></div>
+      <ul class="dz-difflist">${diffs.map((d, i) => `<li><span class="dz-dprop">${esc(d.prop)}${d.state ? ` <i>${esc(d.state)}</i>` : ""}</span><span class="dz-dval${d.off ? " is-off" : ""}" title="${esc(d.value)}">${esc(d.token || d.value)}</span><button type="button" class="dz-x" data-reset="${i}" aria-label="Reset ${esc(d.prop)} to the component" title="Reset to the component">↺</button></li>`).join("")}</ul></div>` : `<p class="dz-note">Same as the component: no changes on this element.</p>`}
+  </section>`;
+}
+
+/** the custom properties: any CSS property on the element (comment 6) */
+function customSection() {
+  if (T.mode !== "board") return "";
+  const ops = T.items.length === 1 && app.proto ? app.proto.opsOn(T.items[0].anchor) : [];
+  const list = customProps(ops).filter((d) => (d.state || null) === (T.state || null));
+  return `<section class="sect dz-sect dz-custom" aria-label="Custom properties"><h3>Custom properties<button type="button" class="dz-add" data-act="add-prop" aria-label="Add a property" title="Add any CSS property">+</button></h3>
+    ${list.map((d, i) => `<div class="dz-f dz-cprop" data-cp="${i}" data-prop="${esc(d.prop)}"><span class="dz-l dz-cpname" title="${esc(d.prop)}">${esc(d.prop)}</span><input type="text" class="dz-in" value="${esc(d.value)}" aria-label="${esc(d.prop)}" spellcheck="false" autocomplete="off"><button type="button" class="dz-x" data-cpx="${i}" aria-label="Remove ${esc(d.prop)}" title="Remove">×</button></div>`).join("")}
+    <div class="dz-newprop" hidden><div class="dz-f"><input type="text" class="dz-in dz-np-name" placeholder="property" aria-label="Property name" spellcheck="false" autocomplete="off"></div><div class="dz-f"><input type="text" class="dz-in dz-np-val" placeholder="value" aria-label="Value" spellcheck="false" autocomplete="off"></div></div>
+  </section>`;
+}
+
+/** reset properties of the element to its component: the ops that set them lose them (one step per op) */
+async function resetProps(diffs) {
+  const ops = app.proto.opsOn(T.items[0].anchor);
+  const byOp = new Map();
+  for (const d of diffs) { if (!byOp.has(d.op)) byOp.set(d.op, []); byOp.get(d.op).push(d.prop); }
+  const gone = [], keep = [];
+  for (const [id, props] of byOp) {
+    const op = ops.find((o) => o.id === id); if (!op) continue;
+    let left = op.props; for (const p of props) left = left && withoutProp({ props: left }, p);
+    gone.push(id);
+    if (left) keep.push({ ...op, id: undefined, at: undefined, props: left });
+  }
+  if (!gone.length) return;
+  const words = diffs.length === 1 ? diffs[0].prop : `${diffs.length} properties`;
+  await app.proto.remove(gone, { label: `${T.items[0].about?.name || "element"}: ${words} reset to the component` });
+  if (keep.length) await app.proto.edit(keep.map(({ id, at, ...o }) => o), { label: `${T.items[0].about?.name || "element"}: the other changes kept` });
+}
+
+function wireMore() {
+  const st = root.querySelector('[data-f="state"] .ctl-select');
+  if (st) wireSelect(st, { options: stateOpts, onChange: (v) => setState(v || null) });
+  const main = root.querySelector('[data-act="main"]');
+  if (main) main.addEventListener("click", () => goToMain());
+  const spec = root.querySelector("[data-spec]");
+  if (spec && T.comp) drawSpec(spec);
+  const diffs = T.comp && app.proto ? overridesOf(app.proto.opsOn(T.items[0].anchor)) : [];
+  root.querySelectorAll("[data-reset]").forEach((b) => b.addEventListener("click", () => resetProps([diffs[+b.dataset.reset]])));
+  root.querySelector('[data-act="reset-all"]')?.addEventListener("click", () => resetProps(diffs));
+  // custom properties
+  const cps = customProps(T.items.length === 1 && app.proto ? app.proto.opsOn(T.items[0].anchor) : []).filter((d) => (d.state || null) === (T.state || null));
+  root.querySelectorAll(".dz-cprop").forEach((box) => {
+    const d = cps[+box.dataset.cp], inp = box.querySelector("input");
+    inp.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); if (inp.value.trim() && inp.value !== d.value) commit({ [d.prop]: { value: inp.value.trim() } }, d.prop, inp.value.trim()); } if (e.key === "Escape") { inp.value = d.value; inp.blur(); } });
+    inp.addEventListener("input", () => { if (inp.value.trim()) preview({ [d.prop]: { value: inp.value.trim() } }); });
+    inp.addEventListener("blur", () => { endPreview(); setTimeout(afterTyping, 0); });
+  });
+  root.querySelectorAll("[data-cpx]").forEach((b) => b.addEventListener("click", () => resetProps([cps[+b.dataset.cpx]])));
+  const add = root.querySelector('[data-act="add-prop"]'), np = root.querySelector(".dz-newprop");
+  if (add && np) {
+    const name = np.querySelector(".dz-np-name"), val = np.querySelector(".dz-np-val");
+    add.addEventListener("click", () => { np.hidden = false; name.focus(); });
+    const suggest = () => {
+      const q = name.value.trim().toLowerCase();
+      const hits = CSS_PROPS.filter((p) => p.startsWith(q) || (q.length > 2 && p.includes(q))).slice(0, 12);
+      if (!q || !hits.length || hits.includes(q)) return;
+      openList(name, { items: hits, onPick: (v) => { name.value = v; val.focus(); } });
+    };
+    name.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === "Tab" && !e.shiftKey) { if (!isPropName(name.value)) { if (e.key === "Enter") { e.preventDefault(); name.classList.add("bad"); } return; } e.preventDefault(); val.focus(); } if (e.key === "ArrowDown") { e.preventDefault(); suggest(); } if (e.key === "Escape") { np.hidden = true; } });
+    name.addEventListener("input", () => name.classList.remove("bad"));
+    const prop = () => name.value.trim().toLowerCase();
+    val.addEventListener("input", () => { if (isPropName(prop()) && val.value.trim()) preview({ [prop()]: { value: val.value.trim() } }); });
+    val.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") { e.preventDefault(); endPreview(); np.hidden = true; return; }
+      if (e.key !== "Enter") return;
+      e.preventDefault();
+      if (!isPropName(prop())) { name.classList.add("bad"); name.focus(); return; }
+      const v = val.value.trim(); if (!v) return;
+      const ok = (() => { try { return CSS.supports(prop(), v) || prop().startsWith("--"); } catch { return false; } })();
+      if (!ok) { val.classList.add("bad"); return; }
+      const p = prop();
+      name.value = ""; val.value = ""; np.hidden = true;               // not typing any more: the redraw shows the new row
+      commit({ [p]: { value: v } }, p, v);
+    });
+  }
+}
+
+let specNow = null;
+function drawSpec(box) {
+  specNow?.destroy(); specNow = null;
+  const c = T.comp, p = T.items[0];
+  const variants = variantsOf(c.comp), states = statesOfComp(c.comp);
+  const inst = c.root;
+  specNow = specimenFrame(p.frame, inst, { variants, states, block: c.comp.name }, box);
+  const mine = specNow;
+  mine.ready.then((x) => {
+    box.parentNode?.querySelector(".dz-spec-more")?.remove();
+    if (!x?.more || specNow !== mine || !box.isConnected) return;
+    const n = document.createElement("button");
+    n.type = "button"; n.className = "dz-link dz-spec-more";
+    n.textContent = `${x.more} more kind${x.more > 1 ? "s" : ""} in the Components view ↗`;
+    n.addEventListener("click", () => goToMain());
+    box.after(n);
+  });
+}
+
+/** «Go to main component» (22): the components list and the component's set */
+export function goToMain(el = T?.items?.[0]?.el) {
+  const c = el ? componentOf(el) : null;
+  if (!c) return false;
+  emit("go-main", { name: c.comp.name, part: c.part, modifiers: c.modifiers });
+  return true;
+}
+
 // ── focus kept across a redraw ──
 
 function focusKey(a = document.activeElement) {
@@ -532,11 +743,11 @@ function restoreFocus(k) {
 /** the op for these props: the board's selected elements, or the component's rule */
 function opFor(props) {
   if (T.mode === "component") return { kind: "style", scope: "component", rule: T.rule, props };
-  return { kind: "style", scope: "element", targets: T.items.map((i) => i.anchor), props };
+  return { kind: "style", scope: "element", targets: T.items.map((i) => i.anchor), props, ...(T.state ? { state: T.state } : {}) };
 }
 function labelFor(what, value) {
   if (T.mode === "component") return `${T.rule.selector}: ${what} → ${value} (component)`;
-  return M.labelOf(T.items.map((i) => (i.about || describe(i.el)).name), what, value);
+  return M.labelOf(T.items.map((i) => (i.about || describe(i.el)).name), what, value) + (T.state ? ` (${T.state})` : "");
 }
 function preview(props) { try { app.proto.preview({ ops: [{ ...opFor(props), id: "o-preview" }] }); } catch (e) { console.error(e); } }
 function endPreview() { try { app.proto.endPreview(); } catch {} }
@@ -558,8 +769,9 @@ function propsFor(f) {
 /** the roles a length field steps through: space for spacing, type for the role, size (and space) for sizes */
 function rolesFor(group) {
   const c = T.ctxs[0];
-  const kinds = group === "type" ? ["type"] : group === "size" ? ["size", "space"] : group === "space" ? ["space"] : [];
-  return app.scale.roles.filter((r) => kinds.includes(r.kind)).map((r) => ({ name: r.name, css: cssVarOf(r), px: r.px, now: app.scale.at(r, c.w, c.h), role: r }));
+  const kinds = group === "type" ? ["type"] : group === "space" ? ["space"] : [];
+  const list = group === "gap" ? gapRoles(app.scale.roles) : group === "size" ? sizeRoles(app.scale.roles) : app.scale.roles.filter((r) => kinds.includes(r.kind));
+  return list.map((r) => ({ name: r.name, css: cssVarOf(r), px: r.px, now: app.scale.at(r, c.w, c.h), role: r, group: r.group || null }));
 }
 
 /** a length value as a prop: a role → its var() and token, a px → off when it is not on the ladder */
@@ -577,23 +789,24 @@ function wire() {
   root.querySelector('[data-act="link"]')?.addEventListener("click", () => { linked = !root.querySelector(".dz-pad.is-linked"); draw(); });
   root.querySelectorAll(".dz-len").forEach(wireLen);
   root.querySelectorAll(".dz-enum").forEach((box) => {
-    const f = box.dataset.f, s = box.querySelector("select");
-    s.addEventListener("change", () => { if (!s.value) return; commit({ [f]: { value: s.value } }, PROP_WORD[f] || f, s.value); });
+    const f = box.dataset.f, b = box.querySelector(".ctl-select");
+    wireSelect(b, { options: ENUMS[f] || [], onPreview: (v) => (v == null ? endPreview() : preview({ [f]: { value: v } })), onChange: (v) => { if (v) commit({ [f]: { value: v } }, PROP_WORD[f] || f, v); } });
   });
   root.querySelectorAll(".dz-seg").forEach((box) => {
     const f = box.dataset.f;
     box.querySelectorAll("button").forEach((b) => b.addEventListener("click", () => { if (b.getAttribute("aria-pressed") === "true") return; commit({ [f]: { value: b.dataset.v } }, PROP_WORD[f] || f, b.title.toLowerCase()); }));
   });
-  root.querySelectorAll(".dz-mode").forEach((s) => s.addEventListener("change", () => {
-    const ax = s.dataset.modeFor, m = s.value; if (!m) return;
+  root.querySelectorAll(".dz-mode").forEach((box) => wireSelect(box.querySelector(".ctl-select"), { options: SIZE_MODES, onChange: (m) => {
+    const ax = box.dataset.modeFor; if (!m) return;
     const v = T.vals[ax];
     const value = m === "fill" ? "100%" : m === "hug" ? (ax === "width" ? "fit-content" : "auto") : `${Math.round(MIX(v) || v.px == null ? 0 : v.px)}px`;
     const px = parseFloat(value);
     commit({ [ax]: m === "fixed" ? lenProp({ px }) : { value } }, ax, m === "fixed" ? `fixed ${value}` : m === "fill" ? "fill (100%)" : `hug (${value})`);
-  }));
+  } }));
   root.querySelectorAll(".dz-colour").forEach(wireColour);
   wireAlign();
   root.querySelector(".dz-eye")?.addEventListener("click", toggleHidden);
+  if (T.mode === "board") wireMore();
 }
 
 /** a length field: typing, ↑↓ with a pause before writing, scrubbing its label, the list of roles */
@@ -630,8 +843,10 @@ function wireLen(box) {
   const write = async (v) => {
     const pd = pending.get(f); if (pd) { clearTimeout(pd.timer); pending.delete(f); settle(); }
     if (written) return;
-    written = true; input.dataset.written = "1";
     const { props, word, words } = toProps(v);
+    // nothing moved (↑ past the last role of a list, the value typed again): nothing to write
+    if (!MIX(field) && JSON.stringify(props) === JSON.stringify(toProps(start()).props)) { endPreview(); input.value = input.defaultValue; cur = null; settle0(); return; }
+    written = true; input.dataset.written = "1";
     await commit(props, word, words);
   };
   const later = (v) => {
@@ -747,10 +962,10 @@ function openRoles(box, group, pick) {
     listKeys(el, (b) => { closePop(); const t = list.find((x) => x.name === b.dataset.v); pick(t ? { track: t.name, em: parseFloat(t.value) } : { em: 0 }); });
     return;
   }
-  const roles = rolesFor(group).sort((a, b) => a.now - b.now || a.px[1] - b.px[1]);
+  const roles = rolesFor(group).sort((a, b) => (a.group || "").localeCompare(b.group || "") || a.now - b.now || a.px[1] - b.px[1]);
   const cur = input.value.trim();
   const c = T.ctxs[0];
-  const el = openPop(input, `<div class="dz-list" role="listbox" aria-label="Roles at ${c.w} × ${c.h}"><div class="dz-lh">${group === "type" ? "Type roles" : group === "size" ? "Sizes and spaces" : "Space roles"} · at ${c.w}</div>${roles.map((r) => `<button type="button" role="option" data-v="${esc(r.name)}" aria-selected="${r.name === cur}" title="${r.px[0]} → ${r.px[1]}">${tokChip(r.name)}<span class="dz-pxr">${M.r1(r.now)}</span><span class="dz-ends2">${r.px[0]}→${r.px[1]}</span></button>`).join("")}</div>`, { onClose: endPreview });
+  const el = openPop(input, `<div class="dz-list" role="listbox" aria-label="Roles at ${c.w} × ${c.h}"><div class="dz-lh">${group === "type" ? "Type roles" : group === "size" ? "Sizes and spaces" : group === "gap" ? "Gap roles" : "Space roles"} · at ${c.w}</div>${roles.map((r, i) => `${group === "size" && r.group !== roles[i - 1]?.group ? `<div class="dz-lh dz-lh2">${esc(r.group)}</div>` : ""}<button type="button" role="option" data-v="${esc(r.name)}" aria-selected="${r.name === cur}" title="${r.px[0]} → ${r.px[1]}">${tokChip(r.name)}<span class="dz-pxr">${M.r1(r.now)}</span><span class="dz-ends2">${r.px[0]}→${r.px[1]}</span></button>`).join("")}</div>`, { onClose: endPreview });
   listKeys(el, (b) => { closePop(); const r = roles.find((x) => x.name === b.dataset.v); pick({ role: r.name, px: r.now }); }, (b) => { const r = roles.find((x) => x.name === b.dataset.v); if (r) preview(Object.fromEntries(propsFor(box.dataset.f).props.map((k) => [k, lenProp({ role: r.name })]))); }, endPreview);
 }
 
@@ -787,7 +1002,7 @@ function openPalette(btn, f, v) {
   const el = openPop(btn, `<div class="dz-pal" aria-label="The palette">
     ${[...groups].map(([g, cs]) => `<div class="dz-pg"><div class="dz-lh">${esc(GROUP_TITLE[g] || g[0].toUpperCase() + g.slice(1))}</div><div class="dz-sws">${cs.map((c) => `<button type="button" class="dz-sw" data-name="${esc(c.name)}" aria-pressed="${c.name === cur}" aria-label="${esc(c.name)} ${esc(c.value)}" title="${esc(c.name)} · ${esc(c.value)}"><span class="sw" style="--c:${esc(c.value)}"></span></button>`).join("")}</div></div>`).join("")}
     <div class="dz-pg dz-custom"><div class="dz-lh">Off the palette <span class="dz-off">●</span></div>
-      <div class="dz-crow"><input type="color" value="${esc(((!MIX(v) && v.hex) || "#000000").slice(0, 7))}" aria-label="Any colour"><input type="text" class="dz-hex" value="${esc(!MIX(v) && v.off ? v.hex || "" : "")}" placeholder="#rrggbb" aria-label="Any colour as hex (off the system)" spellcheck="false"></div>
+      <div class="dz-crow"><button type="button" class="dz-anyc" style="--c:${esc((!MIX(v) && v.hex) || "#000000")}" aria-label="Any colour: a picker" title="Any colour (off the system)"></button><input type="text" class="dz-hex" value="${esc(!MIX(v) && v.off ? v.hex || "" : "")}" placeholder="#rrggbb" aria-label="Any colour as hex (off the system)" spellcheck="false"></div>
       <p class="dz-note">Kept and marked off the system.</p></div>
     <div class="dz-pname" aria-live="polite">${esc(cur || "")}</div>
   </div>`, { cls: "dz-pop--pal", onClose: endPreview });
@@ -806,10 +1021,15 @@ function openPalette(btn, f, v) {
     });
   });
   el.querySelector(".dz-pal").addEventListener("pointerleave", () => { endPreview(); nameEl.textContent = cur || ""; });
-  const hex = el.querySelector(".dz-hex"), native = el.querySelector('input[type="color"]');
+  const hex = el.querySelector(".dz-hex"), any = el.querySelector(".dz-anyc");
   const custom = (h) => { const hit = list.find((c) => norm(c.value) === norm(h)); if (hit) return pickC(hit); closePop(); commit({ [f]: { value: h, off: true } }, word, `${h} (off the palette)`); };
-  native.addEventListener("input", () => { hex.value = native.value; preview({ [f]: { value: native.value } }); });
-  native.addEventListener("change", () => custom(native.value));
+  // any colour: the studio's own picker (comment 11), in place of the palette
+  any.addEventListener("click", () => {
+    const start = (!MIX(v) && v.hex) || "#000000";
+    closePop(false);
+    busy++;
+    openColour(btn, { value: start, title: "Any colour · off the system", onInput: (h) => (h ? preview({ [f]: { value: h } }) : endPreview()), onPick: (h) => custom(h), onClose: () => settle() });
+  });
   hex.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); const h = M.parseHex(hex.value); if (h) custom(h); else hex.classList.add("bad"); } });
   hex.addEventListener("input", () => { hex.classList.remove("bad"); const h = M.parseHex(hex.value); if (h) preview({ [f]: { value: h } }); });
   (el.querySelector('.dz-sw[aria-pressed="true"]') || sws[0])?.focus();

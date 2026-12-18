@@ -1,0 +1,175 @@
+{
+ "at": "2026-12-15T19:49:50.413Z",
+ "url": "qq dev server (studio) of claude/laughing-cerf-okg3nr-tokens 2135f5d, kit r3-tokens",
+ "note": "site-kit studio hovercheck --pages home,catalog/ --sizes 390x844,1440x900; per frame counts only (the full file with every failure: 1.4 MB, not kept). catalog/ 390x844 gives the same counts as round3/evidence/hovercheck-round2-qq-catalog-390x844.json (tested 1205, hover 304, click 279, covered 571, outline after a scroll 22/78): no worse.",
+ "summary": {
+  "deep": {
+   "tried": 221,
+   "ok": 0
+  },
+  "esc": {
+   "tried": 233,
+   "ok": 225
+  },
+  "mouse": {
+   "tried": 452,
+   "ok": 223
+  },
+  "why": {
+   "filled": 1194,
+   "under": 2,
+   "unreachable": 383
+  },
+  "frames": 4,
+  "elements": 3067,
+  "tested": 3123,
+  "hover": 1122,
+  "click": 1058,
+  "covered": 1576,
+  "fails": 4887,
+  "byKind": {
+   "hover": 2001,
+   "click": 2065,
+   "deep": 221,
+   "scroll": 122,
+   "mouse": 229,
+   "mouse-click": 241,
+   "esc": 8
+  },
+  "wheel": {
+   "tried": 182,
+   "ok": 60
+  },
+  "ms": 598532
+ },
+ "results": [
+  {
+   "page": "",
+   "w": 390,
+   "h": 844,
+   "tested": 289,
+   "hover": 212,
+   "click": 206,
+   "covered": 257,
+   "wheel": {
+    "tried": 36,
+    "ok": 14
+   },
+   "deep": {
+    "tried": 36,
+    "ok": 0
+   },
+   "esc": {
+    "tried": 38,
+    "ok": 38
+   },
+   "mouse": {
+    "tried": 86,
+    "ok": 69
+   },
+   "why": {
+    "filled": 156,
+    "under": 1,
+    "unreachable": 102
+   },
+   "elements": 277,
+   "ms": 75496
+  },
+  {
+   "page": "",
+   "w": 1440,
+   "h": 900,
+   "tested": 383,
+   "hover": 237,
+   "click": 230,
+   "covered": 278,
+   "wheel": {
+    "tried": 33,
+    "ok": 12
+   },
+   "deep": {
+    "tried": 19,
+    "ok": 0
+   },
+   "esc": {
+    "tried": 60,
+    "ok": 60
+   },
+   "mouse": {
+    "tried": 78,
+    "ok": 56
+   },
+   "why": {
+    "filled": 176,
+    "under": 1,
+    "unreachable": 101
+   },
+   "elements": 371,
+   "ms": 98686
+  },
+  {
+   "page": "catalog/",
+   "w": 390,
+   "h": 844,
+   "tested": 1205,
+   "hover": 304,
+   "click": 279,
+   "covered": 571,
+   "wheel": {
+    "tried": 78,
+    "ok": 22
+   },
+   "deep": {
+    "tried": 121,
+    "ok": 0
+   },
+   "esc": {
+    "tried": 71,
+    "ok": 63
+   },
+   "mouse": {
+    "tried": 200,
+    "ok": 62
+   },
+   "why": {
+    "filled": 443,
+    "under": 0,
+    "unreachable": 129
+   },
+   "elements": 1184,
+   "ms": 227822
+  },
+  {
+   "page": "catalog/",
+   "w": 1440,
+   "h": 900,
+   "tested": 1246,
+   "hover": 369,
+   "click": 343,
+   "covered": 470,
+   "wheel": {
+    "tried": 35,
+    "ok": 12
+   },
+   "deep": {
+    "tried": 45,
+    "ok": 0
+   },
+   "esc": {
+    "tried": 64,
+    "ok": 64
+   },
+   "mouse": {
+    "tried": 88,
+    "ok": 36
+   },
+   "why": {
+    "filled": 419,
+    "under": 0,
+    "unreachable": 51
+   },
+   "elements": 1235,
+   "ms": 195775
+  }
+ ]
+}

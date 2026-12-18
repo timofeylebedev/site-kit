@@ -14,7 +14,7 @@ describe("the layers panel", { skip }, () => {
   let s;
   before(async () => {
     s = await openStudio();
-    await s.page.click('#left-tabs [data-id="layers"]');            // the left panel's tab (comments registers first)
+    if (await s.page.isVisible('#left-tabs [data-id="layers"]')) await s.page.click('#left-tabs [data-id="layers"]');            // the left panel's tab (comments registers first)
     await s.page.waitForSelector(".ly-row", { timeout: 20000 });
   }, { timeout: 90000 });
   after(async () => { await s?.close(); });
@@ -53,7 +53,7 @@ describe("the layers panel", { skip }, () => {
     const marked = await s.page.evaluate(() => window.__studio.board.frames().filter((f) => f.page === "" && f.state === "live" && [...f.hl.querySelectorAll(".hl.hover")].length === 1).length);
     const live = await s.page.evaluate(() => window.__studio.board.frames().filter((f) => f.page === "" && f.state === "live").length);
     assert.equal(marked, live);
-    await s.page.hover(".ly-head");                                 // off the rows, and not onto a frame
+    await s.page.hover(".ly-search input");                         // off the rows, and not onto a frame
     await waitFor(() => s.page.evaluate(() => !window.__studio.board.frames().some((f) => f.hl?.querySelector(".hl.hover"))), "the marks go when the pointer leaves");
   });
 
@@ -109,6 +109,27 @@ describe("the layers panel", { skip }, () => {
     await row("hero › title").locator(".ly-name").click();
     await s.waitSelection((x) => x[0]?.classes.includes("hero__title"));
     assert.equal(await s.page.evaluate(() => { const p = window.__studio.app.sel.primary; return p.el.ownerDocument === p.frame.doc() && p.el.ownerDocument !== window.__oldDoc; }), true, "the element is the reloaded page's");
+    assert.deepEqual(s.errors, []);
+  });
+
+  test("the keys move in the tree as in Figma: Tab and ⇧Tab to the siblings, Enter into the children, ⇧Enter to the parent", async () => {
+    await s.page.fill(".ly-search input", "");
+    await waitFor(() => s.page.evaluate(() => document.querySelector(".ly-count").hidden), "the search cleared");
+    await s.page.fill(".ly-search input", "hero link");
+    await waitFor(async () => (await rows()).some((x) => x.name === "3 × hero › link"), "the group of links");
+    await row("hero › link").first().locator(".ly-name").click();
+    await s.waitSelection((x) => x[0]?.text === "Catalog");
+    await s.page.focus(".ly-scroll");
+    await s.page.keyboard.press("Tab");
+    await s.waitSelection((x) => x[0]?.text === "About" && x[0]?.classes.includes("hero__link"));
+    await s.page.keyboard.press("Shift+Tab");
+    await s.waitSelection((x) => x[0]?.text === "Catalog");
+    await s.page.keyboard.press("Shift+Enter");                    // the group of links is not a layer: its parent
+    await s.waitSelection((x) => x[0]?.classes.includes("hero__links"));
+    await s.page.keyboard.press("Enter");
+    await s.waitSelection((x) => x[0]?.classes.includes("hero__link") && x[0]?.text === "Catalog");
+    assert.equal(await s.page.evaluate(() => document.activeElement?.closest(".ly") != null), true, "the focus stays in the tree");
+    await s.page.fill(".ly-search input", "");
     assert.deepEqual(s.errors, []);
   });
 });

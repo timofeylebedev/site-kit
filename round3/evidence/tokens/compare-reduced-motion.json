@@ -1,0 +1,28 @@
+{
+ "summary": {
+  "before": "reduce-before2",
+  "after": "reduce-after",
+  "also": [],
+  "near": 0,
+  "pictures": 16,
+  "same": 16,
+  "differ": 0,
+  "pixels": 81637230,
+  "missing": [],
+  "explainedPictures": 0,
+  "explainedPixels": 0,
+  "explainedMaxDelta": 0,
+  "maskedPictures": 0,
+  "maskedPixels": 0,
+  "styleFiles": 8,
+  "elements": 11708,
+  "values": 199036,
+  "valuesExplained": 0,
+  "styleDiffs": 0,
+  "ms": 1033
+ },
+ "differ": [],
+ "styleDiffs": [],
+ "noise": [],
+ "masked": []
+}

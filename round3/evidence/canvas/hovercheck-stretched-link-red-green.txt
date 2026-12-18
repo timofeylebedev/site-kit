@@ -1,0 +1,18 @@
+# Red and green: the hover check on the test site's home (cards with a stretched link), test/studio-hovercheck.browser.test.mjs
+## green, at 2960376
+    ok 1 - the about page at 844×390 (where the rise met the old check's real mouse) and 390×844: no failure
+    ok 2 - the home page's cards (a stretched link over each): every part hovered and clicked as itself, at 390×844 and 1440×900
+# pass 2
+# fail 0
+## red: the same test with studio/app/pick.js's style emptied (round 2 had no pick style), restored after
+    not ok 1 - the home page's cards (a stretched link over each): every part hovered and clicked as itself, at 390×844 and 1440×900
+# pass 0
+# fail 1
+✗ / 390×844: 54 elements on 2 screens; hover 30/54, click 30/54, outline after a scroll 4/9, ⌘-click 1/1, Esc 6/11, real mouse 8/16; 9 with no point of their own (7 filled by children, 1 under another, 2 unreachable) (3.9 s)
+mouse: article.card «Kenya Kisii Blackcurrant, tomato» → picked 725,460,82,13
+mouse-click: article.card «Kenya Kisii Blackcurrant, tomato» → picked a.card__link
+mouse: span.card__price «890 ₽» → picked 725,460,82,13
+mouse-click: span.card__price «890 ₽» → picked a.card__link
+mouse: p.card__note «Jasmine, peach, light» → picked 725,528,112,13
+mouse-click: p.card__note «Jasmine, peach, light» → picked a.card__link
+… and 68 more

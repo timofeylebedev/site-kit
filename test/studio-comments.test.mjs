@@ -27,7 +27,7 @@ async function site() {
   name: "Test site",
   checks: { pages: [{ path: "", title: "Home" }, { path: "catalog/", title: "Catalog" }], sizes: [{ w: 390, h: 844 }] },
   colours: { file: "design/colors.json" },
-  studio: { tokens: ["node", "-e", "0"] },
+  studio: { tokens: ["node", "-e", "0"], prototype: "design/prototype", comments: "design/comments" },   // round 2's places, named (the default is design/studio: test/studio-canvas.test.mjs)
 };\n`);
   return { root, cfg: await loadConfig(root) };
 }
@@ -126,7 +126,7 @@ test("writes are atomic: a reader polling the file while another process answers
   const writer = spawn(process.execPath, ["--input-type=module", "-e", `
     import { commentsStore } from ${JSON.stringify(join(KIT, "studio/comments.mjs"))};
     import { settingsOf } from ${JSON.stringify(join(KIT, "studio/settings.mjs"))};
-    const store = commentsStore(settingsOf({ root: ${JSON.stringify(root)}, studio: {}, checks: { pages: [{ path: "", title: "Home" }] } }));
+    const store = commentsStore(settingsOf({ root: ${JSON.stringify(root)}, studio: { comments: "design/comments" }, checks: { pages: [{ path: "", title: "Home" }] } }));
     for (let i = 0; i < 150; i++) store.reply(${JSON.stringify(c.id)}, { by: "Claude", text: "answer " + i + " " + "y".repeat(3000) });
   `], { stdio: "inherit" });
   const ended = new Promise((ok) => writer.on("exit", ok));

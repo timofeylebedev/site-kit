@@ -1,0 +1,20 @@
+main db405c2, branch 852c0f5, kit 0.3.0 d038f2d798221d39f81518835ffad0680dd5c176
+main: 480 files
+1-plain: identical to main (480 files)
+3: the studio at http://localhost:5391/__studio/ (process group 25311)
+3: GET / 200
+3: GET /catalog/ 200
+3: GET /coffee/q-optimistic/ 200
+3: GET /about/ 200
+3: GET /__studio/ 200
+3: GET /__studio/api/state 200
+3: a prototype op: {"ok":true,"ops":[{"kind":"style","scope":"element","targets":[{"page":"","k":"src/templates/home.mjs|hero|h1.hero__titl
+3: a canvas page p-mxpanmzc015da7a6f4 and a note n-mxpann7n012e2ad63e
+3: a comment: {"ok":true,"comment":{"id":"c-20261215-2249-build-check","created":"2026-12-15T2
+3: the studio stopped
+3: what the session left in design/studio: .migrated canvas/objects/n-mxpann7n012e2ad63e.json canvas/pages/p-mxpanmzc015da7a6f4.json comments/c-20261215-2249-build-check.json prototype.json ; git status: 0 changes
+3: prototype ops 1, canvas files 2
+3-after-dev: identical to main (480 files)
+2-prototype-canvas: identical to main (480 files)
+4-no-plugin: identical to main (480 files)
+branch left clean: 0 changes

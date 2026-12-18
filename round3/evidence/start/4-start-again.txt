@@ -1,0 +1,13 @@
+$ npm run studio   (19:00:16, the second start)
+
+> studio
+> node build/studio.mjs
+
+The studio: http://localhost:5173/__studio/
+Installing Chromium for the studio's pictures in the background; the frames work meanwhile (log: .site-kit/studio/install.log).
+
+  VITE v8.3.4  ready in 692 ms
+
+  ➜  Local:   http://localhost:5173/
+  ➜  Network: use --host to expose
+  ➜  Studio: http://localhost:5173/__studio/

@@ -1,0 +1,27 @@
+# qq home: the 9 failures before 2b36659, and what the check found when it took the points again
+## before (the old check, all 9 sizes)
+390×844 mouse-click: b «Влад» [1.1.4.6.0.0.1.8.0.1.0] → b.
+844×390 mouse: div.card__top «Q-⁠Optimistic» [1.1.4.4.0.1.0.0.1] → 440,642,136,19
+844×390 mouse-click: div.card__top «Q-⁠Optimistic» [1.1.4.4.0.1.0.0.1] → a.card__link
+844×390 mouse: a.card__link «Q-⁠Optimistic» [1.1.4.4.0.1.0.0.1.0.0] → 429,630,379,47
+844×390 mouse-click: a.card__link «Q-⁠Optimistic» [1.1.4.4.0.1.0.0.1.0.0] → div.card__top
+768×1024 mouse: div.card__top «Q-⁠Optimistic» [1.1.4.4.0.1.0.0.1] → 651,650,76,11
+768×1024 mouse-click: div.card__top «Q-⁠Optimistic» [1.1.4.4.0.1.0.0.1] → a.card__link
+768×1024 mouse: a.card__link «Бразилия Санта Мария» [1.1.4.4.0.1.1.0.1.0.0] → 818,642,166,208
+768×1024 mouse-click: a.card__link «Бразилия Санта Мария» [1.1.4.4.0.1.1.0.1.0.0] → img.
+## with 2b36659 at the failing sizes: the same keys moved by the page between the screen and the mouse (client px), or gone
+844×390 moved: div.card__top «Q-⁠Optimistic» [1.1.4.4.0.1.0.0.1] 467,657 → 467,635
+844×390 moved: a.card__link «Q-⁠Optimistic» [1.1.4.4.0.1.0.0.1.0.0] 509,673 → 509,651
+844×390 moved: p.wall__cap «ЛенаОперационный директор» [1.1.4.6.0.0.1.4.0.1] 814,478 → 814,485
+844×390 moved: b «Лена» [1.1.4.6.0.0.1.4.0.1.0] 814,496 → 814,510
+844×390 gone (the wall turned that cell over): span «Операционный директор» [1.1.4.6.0.0.1.4.0.1.1]
+844×390: 0 failures, real mouse 137/137, outline after a scroll 62/62
+768×1024 moved: div.card__top «Q-⁠Optimistic» [1.1.4.4.0.1.0.0.1] 660,661 → 660,645
+768×1024 moved: button.fav [1.1.4.4.0.1.0.0.1.1] 789,664 → 789,648
+768×1024 moved: a.card__link «Бразилия Санта Мария» [1.1.4.4.0.1.1.0.1.0.0] 889,671 → 889,655
+768×1024 gone (the wall turned that cell over): b «Юра» [1.1.4.6.0.0.1.0.0.1.0]
+768×1024 gone (the wall turned that cell over): p.wall__cap «Каппинг» [1.1.4.6.0.0.1.8.0.1]
+768×1024: 0 failures, real mouse 70/70, outline after a scroll 30/30
+390×844 moved: img [1.1.4.6.0.0.1.5.0.0.1] 858,272 → 858,280
+390×844: 0 failures, real mouse 86/86, outline after a scroll 36/36
+The reel cards (1.1.4.4.*) rise 16-22 px once the wheel check scrolls them in (qq riseGrid, data-wait, translateY 25 px); the wall (1.1.4.6.*) replaces a cell layer every 2 s. At the moment of the mouse the picker picked what the oracle has on top.

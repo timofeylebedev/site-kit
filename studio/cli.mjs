@@ -1,4 +1,5 @@
 // site-kit studio shoot [board] [--selector <css>] [--page <path|draft:id>] [--url <dev server>] [--out <dir>] [--dpr <n>] [--full]
+// site-kit studio shoot --comment <id> [--out <file.png>] [--dpr <n>] [--url <dev server>] [--json]   (commands/comments.mjs)
 //
 // Every frame of a board as a PNG, the way the studio shows it: each page at each of the board's screens, in a
 // headless Chromium, from the site's dev server. With --selector, the picture is of that element in every frame
@@ -9,24 +10,47 @@
 // The dev server: --url, else a running one found at the usual addresses (it answers the studio's api/state), else
 // one started here for the run (the site's own Vite, with its own vite.config; run the site's predev step first if
 // its pages are generated, as qq's are: `npm run predev`).
-import { mkdirSync, writeFileSync, rmSync, existsSync, readFileSync } from "node:fs";
+import { mkdirSync, writeFileSync, rmSync, existsSync, readFileSync, realpathSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { join, resolve } from "node:path";
 import { createRequire } from "node:module";
 import { options, NeedError } from "../lib/config.mjs";
 import { settingsOf, boardsOf, boardOf, ROUTE, SLUG } from "./settings.mjs";
 import { createShooter } from "./shooter.mjs";
+import { homeDir } from "./projects.mjs";
 
 const USAGE = `site-kit ${SLUG} shoot [board] [--selector <css>] [--page <path|draft:id>] [--url <dev server>] [--out <dir>] [--dpr <n>] [--full]
-  every frame of a board (design/boards/<board>.json; default: the adapter's studio.board) as PNGs`;
+  every frame of a board (design/boards/<board>.json; default: the adapter's studio.board) as PNGs
+site-kit ${SLUG} shoot --comment <id> [--out <file.png>] [--dpr <n>] [--url <dev server>] [--json]
+  what the person saw when they wrote that comment: its page at the frame's size, scrolled as it was, a held state
+  held again (a dev server is enough; a comment on the canvas needs the studio running); prints the file`;
 
 const slugOf = (page) => (page.replace(/\/$/, "").replace(/[^a-z0-9]+/gi, "-") || "home").toLowerCase();
 
-export async function findServer(urls) {
+/** where this site's studio may be answering: the address it recorded when it started (~/.site-kit/studio/running.json),
+ *  then every port the start may take (5173 and the nine after it) */
+export function studioUrls(root) {
+  const out = [];
+  if (process.env.SITE_KIT_STUDIO_URL) out.push(process.env.SITE_KIT_STUDIO_URL.replace(/__studio\/?$/, "").replace(/\/?$/, "/"));
+  try { const all = JSON.parse(readFileSync(join(homeDir(), "running.json"), "utf8")); let r = resolve(root); try { r = realpathSync(r); } catch {} if (all[r]?.url) out.push(all[r].url.replace(/__studio\/?$/, "")); } catch {}
+  for (let p = 5173; p < 5183; p++) out.push(`http://localhost:${p}/`);
+  out.push("http://127.0.0.1:5173/");
+  return [...new Set(out)];
+}
+
+const real = (p) => { let r = resolve(p); try { r = realpathSync(r); } catch {} return r; };
+/** the same site: a studio's api/state names its root; one that names another folder is another site's studio */
+export const sameRoot = (a, b) => !a || !b || real(a) === real(b);
+
+/** the first address where a studio answers; given the site's root, only this site's studio (another site's, or the
+ *  main checkout's while working in a git worktree of it, is passed over) */
+export async function findServer(urls, root = null) {
   for (const u of urls) {
     try {
       const r = await fetch(new URL(ROUTE + "api/state", u), { signal: AbortSignal.timeout(1500) });
-      if (r.ok) return u;
+      if (!r.ok) continue;
+      if (root) { let st = {}; try { st = await r.json(); } catch {} if (!sameRoot(st.root, root)) continue; }
+      return u;
     } catch {}
   }
   return null;
@@ -91,7 +115,8 @@ async function sheetOf(root, shots, file, { elements = false, dpr = 1 } = {}) {
 // (CONTRACTS.md §7): comments, drafts and options, «make it real», the prototype
 export const COMMANDS = { comments: "comments", reply: "comments", done: "comments", resolve: "comments", comment: "comments",
   option: "drafts", options: "drafts", draft: "drafts", page: "drafts", keep: "drafts", discard: "drafts", need: "drafts",
-  real: "real", proto: "proto", style: "proto", token: "proto", text: "proto" };
+  real: "real", proto: "proto", style: "proto", token: "proto", text: "proto", hovercheck: "hovercheck",
+  start: "start", history: "history", restore: "history", canvas: "canvas", projects: "projects" };
 
 export async function run(args, cfg) {
   const [sub, ...rest] = args;
@@ -105,10 +130,15 @@ export async function run(args, cfg) {
     console.log(USAGE + "\n");
     const firsts = [...new Map(Object.entries(COMMANDS).map(([s, m]) => [m, s])).entries()];
     for (const [m, s] of firsts) { try { const mod = await import(`./commands/${m}.mjs`); await mod.run(s, ["--help"], cfg); console.log(""); } catch {} }
-    console.log(`For an agent: node_modules/site-kit/${SLUG}/guide/README.md (then comments.md, drafts.md, real.md there)`);
+    console.log(`For an agent: node_modules/site-kit/${SLUG}/guide/README.md (then comments.md, drafts.md, real.md, canvas.md there)`);
     return sub && sub !== "help" && sub !== "--help" ? 2 : 0;
   }
-  const opt = options(rest, ["selector", "url", "out", "dpr", "page"]);
+  const opt = options(rest, ["selector", "url", "out", "dpr", "page", "comment"]);
+  // --comment <id>: what the person saw when they wrote it, one picture (commands/comments.mjs); --out is a file here
+  if (opt("comment") !== undefined) {
+    const { shootComment } = await import("./commands/comments.mjs");
+    return shootComment(cfg, { id: opt("comment"), out: typeof opt("out") === "string" ? opt("out") : null, dpr: opt("dpr", "1"), url: typeof opt("url") === "string" ? opt("url") : null, json: !!opt("json") });
+  }
   const S = settingsOf(cfg);
   const id = rest[0] && !rest[0].startsWith("--") ? rest[0] : S.board;
   const all = boardsOf(S);
@@ -124,7 +154,7 @@ export async function run(args, cfg) {
   const out = resolve(cfg.root, typeof opt("out") === "string" ? opt("out") : join(S.cache, "shots", id));
 
   let url = typeof opt("url") === "string" ? opt("url").replace(/\/?$/, "/") : null, own = null;
-  if (!url) url = await findServer(["http://localhost:5173/", "http://localhost:5174/", "http://127.0.0.1:5173/", "http://localhost:4173/"]);
+  if (!url) url = await findServer(studioUrls(cfg.root), cfg.root);
   if (!url) { own = await startVite(cfg.root); url = own.url; console.log(`${SLUG} shoot: started the dev server at ${url}`); }
   else console.log(`${SLUG} shoot: the dev server at ${url}`);
 

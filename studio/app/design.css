@@ -2,7 +2,8 @@
    can drag (scrub) and a value; a token shows as its name in the token colour with its px now beside it; a value off
    the system carries a small orange dot (--off). */
 .dz { --tok: #c9b3ff; --tok-bg: rgb(179 140 255 / .14); --fh: 26px; }
-.dz .sect { padding: 10px 12px 12px; }
+.dz .sect { padding: 8px 12px 10px; border-bottom: 0; }   /* no separators: space alone groups (comment 26) */
+.dz .sect + .sect { padding-top: 6px; }
 .dz .sect h3 { margin-bottom: 8px; }
 .vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
@@ -49,11 +50,7 @@ body.dz-scrubbing, body.dz-scrubbing * { cursor: ew-resize !important; user-sele
 .dz-ends { margin: 4px 2px 0; color: var(--faint); font-size: 11px; font-variant-numeric: tabular-nums; }
 .dz-ends b { color: var(--muted); font-weight: 500; }
 
-/* selects and segments */
-.dz-enum select, .dz-mode { flex: 1; min-width: 0; height: 100%; border: 0; background: none; padding: 0 2px; appearance: none; -webkit-appearance: none; outline: none; cursor: default;
-  background-image: linear-gradient(45deg, transparent 50%, var(--faint) 50%), linear-gradient(135deg, var(--faint) 50%, transparent 50%);
-  background-position: calc(100% - 9px) 50%, calc(100% - 5px) 50%; background-size: 4px 4px; background-repeat: no-repeat; }
-.dz-enum select option, .dz-mode option { background: var(--raise); color: var(--fg); }
+/* selects (app/controls.js: a button and a list) and segments */
 .dz-seg { background: none; border: 0; }
 .dz-seg:hover, .dz-seg:focus-within { border-color: transparent; box-shadow: none; }
 .dz-seg .dz-l { padding-left: 0; }
@@ -84,9 +81,9 @@ body.dz-scrubbing, body.dz-scrubbing * { cursor: ew-resize !important; user-sele
 
 /* sizing: the length and its mode */
 .dz-size { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; }
-.dz-size .dz-dd { display: none; }
-.dz-mode { height: 20px; flex: none; border-radius: 4px; color: var(--muted); font-size: 11px; padding-left: 7px; background-color: transparent; }
-.dz-mode:hover, .dz-mode:focus { color: var(--fg); background-color: var(--panel-2); }
+.dz-mode { height: 20px; display: flex; }
+.dz-mode .ctl-select { color: var(--muted); font-size: 11px; padding-left: 7px; border-radius: 4px; }
+.dz-mode .ctl-select:hover, .dz-mode .ctl-select:focus-visible { color: var(--fg); background: var(--panel-2); }
 
 /* colour: a swatch, the name (a token chip), where it comes from */
 .dz-colour { height: auto; min-height: var(--fh); flex-wrap: wrap; }
@@ -141,3 +138,49 @@ body.dz-scrubbing, body.dz-scrubbing * { cursor: ew-resize !important; user-sele
 .rule.proto .rule__sel { color: var(--proto); }
 
 .dz-cls { font-family: var(--mono); font-size: 10.5px; color: var(--muted); }
+
+/* round 3: the element's kind (7), a held state (35), its component (23, 39), custom properties (6) */
+.dz-kindrow { display: flex; align-items: baseline; gap: 6px; margin-top: 3px; min-width: 0; }
+.dz-kword { color: var(--fg); font-size: 11.5px; }
+.dz-tag { color: var(--accent-2); font-size: 10.5px; }
+.dz-kdetail { color: var(--faint); font-size: 10.5px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dz-staterow { margin-top: 8px; }
+.dz-staterow.is-held { border-color: var(--proto); }
+.dz-held { margin: 4px 2px 0 !important; color: var(--proto) !important; font-size: 11px; }
+.dz-held b { font-weight: 600; }
+.dz-comp h3 { gap: 5px; }
+.dz-cicon { color: var(--proto); }
+.dz-cpart, .dz-cmods { color: var(--muted); font-weight: 400; font-family: var(--mono); font-size: 10.5px; }
+.dz-gomain { margin-left: auto; font-weight: 400; font-size: 11px; }
+.dz-spec { position: relative; overflow: hidden; border-radius: 6px; background: #fff; min-height: 40px; margin-bottom: 8px; }
+.dz-spec-more { display: block; margin: -2px 0 10px; font-size: 11px; }
+.dz-diffs { margin-top: 2px; }
+.dz-difflist { list-style: none; margin: 0; padding: 0; }
+.dz-difflist li { display: flex; align-items: center; gap: 6px; height: 24px; }
+.dz-dprop { flex: none; color: var(--muted); font-family: var(--mono); font-size: 10.5px; }
+.dz-dprop i { color: var(--proto); font-style: normal; }
+.dz-dval { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--proto); font-family: var(--mono); font-size: 10.5px; text-align: right; }
+.dz-dval.is-off { color: var(--off); }
+.dz-x { flex: none; width: 20px; height: 20px; border: 0; background: none; color: var(--faint); border-radius: 4px; padding: 0; }
+.dz-x:hover { background: var(--hover); color: var(--fg); }
+.dz-custom h3 { justify-content: space-between; }
+.dz-add { width: 20px; height: 20px; border: 0; background: none; color: var(--muted); border-radius: 4px; font-size: 14px; line-height: 1; padding: 0; }
+.dz-add:hover { background: var(--hover); color: var(--fg); }
+.dz-cprop { margin-top: 6px; }
+.dz-cprop .dz-l { max-width: 45%; overflow: hidden; text-overflow: ellipsis; font-family: var(--mono); font-size: 10.5px; }
+.dz-newprop { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 6px; }
+.dz-newprop .dz-in { padding: 0 6px; font-family: var(--mono); font-size: 11px; }
+.dz-newprop .dz-in.bad { color: var(--warn); }
+.dz-anyc { width: 24px; height: 24px; flex: none; border: 0; border-radius: 5px; background: conic-gradient(from 0deg, #f33, #fd3, #3d6, #3cf, #36f, #c3f, #f33); box-shadow: inset 0 0 0 3px var(--raise), inset 0 0 0 5px var(--c); padding: 0; }
+
+/* ⌥ measurements (app/design-measure.js, comments 10, 40): red lines between the selection and the pointed element,
+   each named by its space token; one off the system in orange */
+.mz { position: absolute; inset: 0; pointer-events: none; z-index: 9; }
+.mz-box { position: absolute; box-shadow: 0 0 0 calc(1px / var(--k, 1)) #f24822; }
+.mz-line { position: absolute; }
+.mz-line.mz-h { border-top: calc(1px / var(--k, 1)) solid #f24822; }
+.mz-line.mz-v { border-left: calc(1px / var(--k, 1)) solid #f24822; }
+.mz-line.off.mz-h { border-top-style: dashed; border-top-color: #ff9f1a; }
+.mz-line.off.mz-v { border-left-style: dashed; border-left-color: #ff9f1a; }
+.mz-lab { position: absolute; transform: translate(-50%, -50%); padding: 0 calc(5px / var(--k, 1)); border-radius: calc(3px / var(--k, 1)); background: #f24822; color: #fff; font: 600 calc(11px / var(--k, 1))/1.5 var(--font); white-space: nowrap; }
+.mz-lab.off { background: #ff9f1a; color: #1a1a1a; }

@@ -121,9 +121,15 @@ describe("make it real on the studio's page", { skip }, () => {
     await openMenu(".rmenu [data-check]");
     const t1 = Date.now();
     await s.page.click(".rmenu [data-check]");
+    // round 3: the check answers in the dialog, as after «Make it real» (not in a toast); the menu closes
+    await s.page.waitForSelector(".rmodal .rdialog");
+    assert.match(await s.page.innerText("#rd-h"), /Check Claude's code/);
+    assert.equal(await s.page.$(".rmenu"), null, "the menu closed");
     await s.until(() => s.prototype().ops.length === 0, { timeout: 120000, what: "the prototype empty after the check" });
-    await s.page.waitForFunction(() => [...document.querySelectorAll(".toast")].some((t) => /Made real: 1 change\b/.test(t.innerText)), null, { timeout: 8000 });
+    await s.page.waitForFunction(() => /Made real: 1 change\b/.test(document.querySelector(".rmodal .rresult")?.innerText || ""), null, { timeout: 8000 });
+    assert.equal(await s.page.evaluate(() => window.__studio.app.real.state().stage), "done");
     console.log(`  the check passed in ${Date.now() - t1} ms`);
+    await s.page.evaluate(() => window.__studio.app.real.close());
     const done = comments().find((x) => x.id === c.id);
     assert.equal(done.status, "done");
     assert.equal(done.thread.at(-1).by, "Studio");

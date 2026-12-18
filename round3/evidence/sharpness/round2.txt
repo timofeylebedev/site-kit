@@ -1,0 +1,1 @@
+round2: zoom 4.000, crop 360×200 at the frame's (48.6, 103.2); sharpness 100.0 % of Chromium's own 4× drawing (canvas 0.8020, reference 0.8019)

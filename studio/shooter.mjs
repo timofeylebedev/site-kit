@@ -90,6 +90,17 @@ export function createShooter(cfg, { baseUrl = () => null, log = () => {}, max =
       for (const k of cache.keys()) if (k.startsWith(at) && k !== key) cache.delete(k);
       return out;
     },
+    /** a canvas page in the studio itself (`path`: the studio's route, `query`: `canvas-page=<id>&bare`), fitted, with
+     *  no panels, as PNG: what `site-kit studio canvas shot` gives an agent to check what it drew. Live frames on the
+     *  page are given time to load. → a Buffer, or null */
+    async canvasPage(path, query, w, h, { dpr = 2, wait = 2500 } = {}) {
+      return withPage(path, w, h, async (page) => {
+        await page.waitForFunction(() => document.documentElement.dataset.skReady === "1", null, { timeout: 30000 });
+        await page.waitForTimeout(wait);
+        const box = await page.evaluate(() => { const r = document.querySelector("#board-view").getBoundingClientRect(); return { x: r.left, y: r.top, width: r.width, height: r.height }; });
+        return page.screenshot({ type: "png", clip: box });
+      }, { dpr, query });
+    },
     /** a picture of the first element matching `selector` at w × h (PNG), with a margin around it; or of the screen */
     async element(path, w, h, selector, { dpr = 1, base, pad = 16 } = {}) {
       return withPage(path, w, h, async (page) => {

@@ -1,6 +1,6 @@
 ## Making the prototype real
 
-Everything Tim does in the studio is a **prototype** first (`design/prototype/prototype.json`, the adapter's
+Everything Tim does in the studio is a **prototype** first (`design/studio/prototype.json`, the adapter's
 `studio.prototype`): the site's templates, styles, data and tokens do not change. When he chooses «Make it real», the
 studio writes the token changes itself, through the site's own tokens build. For everything else it writes a request
 for you: a folder `design/requests/make-real-<time>/` and a comment for Claude of kind `make-real`. You write the
@@ -121,7 +121,8 @@ in both.
       the thread;
     - the prototype never reached the element: ask Tim in the thread;
     - a state such as `:hover` that no browser check can enter: check it by eye with
-      `npx site-kit studio shoot --selector '…'`, say so in the thread, and leave the comment for Tim;
+      `npx site-kit studio shoot --comment <id>` (it holds the state the comment was written in, on the comment's own
+      page; `shoot --selector` cannot hold one), say so in the thread, and leave the comment for Tim;
     - the page could not be loaded: the dev server or the browser. The message names it, for example
       `npx playwright install chromium`.
 

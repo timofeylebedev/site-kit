@@ -1,0 +1,16 @@
+$ node -v && npx playwright --version && npx playwright install chromium   (19:08:18, PLAYWRIGHT_BROWSERS_PATH=registryB)
+v26.15.0
+Version 1.56.0
+2026-12-15T19:08:19.794Z pw:install downloading Chromium 141.0.7390.37 (playwright build v1194) - attempt #1
+Downloading Chromium 141.0.7390.37 (playwright build v1194)[2m from http://127.0.0.1:8799/builds/chromium/1194/chromium-linux.zip[22m
+2026-12-15T19:08:19.798Z pw:install running download:
+2026-12-15T19:08:19.798Z pw:install -- from url: http://127.0.0.1:8799/builds/chromium/1194/chromium-linux.zip
+2026-12-15T19:08:19.798Z pw:install -- to location: /tmp/playwright-download-BIWBhf/playwright-download-chromium-ubuntu24.04-x64-1194.zip
+2026-12-15T19:08:19.886Z pw:install -- response status code: 200
+2026-12-15T19:08:19.886Z pw:install -- total bytes: 190214283
+|                                                                                |   0% of 181.4 MiB
+|■■■■■■■■                                                                        |  10% of 181.4 MiB
+2026-12-15T19:08:20.313Z pw:install -- download complete, size: 190214283
+2026-12-15T19:08:20.313Z pw:install SUCCESS downloading Chromium 141.0.7390.37 (playwright build v1194)
+2026-12-15T19:08:20.313Z pw:install extracting archive
+exit 137 at 19:09:15

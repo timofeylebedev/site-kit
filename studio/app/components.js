@@ -18,6 +18,7 @@
 // declarations here. Every change is a component op of the prototype (app.proto.edit), applied in these frames at once
 // (and previews through "proto-preview"); then every instance is measured and clipped again, so all kinds show the new
 // value at every screen together.
+import { sets, renderSet } from "./components-set.js";
 import { app, api, on, emit, esc, store, toast } from "./state.js";
 import { shell } from "./shell.js";
 import { find } from "../kit/anchor.js";
@@ -549,7 +550,7 @@ function syncFrame(c, { measure = true } = {}) {
   const sk = skOf(c);
   if (sk) {
     const was = sk.payload();
-    try { sk.apply({ ...was, gen: app.proto.gen, ops: forPage(app.proto.ops, c.page ?? was.page), tokensCss: app.proto.tokens?.css ?? was.tokensCss }); } catch (e) { console.error("studio: the prototype in an instance", e); }
+    try { sk.apply({ ...was, gen: app.proto.gen, ops: forPage(app.proto.ops, c.page ?? was.page), tokensCss: app.proto.tokens?.css ?? was.tokensCss, tokensMedia: app.proto.tokens?.media ?? was.tokensMedia }); } catch (e) { console.error("studio: the prototype in an instance", e); }
   }
   forceState(c);
   if (measure) schedule();
@@ -632,3 +633,6 @@ export const componentsView = {
   data: () => data, commit, setTarget: (t) => setTarget(t), kindTarget, elementTarget, baseTarget,
 };
 app.components = componentsView;
+// the canvas's set frames (CONTRACTS.md §13, comments 13, 38): a frame object with src.set calls renderSet
+componentsView.sets = sets;
+componentsView.renderSet = renderSet;

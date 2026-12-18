@@ -1,5 +1,5 @@
 // Claude's work on the canvas (CONTRACTS.md §7): drafts, options and new pages, kept in the prototype's folder
-// (studio.prototype + /drafts, default design/prototype/drafts/<id>/), apart from the site's code, served by the dev
+// (studio.prototype + /drafts, default design/studio/drafts/<id>/), apart from the site's code, served by the dev
 // server at /__studio/draft/<id>/ and never by the production build.
 //
 //   draft.json     { id, kind: "draft" | "option" | "page", page, section: Anchor | null, name, by, created, seen, seenAt, kept,

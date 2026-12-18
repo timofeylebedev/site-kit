@@ -9,8 +9,10 @@
 //     requests: "design/requests",            // what «Send to Claude» writes
 //     query: "",                              // added to every frame's address (default: checks.query)
 //     board: "default",                       // the board opened first
-//     prototype: "design/prototype",          // round 2: the prototype (prototype.json, drafts/), CONTRACTS.md
-//     comments: "design/comments",            // comments on the canvas
+//     dir: "design/studio",                   // round 3: everything the studio writes while a person works, in one folder no
+//                                             // commit tracks (prototype.json, drafts/, comments/, canvas/), CONTRACTS.md §9
+//     prototype: "design/prototype",          // round 2's place of the prototype (prototype.json, drafts/): named, it is kept
+//     comments: "design/comments",            // round 2's place of the comments: named, it is kept
 //     sources: { "src/data/products.json": "data/products.csv (build/data.mjs)" },   // generated data → its source
 //     tokensCopy: ["build/tokens.mjs", "design/"],   // what the tokens check copies (default: worked out)
 //     components: ["src/styles/components", "src/templates/components.mjs"],   // where the components are
@@ -38,8 +40,11 @@ export function settingsOf(cfg) {
     styles: [].concat(cfg.paths?.styles || "src/styles"),
     boards: s.boards || "design/boards",
     requests: s.requests || "design/requests",
-    prototype: s.prototype || "design/prototype",                       // the prototype: prototype.json and drafts/ (CONTRACTS.md §3)
-    comments: s.comments || "design/comments",                          // comments on the canvas (§7)
+    dir: s.dir || "design/studio",                                      // the studio's own folder, never tracked (CONTRACTS.md §9)
+    prototype: s.prototype || s.dir || "design/studio",                 // the prototype: prototype.json and drafts/ (§3, §9)
+    comments: s.comments || `${s.dir || "design/studio"}/comments`,     // comments on the canvas (§7, §9)
+    canvas: s.canvas || `${s.dir || "design/studio"}/canvas`,           // the canvas document: pages/, objects/, assets/ (§10)
+    system: typeof s.system === "function" ? s.system : null,   // the adapter's reader of the rest of the system (studio/tokens/system.mjs)
     sources: s.sources || {},                                           // generated data → its true source (§1)
     tokensCopy: s.tokensCopy ? [].concat(s.tokensCopy) : null,          // what the tokens check mirrors (§5); null: worked out
     componentFiles: [].concat(s.components || []),                      // where the components are (components page); [] : worked out

@@ -1,7 +1,7 @@
 /* Comments on the canvas: the C tool's cursor, the pins in the frames, the composer and the thread, the panel. */
 
 /* the tool armed: a click on a frame places a comment */
-body.sk-commenting .frame .hit { cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24'%3E%3Cpath d='M2 22V12a10 10 0 1 1 10 10z' fill='%230d99ff' stroke='white' stroke-width='1.5'/%3E%3Cpath d='M12 8v8M8 12h8' stroke='white' stroke-width='1.6' stroke-linecap='round'/%3E%3C/svg%3E") 2 22, crosshair; }
+body.sk-commenting .frame .hit, body.sk-commenting #canvas, body.sk-commenting .lab { cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24'%3E%3Cpath d='M2 22V12a10 10 0 1 1 10 10z' fill='%230d99ff' stroke='white' stroke-width='1.5'/%3E%3Cpath d='M12 8v8M8 12h8' stroke='white' stroke-width='1.6' stroke-linecap='round'/%3E%3C/svg%3E") 2 22, crosshair; }
 #comment-btn[aria-pressed="true"] { background: var(--accent); color: #fff; }
 #comment-btn { position: relative; }
 #comment-btn[data-count]:not([data-count=""])::after { content: attr(data-count); position: absolute; top: 1px; right: 0; min-width: 13px; height: 13px; padding: 0 3px; box-sizing: border-box; border-radius: 7px; background: var(--raise); color: var(--fg); font: 600 9px/13px var(--font); text-align: center; box-shadow: 0 0 0 1.5px var(--panel); }
@@ -28,6 +28,22 @@ body.sk-commenting .frame .hit { cursor: url("data:image/svg+xml,%3Csvg xmlns='h
 .cpin.is-done { background: var(--ok); }
 .cpin.is-gone { border-style: dashed; opacity: .75; }
 .cpin.is-new { background: var(--accent); pointer-events: none; animation: cpin-in .16s ease-out; }
+/* beside its element (comment 3): on the left of it the point is the pin's bottom right corner */
+.cpin[data-side="left"] { border-radius: 50% 50% 0 50%; }
+.cpin.is-canvas { z-index: 8; }
+
+/* Claude's answer beside its pin (CONTRACTS.md §16): a small card, the same size on screen at every zoom */
+.cnote {
+  position: absolute; z-index: 7; display: block; box-sizing: border-box;
+  width: calc(240px / var(--k, 1)); max-width: none; padding: calc(7px / var(--k, 1)) calc(9px / var(--k, 1));
+  border: calc(1px / var(--k, 1)) solid rgb(217 119 87 / .55); border-radius: calc(8px / var(--k, 1));
+  background: var(--panel); color: var(--fg); text-align: left; cursor: pointer; pointer-events: auto;
+  font: 400 calc(11.5px / var(--k, 1))/1.4 var(--font);
+  box-shadow: 0 calc(6px / var(--k, 1)) calc(20px / var(--k, 1)) rgba(0,0,0,.4);
+}
+.cnote b { color: var(--claude); font-weight: 650; margin-right: .3em; }
+.cnote__ops { display: block; margin-top: .35em; color: var(--muted, #9a9ca1); font-size: .92em; }
+.cnote:hover { border-color: var(--claude); }
 @keyframes cpin-in { from { transform: translateY(-100%) scale(.4); transform-origin: 0 100%; opacity: 0; } }
 
 /* the composer and the thread: small popovers over the board */
