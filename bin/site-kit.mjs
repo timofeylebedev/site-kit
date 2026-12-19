@@ -11,11 +11,14 @@ const COMMANDS = {
   typeset: ["../typeset/cli.mjs", "where lines may break; --lint lists what a proofreader would fix"],
   images: ["../images/cli.mjs", "source pictures -> AVIF/WebP at the lowest quality that still looks the same"],
   audit: ["../audit/cli.mjs", "the built pages in a real browser at the sizes that matter (--engine, SITE_KIT_ENGINE)"],
-  studio: ["../studio/cli.mjs", "the live design tool runs in the dev server (/__studio/); `studio shoot [board]` pictures a board"],
   changed: ["../lib/changed.mjs", "exit 0 when the design files changed between two commits (CI: lighter checks)"],
 };
 
 const [cmd, ...args] = process.argv.slice(2);
+if (cmd === "studio") {
+  console.error("site-kit studio moved to its own repository (https://github.com/timofeylebedev/studio) and standalone Studio.app. Use the `studio` command or open Studio.app instead.");
+  process.exit(2);
+}
 if (!cmd || cmd === "help" || !COMMANDS[cmd]) {
   console.log("site-kit <command>\n");
   for (const [k, [, what]] of Object.entries(COMMANDS)) console.log(`  ${k.padEnd(9)} ${what}`);
