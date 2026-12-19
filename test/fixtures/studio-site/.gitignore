@@ -1,6 +1,0 @@
-# written by the tests and the builds, never committed (the harness works on a copy of this folder anyway)
-node_modules/
-dist/
-.site-kit/
-src/index.html
-src/about/
