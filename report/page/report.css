@@ -41,7 +41,12 @@ button { font-family: inherit; }
 
 /* ── the frame: a sidebar and the page ── */
 .side { position: fixed; inset: 0 auto 0 0; width: var(--side-w); display: flex; flex-direction: column; background: var(--bg); border-right: 1px solid var(--line); z-index: 30; padding: 20px 14px 16px; overflow-y: auto; }
-.side__head { display: flex; align-items: center; justify-content: space-between; padding: 0 8px 18px; }
+.side__head { display: flex; align-items: center; justify-content: space-between; padding: 0 8px 12px; }
+.side__share { padding: 0 8px 12px; }
+.share-btn { font: 500 12px var(--font); color: var(--muted); background: var(--surface); border: 1px solid var(--line); border-radius: 7px; padding: 5px 10px; cursor: pointer; white-space: nowrap; }
+.share-btn:hover { color: var(--fg); background: var(--surface-2); border-color: var(--line-2); }
+.share-btn--side { width: 100%; text-align: center; }
+.mbar .share-btn { margin-left: auto; }
 .brand { font-weight: 600; font-size: 14px; }
 .brand span { color: var(--accent); }
 .side__close { display: none; }

@@ -29,7 +29,10 @@ import { KIT, siteIO, env, mainBranch, dataBranch } from "../lib/config.mjs";
 import { mergeShots, freshFile } from "../shots/index.mjs";
 import { classicScript } from "../scale/classic.mjs";
 import {
-  clone, same, cleanAll, shadowsOf, groupShadows, stepsOf, containerSteps, mediaOf, cssColours, motionFromCode,
+  shadowsOf, groupShadows, stepsOf, containerSteps, mediaOf, cssColours, motionFromCode, REPORT_TABS,
+} from "./system-reader.mjs";
+import {
+  clone, same, cleanAll,
   mapFromSweep, pictureFromSweep, heightLineOf, typesetRules, whoseState, blockShots,
 } from "./parts.mjs";
 
@@ -215,7 +218,7 @@ export async function buildReport(cfg, opts = {}) {
   const head = headFull.slice(0, 7);
   const built = (tryGit("log", "-1", "--format=%cs") || new Date().toISOString().slice(0, 10)).trim();
   const REPORT = {
-    meta: { ...(data?.meta || {}), built, head, ref, main: MAIN, reportPath: REPORT_PATH, noBase: NO_BASE, since: SINCE, sinceLabel: SINCE_LABEL },
+    meta: { ...(data?.meta || {}), built, head, ref, main: MAIN, reportPath: REPORT_PATH, noBase: NO_BASE, since: SINCE, sinceLabel: SINCE_LABEL, readerVersion: 1, reportTabs: REPORT_TABS },
     rounds,
     system: {
       colour, colourWhere: clone(sysRound.find((b) => b.title === "Colour")) || null,

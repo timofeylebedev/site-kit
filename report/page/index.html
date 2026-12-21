@@ -18,12 +18,16 @@
     <svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true"><path d="M3 6h14M3 10h14M3 14h14" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
   </button>
   <span class="mbar__title" id="mbar-title"></span>
+  <button type="button" class="share-btn" data-copy-share-link="1" title="Copy share link to this report">Copy share link</button>
 </header>
 
 <aside class="side" id="side" aria-label="Pages">
   <div class="side__head">
     <div class="brand">{{brand}}</div>
     <button type="button" class="side__close" id="menu-close" aria-label="Close">✕</button>
+  </div>
+  <div class="side__share">
+    <button type="button" class="share-btn share-btn--side" id="copy-share-link" data-copy-share-link="1" title="Copy share link to this report">Copy share link</button>
   </div>
   <nav class="side__nav" id="side-nav"></nav>
   <div class="side__foot" id="side-foot"></div>

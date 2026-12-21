@@ -1115,6 +1115,16 @@ function swap(node, title) {
 }
 // back and forward fire both popstate and hashchange for a hash: one is enough
 addEventListener("hashchange", () => route({ smooth: true }));
+// Copy share link button in header / sidebar
+$$("[data-copy-share-link]").forEach((btn) => {
+  btn.addEventListener("click", async () => {
+    const shareUrl = location.href;
+    try { await navigator.clipboard.writeText(shareUrl); say("Share link copied"); return; } catch (e) {}
+    const t = el("textarea"); t.value = shareUrl; t.setAttribute("readonly", ""); t.style.cssText = "position:fixed;opacity:0;left:0;top:0"; document.body.appendChild(t); t.select();
+    let ok = false; try { ok = document.execCommand("copy"); } catch (e) {} t.remove();
+    if (ok) say("Share link copied"); else prompt("Copy share link:", shareUrl);
+  });
+});
 // the skip link goes to the page itself, not to an address
 $(".skip").addEventListener("click", (e) => { e.preventDefault(); main.focus(); });
 route();
